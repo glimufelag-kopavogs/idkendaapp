@@ -243,25 +243,42 @@ const MONTHS = ['janúar', 'febrúar', 'mars', 'apríl', 'maí', 'júní', 'júl
 function bjjSession(x, open) {
   const li = a => a.map(k => `<li>${esc(k)}</li>`).join('');
   return `<details class="ex bjj" ${open ? 'open' : ''}>
-    <summary class="row between"><span class="grow"><h3>${esc(x.title)}</h3><span class="sub">${esc(x.label)}</span></span><span class="tag ${x.prog === 'k' ? 'kg' : 'bf'}">${x.prog === 'k' ? 'K Guard' : 'Butterfly'}</span></summary>
+    <summary class="row between"><span class="grow"><h3>${esc(x.title)}</h3><span class="sub">${esc(x.label)}</span></span><span class="tag ${x.tag ? '' : x.prog === 'k' ? 'kg' : 'bf'}">${x.tag ? esc(x.tag) : x.prog === 'k' ? 'K Guard' : 'Butterfly'}</span></summary>
     <p>${esc(x.focus)}</p>
     ${x.watch.length ? `<div class="note"><b>Horfa á fyrir lotuna</b><ul>${x.watch.map(v => `<li><a href="${esc(v.url)}" target="_blank" rel="noopener">${esc(v.k)} · ${esc(v.title)}</a></li>`).join('')}</ul></div>` : ''}
-    <h4>Lyklar</h4><ol>${li(x.keys)}</ol>
+    ${x.warm ? `<h4>Upphitun</h4><p>${esc(x.warm)}</p>` : ''}
+    <h4>${x.warm ? 'Tækni dagsins' : 'Lyklar'}</h4><ol>${li(x.keys)}</ol>
     <h4>Dríll</h4><p>${esc(x.drill)}</p>
     <h4>Stöðuglíma með skorðum</h4><p>${esc(x.game)}</p>
-    <h4>Algeng mistök</h4><ul>${li(x.mistakes)}</ul>
+    ${x.mistakes.length ? `<h4>Algeng mistök</h4><ul>${li(x.mistakes)}</ul>` : ''}
     ${x.adapt ? `<div class="note">${esc(x.adapt)}</div>` : ''}
     ${x.check ? `<div class="note coach">${esc(x.check)}</div>` : ''}
   </details>`;
 }
+// Sérprógram iðkanda (t.d. einkatímar): ódagsett, raðað eftir vikum.
+function viewBjjOwn(B, pick) {
+  const weeks = {};
+  B.sessions.forEach(x => (weeks[x.week] ||= []).push(x));
+  return head('Glíma', esc(B.title)) + pick + `
+    <div class="card"><h2>Fyrirkomulag</h2><div class="sub">${esc(B.sub)}</div>
+      <table class="plan">${B.periods.map(([a, b]) => `<tr><td><b>${esc(a)}</b></td><td style="text-align:left">${esc(b)}</td></tr>`).join('')}</table></div>
+    ${Object.entries(weeks).map(([w, list]) => `<div class="card"><details ${+w === 1 ? 'open' : ''}>
+      <summary class="row between"><h2>Vika ${esc(w)}</h2><span class="tag">${list.length} æfingar</span></summary>
+      ${list.map(x => bjjSession(x, false)).join('')}
+    </details></div>`).join('')}
+    <div class="sub">Þjálfarinn setur glímuprógrammið. Því er ekki hægt að breyta hér.</div>`;
+}
 function viewBjj() {
+  const own = cur().bjjOwn, showOwn = own && ui.bjj !== 'hopur';
+  const pick = own ? `<div class="chips" role="group" aria-label="Velja glímuprógram"><button class="chip" data-act="bjjtab" data-v="mitt" aria-pressed="${showOwn}">Mitt prógram</button><button class="chip" data-act="bjjtab" data-v="hopur" aria-pressed="${!showOwn}">Hópurinn</button></div>` : '';
+  if (showOwn) return viewBjjOwn(own, pick);
   const B = S.bjj;
   if (!B.sessions) return viewBjjDemo(B);
   const today = iso(new Date()), nextDate = B.sessions.find(x => x.date >= today)?.date;
   const next = B.sessions.filter(x => x.date === nextDate);
   const months = {};
   B.sessions.forEach(x => (months[x.date.slice(0, 7)] ||= []).push(x));
-  return head('Glíma', esc(B.title)) + `
+  return head('Glíma', esc(B.title)) + pick + `
     ${next.length ? `<div class="card"><div class="row between"><h2>${nextDate === today ? 'Æfing í dag' : 'Næsta æfing'}</h2><span class="sub">${dstr(nextDate, true)}</span></div>
       ${next.map(x => bjjSession(x, true)).join('')}</div>` : `<div class="card"><h2>${B.sessions.length ? 'Prógrammið er búið' : 'Ekkert glímuprógram enn'}</h2><div class="sub">${B.sessions.length ? 'Allar lotur eru að baki.' : 'Þjálfarinn á eftir að setja það inn.'}</div></div>`}
     ${B.periods.length ? `<div class="card"><h2>Fyrirkomulag</h2><div class="sub">${esc(B.sub)}</div>
@@ -349,7 +366,7 @@ function viewMe() {
         <label class="field"><input inputmode="decimal" data-max="${esc(k)}" value="${fmt(v)}" aria-label="Max í ${esc(k)}"><span>kg</span></label></div>`).join('')}
     </div>
     ${planCard()}
-    ${ST.cloud ? importCard(ST.me) : ''}
+    ${ST.cloud ? importCard(ST.me) + (ST.role === 'thjalfari' ? bjjCard(ST.me) : '') : ''}
     ${ST.cloud ? (ST.role === 'thjalfari' ? `<div class="card"><h2>Þjálfari</h2><button class="btn block" style="margin-top:10px" data-act="mode">Opna þjálfarasýn</button></div>` : '') : `<div class="card"><h2>Þjálfari</h2><div class="sub">Í frumgerðinni geta allir opnað þjálfarasýnina. Í alvöru útgáfunni sér aðeins þjálfarinn hana.</div>
       <button class="btn block" style="margin-top:10px" data-act="mode">Opna þjálfarasýn</button></div>`}
     <div class="card"><h2>Gögnin mín</h2><div class="sub">${ST.cloud ? 'Gögnin þín eru vistuð í gagnagrunni GFK. Aðeins þú og þjálfarinn sjáið þau.' : 'Í þessari frumgerð geymast gögnin aðeins í þessum vafra.'}</div>
@@ -406,6 +423,14 @@ function importCard(id) {
     <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn small" data-act="impplan" data-id="${esc(id)}">Setja prógram og max</button>
       <button class="btn small ghost" data-act="impses" data-id="${esc(id)}">Flytja inn eldri æfingar</button></div></div>`;
 }
+function bjjCard(id) {
+  const own = ST.athletes.find(x => x.id === id)?.bjjOwn, list = LOCAL?.bjjExtra || [];
+  if (!own && !list.length) return '';
+  return `<div class="card"><h2>Sérprógram í glímu</h2><div class="sub">${own ? `${esc(own.title)} · ${own.sessions.length} æfingar. Iðkandinn sér það undir Glíma, ásamt prógrammi hópsins.` : 'Ekkert. Iðkandinn sér aðeins glímuprógram hópsins.'}</div>
+    ${list.length ? `<select data-impbjj="${esc(id)}" style="margin-top:10px" aria-label="Velja glímuprógram"><option value="">Veldu…</option>${list.map(x => `<option value="${esc(x.id)}">${esc(x.title)} · ${x.sessions.length} æfingar</option>`).join('')}</select>` : ''}
+    <div class="row" style="margin-top:10px;flex-wrap:wrap">${list.length ? `<button class="btn small" data-act="setownbjj" data-id="${esc(id)}">Setja á iðkandann</button>` : ''}
+      ${own ? `<button class="btn small ghost" data-act="delownbjj" data-id="${esc(id)}">Fjarlægja</button>` : ''}</div></div>`;
+}
 function viewAthlete(a) {
   const s = athleteSummary(a), by = exerciseStats(a.sessions);
   const names = Object.keys(by).sort((x, y) => by[y].length - by[x].length);
@@ -416,7 +441,7 @@ function viewAthlete(a) {
     ${ST.cloud ? `<div class="card"><h2>Innskráning</h2><div class="sub">${esc(a.email)}</div>
       ${a.code ? `<div class="note">Skráningarkóði: <b style="letter-spacing:.12em">${esc(a.code)}</b><br>Ónotaður. Láttu iðkandann hafa hann.</div>` : `<div class="sub" style="margin-top:6px">${a.linked ? 'Hefur skráð sig inn.' : 'Enginn kóði virkur.'}</div>`}
       <button class="btn small" style="margin-top:10px" data-act="resetlogin" data-id="${esc(a.id)}">${a.linked ? 'Gleymt lykilorð: nýr kóði' : 'Búa til nýjan kóða'}</button></div>
-    <div class="card"><h2>Prógram</h2><div class="sub">${esc(a.plan.title)}${a.plan.weeks.length ? ` · ${a.plan.weeks.length} vikur, ${planDays(a)} æfingar` : ''}</div></div>${importCard(a.id)}` : ''}
+    <div class="card"><h2>Prógram</h2><div class="sub">${esc(a.plan.title)}${a.plan.weeks.length ? ` · ${a.plan.weeks.length} vikur, ${planDays(a)} æfingar` : ''}</div></div>${importCard(a.id)}${bjjCard(a.id)}` : ''}
     <div class="card"><h2>Max-tölur</h2><div class="legend">${Object.entries(a.maxes).map(([k, v]) => `<span><span class="cap">${esc(k)}</span> <b style="color:var(--text)">${fmt(v)} kg</b></span>`).join('')}</div></div>
     ${cur ? `<div class="chips" role="group" aria-label="Velja lyftu">${names.map(n => `<button class="chip" data-act="ex" data-name="${esc(n)}" aria-pressed="${n === cur}">${esc(n)}</button>`).join('')}</div>
     <div class="card"><div class="row between"><h2>${esc(cur)}</h2><span class="tag pr">Best ${fmt(Math.max(...by[cur].map(p => p.top)))} kg</span></div>
@@ -595,6 +620,15 @@ document.addEventListener('click', async ev => {
         await sky.importSessions(id, src.sessions);
       }
     } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
+    if (id !== ST.me) sessionStorage.setItem('gfk-opna', id);
+    return location.reload();
+  }
+  if (act === 'bjjtab') { ui.bjj = t.dataset.v; return render(); }
+  if (act === 'setownbjj' || act === 'delownbjj') {
+    const id = t.dataset.id, who = ST.athletes.find(x => x.id === id), src = act === 'setownbjj' ? LOCAL.bjjExtra.find(x => x.id === document.querySelector(`[data-impbjj="${id}"]`).value) : null;
+    if (act === 'setownbjj' && !src) return toast('Veldu prógram fyrst');
+    if (!confirm(src ? `Setja „${src.title}“ á ${who.profile.name}?` : `Fjarlægja sérprógrammið í glímu hjá ${who.profile.name}?`)) return;
+    try { await sky.setOwnBjj(id, src); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
     if (id !== ST.me) sessionStorage.setItem('gfk-opna', id);
     return location.reload();
   }

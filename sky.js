@@ -35,6 +35,7 @@ export async function register(email, password, code) {
 export async function link(code) { return ok(await (await client()).rpc('tengja_med_koda', { kodi: code })); }   // null = kóði eða netfang passar ekki
 export async function addAthlete(name, email) { return ok(await (await client()).rpc('nyr_idkandi', { p_nafn: name, p_netfang: email })); }
 export async function setPlan(id, plan, maxes) { ok(await (await client()).rpc('setja_program', { p_id: id, p_plan: plan, p_maxes: maxes || null })); }
+export async function setOwnBjj(id, bjj) { ok(await (await client()).rpc('setja_glimu', { p_id: id, p_glima: bjj })); }   // sérprógram í glímu á einn iðkanda; null fjarlægir
 export async function importSessions(id, sessions) { return ok(await (await client()).rpc('flytja_inn_lotur', { p_id: id, p_lotur: sessions })); }
 export async function setBjj(bjj) { ok(await (await client()).from('glimuprogram').upsert({ id: 1, gogn: bjj, uppfaert: new Date().toISOString() })); }
 // Staðbundna gagnaskráin (gogn.json) er aðeins til á tölvu þjálfarans; þaðan flytur hann prógrömm inn í skýið.
@@ -70,7 +71,7 @@ export async function pull() {
   const athletes = rows.sort((a, b) => a.nafn.localeCompare(b.nafn, 'is')).map(r => {
     const { _orig, ...plan } = r.plan || EMPTY_PLAN;
     return { id: r.id, role: r.hlutverk, email: r.netfang, code: r.skraningarkodi || null, linked: !!r.user_id, profile: { name: r.nafn, group: r.hopur, maxes: r.maxes || {} },
-      plan, ...(_orig ? { planOrig: _orig } : {}), draft: r.drog || null, attendance: r.maeting || { synced: null, items: [] },
+      plan, ...(_orig ? { planOrig: _orig } : {}), bjjOwn: r.glima || null, draft: r.drog || null, attendance: r.maeting || { synced: null, items: [] },
       sessions: lotur.filter(l => l.idkandi_id === r.id).map(l => {
         const s = { ...l.gogn, id: l.id, date: l.dags }, f = fb.get(r.id + '|' + l.id);
         if (f) { s.seen = f.sed; if (f.texti) s.coach = { text: f.texti, date: f.uppfaert.slice(0, 10) }; }
