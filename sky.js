@@ -1,0 +1,141 @@
+// Skýjatenging: innskráning með netfangi og lykilorði (skráningarkóði frá þjálfara í fyrsta skipti), sækja og vista gögn í Supabase.
+// Appið vinnur áfram með sömu stöðu (ST) og áður; hér er hún sótt við ræsingu og breytingar sendar upp.
+import { SUPABASE_URL, SUPABASE_KEY } from './stillingar.js';
+import { mediaGet, mediaPut } from './data.js';
+
+export const configured = !!(SUPABASE_URL && SUPABASE_KEY);
+const BUCKET = 'midlar', MODE_KEY = 'gfk-sky-mode', UP_KEY = 'gfk-sky-midlar';
+const EMPTY_PLAN = { title: 'Ekkert prógram skráð', rules: [], weeks: [] };
+const EMPTY_BJJ = { title: 'Ekkert glímuprógram skráð', sub: '', periods: [], sessions: [] };
+
+let sb = null, myId = null, role = null, synced = null, onError = () => {};
+export const setErrorHandler = fn => { onError = fn; };
+
+async function client() {
+  if (!sb) {
+    const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+    sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+  }
+  return sb;
+}
+const ok = r => { if (r.error) throw r.error; return r.data; };
+
+// ---------- Innskráning ----------
+export async function session() { return ok(await (await client()).auth.getSession()).session; }
+export async function signIn(email, password) { ok(await (await client()).auth.signInWithPassword({ email, password })); }
+// Fyrsta skipti: stofnar innskráningu með lykilorði sem iðkandinn velur og tengir hana við röðina hans með kóða frá þjálfara.
+export async function register(email, password, code) {
+  const c = await client();
+  let r = await c.auth.signUp({ email, password });
+  if (r.error && /already|registered|exists/i.test(r.error.message)) r = await c.auth.signInWithPassword({ email, password });
+  ok(r);
+  if (!r.data.session) throw new Error('Innskráning tókst ekki. Reyndu aftur.');
+  return link(code);
+}
+export async function link(code) { return ok(await (await client()).rpc('tengja_med_koda', { kodi: code })); }   // null = kóði eða netfang passar ekki
+export async function addAthlete(name, email) { return ok(await (await client()).rpc('nyr_idkandi', { p_nafn: name, p_netfang: email })); }
+export async function setPlan(id, plan, maxes) { ok(await (await client()).rpc('setja_program', { p_id: id, p_plan: plan, p_maxes: maxes || null })); }
+export async function importSessions(id, sessions) { return ok(await (await client()).rpc('flytja_inn_lotur', { p_id: id, p_lotur: sessions })); }
+export async function setBjj(bjj) { ok(await (await client()).from('glimuprogram').upsert({ id: 1, gogn: bjj, uppfaert: new Date().toISOString() })); }
+// Staðbundna gagnaskráin (gogn.json) er aðeins til á tölvu þjálfarans; þaðan flytur hann prógrömm inn í skýið.
+export async function localData() { try { const r = await fetch('gogn.json', { cache: 'no-store' }); return r.ok ? await r.json() : null; } catch (e) { return null; } }
+export async function resetLogin(id) { return ok(await (await client()).rpc('endurstilla_innskraningu', { p_id: id })); }
+export async function signOut() { await (await client()).auth.signOut(); localStorage.removeItem(MODE_KEY); }
+
+// ---------- Sækja ----------
+async function all(table) {            // Supabase skilar mest 1000 röðum í einu
+  const c = await client(), rows = [];
+  for (let from = 0; ; from += 1000) {
+    const part = ok(await c.from(table).select('*').range(from, from + 999));
+    rows.push(...part); if (part.length < 1000) return rows;
+  }
+}
+const strip = s => { const { coach, seen, ...rest } = s; return 'seen' in s ? { ...rest, seen: false } : rest; };   // endurgjöf þjálfara er í sér töflu
+const fbOf = s => JSON.stringify([s.coach?.text || null, s.seen === true]);
+const rowOf = a => JSON.stringify([a.profile.maxes, a.plan, a.planOrig || null, a.draft || null]);
+function snapshot(st) {
+  const me = st.athletes.find(a => a.id === myId), fb = new Map();
+  st.athletes.forEach(a => a.sessions.forEach(s => fb.set(a.id + '|' + s.id, fbOf(s))));
+  return { row: rowOf(me), lot: new Map(me.sessions.map(s => [s.id, JSON.stringify(strip(s))])), fb };
+}
+
+// Skilar stöðu appsins, eða null ef netfangið er ekki á lista þjálfarans.
+export async function pull() {
+  const c = await client();
+  myId = ok(await c.rpc('tengja_mig'));
+  if (!myId) return null;
+  const [rows, lotur, endurgjof, glima] = await Promise.all([all('idkendur'), all('lotur'), all('endurgjof'),
+    c.from('glimuprogram').select('gogn').maybeSingle().then(ok)]);
+  const fb = new Map(endurgjof.map(x => [x.idkandi_id + '|' + x.lota_id, x]));
+  const athletes = rows.sort((a, b) => a.nafn.localeCompare(b.nafn, 'is')).map(r => {
+    const { _orig, ...plan } = r.plan || EMPTY_PLAN;
+    return { id: r.id, role: r.hlutverk, email: r.netfang, code: r.skraningarkodi || null, linked: !!r.user_id, profile: { name: r.nafn, group: r.hopur, maxes: r.maxes || {} },
+      plan, ...(_orig ? { planOrig: _orig } : {}), draft: r.drog || null, attendance: r.maeting || { synced: null, items: [] },
+      sessions: lotur.filter(l => l.idkandi_id === r.id).map(l => {
+        const s = { ...l.gogn, id: l.id, date: l.dags }, f = fb.get(r.id + '|' + l.id);
+        if (f) { s.seen = f.sed; if (f.texti) s.coach = { text: f.texti, date: f.uppfaert.slice(0, 10) }; }
+        return s;
+      }) };
+  });
+  role = athletes.find(a => a.id === myId).role;
+  const st = { cloud: true, demo: false, role, me: myId, dataVersion: 'sky',
+    mode: role === 'thjalfari' ? (localStorage.getItem(MODE_KEY) || 'coach') : 'athlete',
+    bjj: glima?.gogn || EMPTY_BJJ, athletes };
+  synced = snapshot(st);
+  return st;
+}
+
+// ---------- Vista ----------
+const uploaded = () => new Set(JSON.parse(localStorage.getItem(UP_KEY) || '[]'));
+async function uploadMedia(c, s) {
+  const done = uploaded();
+  for (const m of s.media || []) {
+    if (done.has(m.id)) continue;
+    const blob = await mediaGet(m.id); if (!blob) continue;
+    const r = await c.storage.from(BUCKET).upload(`${myId}/${m.id}`, blob, { contentType: blob.type || undefined });
+    if (r.error && !/exists/i.test(r.error.message)) throw r.error;
+    done.add(m.id); localStorage.setItem(UP_KEY, JSON.stringify([...done]));
+  }
+}
+async function sync(st) {
+  const c = await client(), me = st.athletes.find(a => a.id === myId), now = snapshot(st);
+  if (role === 'thjalfari') localStorage.setItem(MODE_KEY, st.mode);
+  if (now.row !== synced.row) {
+    ok(await c.from('idkendur').update({ maxes: me.profile.maxes, plan: me.planOrig ? { ...me.plan, _orig: me.planOrig } : me.plan,
+      drog: me.draft || null, uppfaert: new Date().toISOString() }).eq('id', myId));
+    synced.row = now.row;
+  }
+  for (const s of me.sessions) {
+    const j = now.lot.get(s.id); if (synced.lot.get(s.id) === j) continue;
+    await uploadMedia(c, s);
+    ok(await c.from('lotur').upsert({ idkandi_id: myId, id: s.id, dags: s.date, gogn: JSON.parse(j), uppfaert: new Date().toISOString() }));
+    synced.lot.set(s.id, j);
+  }
+  for (const [id, j] of [...synced.lot]) {
+    if (now.lot.has(id)) continue;
+    ok(await c.from('lotur').delete().eq('idkandi_id', myId).eq('id', id));
+    const files = (JSON.parse(j).media || []).map(m => `${myId}/${m.id}`);
+    if (files.length) await c.storage.from(BUCKET).remove(files);
+    synced.lot.delete(id);
+  }
+  if (role === 'thjalfari') for (const a of st.athletes) for (const s of a.sessions) {
+    const k = a.id + '|' + s.id, j = now.fb.get(k);
+    if (synced.fb.get(k) === j || (!s.coach && s.seen !== true)) continue;
+    ok(await c.from('endurgjof').upsert({ idkandi_id: a.id, lota_id: s.id, texti: s.coach?.text || null, sed: s.seen === true, uppfaert: new Date().toISOString() }));
+    synced.fb.set(k, j);
+  }
+}
+let timer = null, running = Promise.resolve();
+export function push(st) {             // kallað við hverja breytingu; sendir upp eftir stutta bið
+  clearTimeout(timer);
+  timer = setTimeout(() => { running = running.then(() => sync(st)).catch(e => { console.error(e); onError(e); }); }, 700);
+}
+
+// Mynd eða myndband sem er ekki til í þessu tæki: sótt úr lokuðu geymslunni.
+export async function fetchMedia(id, st) {
+  const owner = st.athletes.find(a => a.sessions.some(s => s.media?.some(m => m.id === id)))?.id || myId;
+  const r = await (await client()).storage.from(BUCKET).download(`${owner}/${id}`);
+  if (r.error) return null;
+  mediaPut(id, r.data).catch(() => {});
+  return r.data;
+}
