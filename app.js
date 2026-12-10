@@ -6,6 +6,7 @@ let ST = await load();
 const ATH = new Set(['profile', 'plan', 'sessions', 'draft', 'attendance']);
 const cur = () => ST.athletes.find(a => a.id === ST.me) || ST.athletes[0];
 const S = new Proxy({}, { get: (_, k) => ATH.has(k) ? cur()[k] : ST[k], set: (_, k, v) => { (ATH.has(k) ? cur() : ST)[k] = v; return true; } });
+const SELF = ST.me, acting = () => ST.cloud && ST.me !== SELF;   // þjálfari að skrá fyrir iðkanda
 const LOCAL = ST.cloud && ST.role === 'thjalfari' ? await sky.localData() : null;   // aðeins á tölvu þjálfarans
 let tab = location.hash.slice(1) || 'idag';
 let ui = { exercise: null, pickDay: null, athlete: sessionStorage.getItem('gfk-opna'), feed: 'nytt' };
@@ -475,7 +476,10 @@ function viewAthlete(a) {
       <button class="btn block" style="margin-top:10px" data-act="giveaccess" data-id="${esc(a.id)}">Gefa aðgang</button></div>`}
     <div class="card" ${a.email ? '' : 'style="display:none"'}><h2>Innskráning</h2><div class="sub">${esc(a.email || '')}</div>
       ${a.code ? `<div class="note">Skráningarkóði: <b style="letter-spacing:.12em">${esc(a.code)}</b><br>Ónotaður. Láttu iðkandann hafa hann.</div>` : `<div class="sub" style="margin-top:6px">${a.linked ? 'Hefur skráð sig inn.' : 'Enginn kóði virkur.'}</div>`}
-      <button class="btn small" style="margin-top:10px" data-act="resetlogin" data-id="${esc(a.id)}">${a.linked ? 'Gleymt lykilorð: nýr kóði' : 'Búa til nýjan kóða'}</button></div>
+      <button class="btn small" style="margin-top:10px" data-act="resetlogin" data-id="${esc(a.id)}">${a.linked ? 'Gleymt lykilorð: nýr kóði' : 'Búa til nýjan kóða'}</button>
+      <button class="btn small ghost" style="margin-top:10px" data-act="revoke" data-id="${esc(a.id)}">Taka aðgang af</button></div>
+    ${a.linked ? '' : `<div class="card"><h2>Skrá æfingu</h2><div class="sub">Iðkandinn hefur ekki skráð sig inn. Þú getur skráð lyftingaæfingar fyrir hann eftir prógramminu hans.</div>
+      <button class="btn block" style="margin-top:10px" data-act="actas" data-id="${esc(a.id)}">Skrá æfingu fyrir ${esc(a.name.split(' ')[0])}</button></div>`}
     <div class="card"><h2>Prógram</h2><div class="sub">${esc(a.plan.title)}${a.plan.weeks.length ? ` · ${a.plan.weeks.length} vikur, ${planDays(a)} æfingar` : ''}</div></div>${importCard(a.id)}${bjjCard(a.id)}` : ''}
     <div class="card"><h2>Max-tölur</h2><div class="legend">${Object.entries(a.maxes).map(([k, v]) => `<span><span class="cap">${esc(k)}</span> <b style="color:var(--text)">${fmt(v)} kg</b></span>`).join('')}</div></div>
     ${cur ? `<div class="chips" role="group" aria-label="Velja lyftu">${names.map(n => `<button class="chip" data-act="ex" data-name="${esc(n)}" aria-pressed="${n === cur}">${esc(n)}</button>`).join('')}</div>
@@ -483,7 +487,9 @@ function viewAthlete(a) {
       <div class="sub">Þyngsta sett á hverri æfingu</div>${lineChart(by[cur])}</div>` : ''}
     <h2 class="h">Mæting úr Abler</h2>${attBody(a.attendance, 4)}
     <h2 class="h">Lyftingaæfingar</h2>
-    <div class="card"><ul class="list">${sessions.map(x => coachSession(a, x, false)).join('') || '<li class="sub">Engar æfingar skráðar.</li>'}</ul></div>`;
+    <div class="card"><ul class="list">${sessions.map(x => coachSession(a, x, false)).join('') || '<li class="sub">Engar æfingar skráðar.</li>'}</ul></div>
+    ${ST.cloud ? `<div class="card"><h2>Eyða prófíl</h2><div class="sub">Eyðir iðkandanum, æfingum hans, myndum og endurgjöf fyrir fullt og allt. Ekki er hægt að afturkalla það.</div>
+      <button class="btn small ghost" style="margin-top:10px;color:var(--cond)" data-act="delath" data-id="${esc(a.id)}">Eyða prófíl</button></div>` : ''}`;
 }
 function coachSession(a, x, feed) {
   const isNew = x.seen === false;
@@ -514,15 +520,16 @@ const TABS_COACH = [
   ['innsent', 'Innsent', '<path d="M4 13l2.500-8h11L20 13v6H4zM4 13h4.500l1 2.500h5l1-2.500H20"/>'],
   ['skipta', 'Iðkendasýn', '<path d="M7 7h11l-3-3M17 17H6l3 3"/>'],
 ];
+const TABS_ACT = [TABS[0], TABS[1], ['haetta', 'Hætta', '<path d="M15 6l-6 6 6 6"/>']];
 const VIEWS = { idag: viewToday, dagbok: viewLog, maeting: viewAttendance, glima: viewBjj, eg: viewMe, hopur: viewTeam, innsent: viewFeed };
 
 function render() {
-  const coach = S.mode === 'coach', tabs = coach ? TABS_COACH : TABS;
+  const coach = S.mode === 'coach', tabs = acting() ? TABS_ACT : coach ? TABS_COACH : TABS;
   if (!tabs.some(t => t[0] === tab)) tab = coach ? 'hopur' : 'idag';
-  $('#view').innerHTML = VIEWS[tab]();
+  $('#view').innerHTML = (acting() ? `<div class="note coach" style="margin:0 0 12px">Þú skráir fyrir <b>${esc(cur().profile.name)}</b>. Ýttu á „Hætta“ neðst þegar þú ert búinn.</div>` : '') + VIEWS[tab]();
   const badge = coach ? unseenCount() : 0;
   $('#tabs').innerHTML = tabs.map(([id, label, icon]) =>
-    `<button ${id === 'skipta' ? 'data-act="mode"' : `data-tab="${id}"`} ${id === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>${label}${id === 'innsent' && badge ? `<i class="badge">${badge}</i>` : ''}</button>`).join('');
+    `<button ${id === 'skipta' ? 'data-act="mode"' : id === 'haetta' ? 'data-act="actstop"' : `data-tab="${id}"`} ${id === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>${label}${id === 'innsent' && badge ? `<i class="badge">${badge}</i>` : ''}</button>`).join('');
   hydrateMedia();
 }
 
@@ -610,7 +617,7 @@ document.addEventListener('click', async ev => {
     const entries = d.entries.map(x => ({ name: x.name, sets: x.sets.filter(s => s.done).map(s => ({ kg: s.kg, reps: s.reps, done: true })) })).filter(x => x.sets.length);
     const media = d.media || [];
     if (!entries.length && !media.length) return toast('Hakaðu við sett eða bættu við mynd');
-    S.sessions.push({ id: 's-' + Date.now(), date: d.date, dayId: d.dayId, title: d.title, note: d.note, entries, media, seen: false });
+    S.sessions.push({ id: 's-' + Date.now(), date: d.date, dayId: d.dayId, title: d.title, note: d.note, entries, media, seen: acting() });   // það sem þjálfari skráir sjálfur telst skoðað
     S.draft = null; ui.pickDay = null; persist(); toast('Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0);
   }
   if (act === 'planedit') { ui.planEdit = structuredClone(S.plan); ui.planWeek = Math.max(0, S.plan.weeks.findIndex(w => w.days.some(x => x.id === nextDay()?.id))); }
@@ -693,6 +700,25 @@ document.addEventListener('click', async ev => {
     if (!name) return toast('Skrifaðu nafn');
     if (email && !/^\S+@\S+\.\S+$/.test(email)) return toast('Netfangið er ekki gilt. Slepptu því ef iðkandinn á ekki að fá aðgang strax.');
     try { email ? await sky.addAthlete(name, email, $('#newgroup').value) : sessionStorage.setItem('gfk-opna', await sky.addProfile(name, $('#newgroup').value)); } catch (e) { return toast(/duplicate|unique/i.test(e.message) ? 'Þetta netfang er þegar á lista' : 'Tókst ekki að bæta við'); }
+    return location.reload();
+  }
+  if (act === 'actas' || act === 'actstop') {
+    const id = act === 'actas' ? t.dataset.id : SELF, was = ST.me;
+    try { await sky.setTarget(ST, id); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
+    ST.me = id; ST.mode = act === 'actas' ? 'athlete' : 'coach'; tab = act === 'actas' ? 'idag' : 'hopur';
+    ui = { exercise: null, pickDay: null, athlete: act === 'actas' ? null : was, feed: 'nytt' };
+    history.replaceState(null, '', '#' + tab); window.scrollTo(0, 0); return render();
+  }
+  if (act === 'revoke') {
+    const a = ST.athletes.find(x => x.id === t.dataset.id);
+    if (!confirm(`Taka aðgang af ${a.profile.name}? Innskráningin og netfangið eru fjarlægð. Prófíllinn, prógrömmin og æfingarnar haldast.`)) return;
+    try { await sky.revokeAccess(a.id); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
+    sessionStorage.setItem('gfk-opna', a.id); return location.reload();
+  }
+  if (act === 'delath') {
+    const a = ST.athletes.find(x => x.id === t.dataset.id);
+    if (!confirm(`Eyða prófíl ${a.profile.name} fyrir fullt og allt? ${a.sessions.length === 1 ? '1 æfing' : a.sessions.length + ' æfingar'}, myndir og endurgjöf hverfa. Ekki er hægt að afturkalla þetta.`)) return;
+    try { await sky.deleteAthlete(a.id, ST); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
     return location.reload();
   }
   if (act === 'giveaccess') {

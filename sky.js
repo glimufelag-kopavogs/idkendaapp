@@ -8,7 +8,7 @@ const BUCKET = 'midlar', MODE_KEY = 'gfk-sky-mode', UP_KEY = 'gfk-sky-midlar';
 const EMPTY_PLAN = { title: 'Ekkert prógram skráð', rules: [], weeks: [] };
 const EMPTY_BJJ = { title: 'Ekkert glímuprógram skráð', sub: '', periods: [], sessions: [] };
 
-let sb = null, myId = null, role = null, synced = null, onError = () => {};
+let sb = null, selfId = null, myId = null, role = null, synced = null, onError = () => {};
 export const setErrorHandler = fn => { onError = fn; };
 
 async function client() {
@@ -36,6 +36,19 @@ export async function link(code) { return ok(await (await client()).rpc('tengja_
 export async function addAthlete(name, email, group) { return ok(await (await client()).rpc('nyr_idkandi', { p_nafn: name, p_netfang: email, p_hopur: group })); }
 export async function addProfile(name, group) { return ok(await (await client()).rpc('nyr_profill', { p_nafn: name, p_hopur: group })); }   // prófíll án aðgangs
 export async function giveAccess(id, email) { return ok(await (await client()).rpc('gefa_adgang', { p_id: id, p_netfang: email })); }
+export async function revokeAccess(id) { ok(await (await client()).rpc('taka_adgang', { p_id: id })); }
+// Eyðir myndum iðkandans úr geymslunni og svo prófílnum með æfingum og endurgjöf.
+export async function deleteAthlete(id, st) {
+  const c = await client(), a = st.athletes.find(x => x.id === id);
+  const files = a.sessions.flatMap(s => (s.media || []).map(m => `${id}/${m.id}`));
+  if (files.length) ok(await c.storage.from(BUCKET).remove(files));
+  ok(await c.rpc('eyda_idkanda', { p_id: id }));
+}
+// Þjálfari skráir fyrir iðkanda: breytingar sem bíða eru sendar fyrst, svo vísar samstillingin á þann iðkanda (eða aftur á þjálfarann).
+export async function setTarget(st, id) {
+  clearTimeout(timer); await running; await sync(st);
+  myId = id; synced = snapshot(st);
+}
 export async function setGroup(id, group) { ok(await (await client()).rpc('setja_hop', { p_id: id, p_hopur: group })); }
 export async function setPlan(id, plan, maxes) { ok(await (await client()).rpc('setja_program', { p_id: id, p_plan: plan, p_maxes: maxes || null })); }
 export async function setOwnBjj(id, bjj) { ok(await (await client()).rpc('setja_glimu', { p_id: id, p_glima: bjj })); }   // sérprógram í glímu á einn iðkanda; null fjarlægir
@@ -66,7 +79,7 @@ function snapshot(st) {
 // Skilar stöðu appsins, eða null ef netfangið er ekki á lista þjálfarans.
 export async function pull() {
   const c = await client();
-  myId = ok(await c.rpc('tengja_mig'));
+  myId = selfId = ok(await c.rpc('tengja_mig'));
   if (!myId) return null;
   const [rows, lotur, endurgjof, glima] = await Promise.all([all('idkendur'), all('lotur'), all('endurgjof'),
     c.from('glimuprogram').select('gogn').maybeSingle().then(ok)]);
@@ -103,7 +116,7 @@ async function uploadMedia(c, s) {
 }
 async function sync(st) {
   const c = await client(), me = st.athletes.find(a => a.id === myId), now = snapshot(st);
-  if (role === 'thjalfari') localStorage.setItem(MODE_KEY, st.mode);
+  if (role === 'thjalfari' && myId === selfId) localStorage.setItem(MODE_KEY, st.mode);
   if (now.row !== synced.row) {
     ok(await c.from('idkendur').update({ maxes: me.profile.maxes, plan: me.planOrig ? { ...me.plan, _orig: me.planOrig } : me.plan,
       drog: me.draft || null, uppfaert: new Date().toISOString() }).eq('id', myId));
