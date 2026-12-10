@@ -14,6 +14,7 @@ sessionStorage.removeItem('gfk-opna');
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const abc = (a, b) => String(a).localeCompare(String(b), 'is');   // nafna- og æfingalistar eru alltaf í stafrófsröð
 const num = v => { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; };
 const fmt = n => n == null ? '' : String(Math.round(n * 10) / 10).replace('.', ',');
 const MON = ['jan.', 'feb.', 'mars', 'apr.', 'maí', 'júní', 'júlí', 'ág.', 'sept.', 'okt.', 'nóv.', 'des.'];
@@ -226,12 +227,13 @@ function viewLog() {
       p.forEach((q, k) => { if (q.top > top) { if (k && q.date >= since) prs.push({ name: n, kg: q.top, date: q.date }); top = q.top; when = q.date; } });
       return { name: n, pts: p, best: top, when, start: p[0].top, gain: top - p[0].top }; });
     const latest = new Map(); prs.forEach(x => latest.set(x.name, x));   // nýjasta metið í hverri lyftu
-    const news = [...latest.values()].sort((a, b) => b.date.localeCompare(a.date));
+    const news = [...latest.values()].sort((a, b) => abc(a.name, b.name));
     const goalOf = kg => { const step = kg >= 40 ? 5 : 2.5; return (Math.floor(kg / step) + 1) * step; };
     const spark = pts => { if (pts.length < 2) return ''; const W = 120, H = 36, ys = pts.map(p => p.top), lo = Math.min(...ys), sp = (Math.max(...ys) - lo) || 1;
       const xy = pts.map((p, k) => `${(4 + k * (W - 8) / (pts.length - 1)).toFixed(1)} ${(H - 5 - (p.top - lo) / sp * (H - 10)).toFixed(1)}`);
       return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d="M${xy.join(' L')}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${xy[xy.length - 1].split(' ')[0]}" cy="${xy[xy.length - 1].split(' ')[1]}" r="3.5" fill="currentColor"/></svg>`; };
-    const main = lifts.filter(l => l.pts.length >= 2).slice(0, 4), rest = lifts.filter(l => !main.includes(l));
+    const main = lifts.filter(l => l.pts.length >= 2).slice(0, 4), rest = lifts.filter(l => !main.includes(l)).sort((a, b) => abc(a.name, b.name));
+    main.sort((a, b) => abc(a.name, b.name));
     body = `<div class="hero">
         ${news.length ? `<span class="eyebrow">Síðustu 30 dagar</span><b>${news.length} ${news.length === 1 ? 'nýtt met' : 'ný met'}</b>
           <ul>${news.slice(0, 4).map(x => `<li><span>${esc(x.name)}</span><b>${fmt(x.kg)} kg</b></li>`).join('')}</ul>${news.length > 4 ? `<span class="sub">og ${news.length - 4} í viðbót</span>` : ''}`
@@ -454,7 +456,7 @@ function viewMe() {
   const P = S.profile;
   return head(esc(P.name), ST.cloud && (ST.role !== 'thjalfari' || acting()) ? '' : esc(P.group)) + `
     ${ST.cloud ? '' : `<div class="card"><label class="sub" for="mesel">Skráður inn sem</label>
-      <select id="mesel" data-me style="margin-top:6px">${ST.athletes.map(a => `<option value="${esc(a.id)}" ${a.id === cur().id ? 'selected' : ''}>${esc(a.profile.name)}</option>`).join('')}</select>
+      <select id="mesel" data-me style="margin-top:6px">${[...ST.athletes].sort((a, b) => abc(a.profile.name, b.profile.name)).map(a => `<option value="${esc(a.id)}" ${a.id === cur().id ? 'selected' : ''}>${esc(a.profile.name)}</option>`).join('')}</select>
       <div class="sub" style="margin-top:6px">Í frumgerðinni velur þú iðkanda hér. Í alvöru útgáfunni ræður innskráningin.</div></div>`}
     <div class="card"><h2>Max-tölur</h2><div class="sub">Þyngdir í prógramminu reiknast út frá þessum tölum.</div>
       ${Object.entries({ 'hnébeygja': null, 'bekkpressa': null, 'réttstöðulyfta': null, ...P.maxes }).map(([k, v]) => `<div class="set" style="grid-template-columns:1fr 110px"><span class="cap">${esc(k)}</span>
@@ -510,7 +512,7 @@ function viewBatch(everyone) {
       <div class="sub">Á myndinni: <b>${esc(r.name || 'ekkert nafn')}</b></div>
       <select data-brow="${i}" aria-label="Iðkandi fyrir ${esc(r.name)}" style="margin-top:6px">
         <option value="">Sleppa (vista ekki)</option>
-        ${everyone.map(x => `<option value="${esc(x.id)}" ${x.id === r.aid ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+        ${[...everyone].sort((a, b) => abc(a.name, b.name)).map(x => `<option value="${esc(x.id)}" ${x.id === r.aid ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
       ${r.aid ? '' : '<div class="note">Fann ekki iðkandann. Veldu hann í listanum eða slepptu línunni.</div>'}
       ${r.exercises.map(e => `<div class="row between" style="margin-top:8px"><b>${esc(e.name)}</b><span class="sub">${esc(summ(e.sets))}</span></div>`).join('')}
     </div>`).join('') || '<div class="card"><div class="sub">Fann enga æfingu á myndinni.</div></div>'}
@@ -525,6 +527,7 @@ async function scanGroup(file) {
     const r = await sky.readPhoto(await shrink(file, 2000), 'image/jpeg', names, 'hopur');
     const rows = (r.athletes || []).map(x => ({ name: (x.name || '').trim(), exercises: (x.exercises || []).filter(e => e.name && e.sets?.length) })).filter(x => x.exercises.length)
       .map(x => ({ ...x, aid: matchAthlete(x.name, list) }));
+    rows.sort((a, b) => abc(a.name, b.name));
     ui.batch = { date: iso(new Date()), note: r.note || '', rows }; window.scrollTo(0, 0);
   } catch (e) { toast(e.message || 'Tókst ekki að lesa myndina'); }
   ui.scanning = false; render();
@@ -550,7 +553,7 @@ function viewTeam() {
   if (a) return viewAthlete(a);
   if (ui.batch) return viewBatch(everyone);
   const groups = GROUPS(), EL = 'Afrekshópur', hasEl = ST.cloud, g = groups.includes(ui.group) || (hasEl && ui.group === EL) ? ui.group : null, list = g === EL ? everyone.filter(x => x.elite) : g ? everyone.filter(x => x.group === g) : everyone;
-  const sums = list.map(x => [x, athleteSummary(x)]).sort((p, q) => (q[1].unseen - p[1].unseen) || ((q[1].since ?? 99) - (p[1].since ?? 99)));
+  const sums = list.map(x => [x, athleteSummary(x)]).sort((p, q) => abc(p[0].name, q[0].name));
   const quiet = sums.filter(([, s]) => s.since == null || s.since > 7).length;
   return head(g ? esc(g) : 'Hópar', `${list.length} iðkendur`) + `
     ${groups.length > 1 ? `<div class="chips" role="group" aria-label="Velja hóp"><button class="chip" data-act="group" data-v="" aria-pressed="${!g}">Allir · ${everyone.length}</button>${groups.map(x =>
@@ -582,7 +585,7 @@ function importCard(id) {
   if (!LOCAL) return '';
   const pick = sessionStorage.getItem('gfk-val-' + id) || '';
   return `<div class="card"><h2>Prógram af tölvunni</h2><div class="sub">Veldu hvaða prógram úr gögnunum á þessari tölvu á við. Það yfirskrifar prógrammið sem fyrir er.</div>
-    <select data-imp="${esc(id)}" style="margin-top:10px" aria-label="Velja prógram"><option value="">Veldu…</option>${LOCAL.athletes.filter(x => x.plan.weeks.length || x.sessions.length).map(x =>
+    <select data-imp="${esc(id)}" style="margin-top:10px" aria-label="Velja prógram"><option value="">Veldu…</option>${LOCAL.athletes.filter(x => x.plan.weeks.length || x.sessions.length).sort((a, b) => abc(a.profile.name, b.profile.name)).map(x =>
       `<option value="${esc(x.id)}" ${x.id === pick ? 'selected' : ''}>${esc(x.profile.name)} · ${x.plan.weeks.length} vikur · ${x.sessions.length} eldri æfingar</option>`).join('')}</select>
     <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn small" data-act="impplan" data-id="${esc(id)}">Setja prógram og max</button>
       <button class="btn small ghost" data-act="impses" data-id="${esc(id)}">Flytja inn eldri æfingar</button></div></div>`;
@@ -597,8 +600,8 @@ function bjjCard(id) {
 }
 function viewAthlete(a) {
   const s = athleteSummary(a), by = exerciseStats(a.sessions);
-  const names = Object.keys(by).sort((x, y) => by[y].length - by[x].length);
-  const cur = names.includes(ui.exercise) ? ui.exercise : names[0];
+  const names = Object.keys(by).sort(abc);
+  const cur = names.includes(ui.exercise) ? ui.exercise : [...names].sort((x, y) => by[y].length - by[x].length)[0];
   const sessions = [...a.sessions].sort((x, y) => y.date.localeCompare(x.date)).slice(0, 15);
   return head(esc(a.name), `Prógram ${s.done}/${planDays(a)} · síðasta lyftingaæfing ${s.last ? agoTxt(s.since) : 'engin'}${a.plan.edited ? ' · breytti prógramminu sínu ' + dstr(a.plan.edited) : ''}`) + `
     <button class="linkbtn" data-act="back">‹ Til baka</button>
