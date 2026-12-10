@@ -129,6 +129,11 @@ table.plan td:last-child { text-align: right; color: var(--ink-2); padding-left:
 .media .x { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border-radius: 50%; border: 0;
   background: var(--ink); color: var(--paper); font-size: 20px; line-height: 1; cursor: pointer; z-index: 1; }
 
+.mitem { min-width: 0; }
+.mitem .mtext { min-height: 66px; margin-top: 6px; padding: 8px 10px; font-size: .9rem; resize: none; }
+.mcap { font-size: .85rem; margin-top: 4px; color: var(--ink-2); overflow-wrap: anywhere; }
+.mcap b { color: var(--ink); }
+
 /* Þjálfarasýn */
 .rowbtn { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; color: inherit;
   font: inherit; text-align: left; padding: 0; cursor: pointer; }

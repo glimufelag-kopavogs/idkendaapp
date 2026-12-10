@@ -98,8 +98,8 @@ function viewToday() {
     </div>
     <div class="card">
       <h2>Mynd eða myndband</h2>
-      <div class="sub">Taktu mynd af töflunni eða myndband af lyftu. Þú getur líka sent bara mynd án þess að skrá settin.</div>
-      ${mediaGrid(d.media, true)}
+      <div class="sub">Mynd af töflunni eða myndband sem á við alla æfinguna. Myndband af einni lyftu seturðu á æfinguna sjálfa: ýttu á hana og veldu „Bæta við mynd eða myndbandi“. Þú getur skrifað texta með hverju.</div>
+      ${mediaGrid((d.media || []).filter(m => !m.ex), true)}
       <label class="btn block" style="margin-top:10px">Bæta við mynd eða myndbandi
         <input type="file" accept="image/*,video/*" multiple data-media hidden></label>
     </div>
@@ -111,8 +111,10 @@ function viewToday() {
 }
 function mediaGrid(media, removable) {
   if (!media?.length) return '';
-  return `<div class="media-grid">${media.map(m => `<div class="media" data-mid="${esc(m.id)}" data-kind="${m.kind}">
-    ${removable ? `<button class="x" data-act="delmedia" data-id="${esc(m.id)}" aria-label="Fjarlægja ${m.kind === 'video' ? 'myndband' : 'mynd'}">×</button>` : ''}</div>`).join('')}</div>`;
+  return `<div class="media-grid">${media.map(m => `<div class="mitem"><div class="media" data-mid="${esc(m.id)}" data-kind="${m.kind}">
+    ${removable ? `<button class="x" data-act="delmedia" data-id="${esc(m.id)}" aria-label="Fjarlægja ${m.kind === 'video' ? 'myndband' : 'mynd'}">×</button>` : ''}</div>
+    ${removable ? `<textarea class="mtext" data-mtext="${esc(m.id)}" rows="2" placeholder="Texti með ${m.kind === 'video' ? 'myndbandinu' : 'myndinni'}" aria-label="Texti með ${m.kind === 'video' ? 'myndbandinu' : 'myndinni'}">${esc(m.text || '')}</textarea>`
+      : (m.ex || m.text ? `<div class="mcap">${m.ex ? `<b>${esc(m.ex)}</b>` : ''}${m.ex && m.text ? '<br>' : ''}${esc(m.text || '')}</div>` : '')}</div>`).join('')}</div>`;
 }
 const urls = new Map();
 async function hydrateMedia() {
@@ -134,6 +136,7 @@ function exBlock(e, i) {
   const last = lastFor(e.name), open = ui.openEx === i, all = e.sets.length > 0 && e.sets.every(x => x.done), some = e.sets.filter(x => x.done).length;
   const lastTxt = last ? `Síðast: ${last.sets.length}×${last.sets[0].reps}` + (last.sets[0].kg != null ? ` · ${fmt(Math.max(...last.sets.map(s => s.kg || 0)))} kg` : '') : 'Ekki skráð áður';
   const perSet = open && (ui.perSet || !uniform(e.sets));
+  const mine = (S.draft?.media || []).filter(m => m.ex === e.name);
   const rows = () => e.sets.map((s, j) => `<div class="set${s.done ? ' done' : ''}">
       <span class="n">${j + 1}</span>
       <label class="field"><input inputmode="decimal" data-f="kg" data-e="${i}" data-s="${j}" value="${fmt(s.kg)}" aria-label="${esc(e.name)}, sett ${j + 1}, kíló"><span>kg</span></label>
@@ -150,12 +153,15 @@ function exBlock(e, i) {
     <div class="exrow">
       <button class="exhead" data-act="exopen" data-e="${i}" aria-expanded="${open}">
         <h3>${esc(e.name)}</h3>
-        <span class="exsum"><b id="sum-${i}">${esc(setsText(e))}</b>${some && !all ? ` · ${some}/${e.sets.length} búin` : ''}<span class="sub"> · ${open ? 'Loka' : 'Breyta'}</span></span>
+        <span class="exsum"><b id="sum-${i}">${esc(setsText(e))}</b>${some && !all ? ` · ${some}/${e.sets.length} búin` : ''}${mine.length ? ` · 📎 ${mine.length}` : ''}<span class="sub"> · ${open ? 'Loka' : 'Breyta'}</span></span>
       </button>
       <button class="check" data-act="exdone" data-e="${i}" aria-pressed="${all}" aria-label="${esc(e.name)} búin">✓</button>
     </div>
     ${open ? `<div class="exbody">
       <div class="sub">${e.target ? 'Prógram: ' + esc(targetText(e.target)) + ' · ' : ''}${hint(e.target) ? esc(hint(e.target)) + ' · ' : ''}${esc(lastTxt)}</div>
+      ${mediaGrid(mine, true)}
+      <label class="btn small block" style="margin:10px 0 4px">Bæta við mynd eða myndbandi
+        <input type="file" accept="image/*,video/*" multiple data-media data-ex="${i}" hidden></label>
       ${perSet ? rows() + `<div class="row between" style="margin-top:6px"><span></span><button class="linkbtn" data-act="delex" data-e="${i}">Fjarlægja æfingu</button></div>` : quick()}
     </div>` : ''}
   </div>`;
@@ -695,7 +701,8 @@ document.addEventListener('click', async ev => {
   if (act === 'exopen') { ui.openEx = ui.openEx === +t.dataset.e ? null : +t.dataset.e; ui.perSet = false; return render(); }
   if (act === 'perset') { ui.perSet = true; return render(); }
   if (act === 'delset') { e.sets.pop(); }
-  if (act === 'delex') { d.entries.splice(+t.dataset.e, 1); ui.openEx = null; ui.perSet = false; }
+  if (act === 'delex') { if ((d.media || []).some(m => m.ex === e.name) && !confirm('Myndir og myndbönd á þessari æfingu eyðast líka. Fjarlægja?')) return;
+    (d.media || []).filter(m => m.ex === e.name).forEach(m => mediaDel(m.id)); d.media = (d.media || []).filter(m => m.ex !== e.name); d.entries.splice(+t.dataset.e, 1); ui.openEx = null; ui.perSet = false; }
   if (act === 'addset') { const l = e.sets[e.sets.length - 1]; e.sets.push({ kg: l?.kg ?? null, reps: l?.reps ?? null, done: false }); }
   if (act === 'addex') { const name = $('#newex').value.trim(); if (!name) return toast('Skrifaðu nafn æfingar');
     const l = lastFor(name)?.sets[0]; d.entries.push({ name, target: null, sets: [{ kg: l?.kg ?? null, reps: l?.reps ?? null, done: false }] }); ui.openEx = d.entries.length - 1; ui.perSet = false; }
@@ -844,6 +851,7 @@ document.addEventListener('input', ev => {
     persist(); const el = $('#sum-' + t.dataset.e); if (el) el.textContent = setsText(e);
   }
   else if ('note' in t.dataset) { S.draft.note = t.value; persist(); }
+  else if (t.dataset.mtext) { const m = (S.draft.media || []).find(x => x.id === t.dataset.mtext); if (m) { m.text = t.value; persist(); } }
   else if (t.dataset.max) { const v = num(t.value); if (v) { S.profile.maxes[t.dataset.max] = v; S.draft = null; persist(); } }
 });
 async function shrink(file, max = 1568) {   // smækkar mynd og skilar base64 JPEG
@@ -885,12 +893,13 @@ document.addEventListener('change', async ev => {
   if ('scan' in t.dataset) { if (t.files.length) scanPhoto(t.files[0]); return; }
   if (!('media' in t.dataset) || !t.files.length) return;
   const d = S.draft; d.media ||= [];
+  const exName = t.dataset.ex != null ? d.entries[+t.dataset.ex]?.name : null;
   let i = 0;
   for (const f of t.files) {
     const max = ST.cloud ? 50 : 300;
     if (f.size > max * 1024 * 1024) { toast(`Skráin er of stór (hámark ${max} MB)`); continue; }
     const id = `m-${Date.now()}-${i++}`;
-    try { await mediaPut(id, f); d.media.push({ id, kind: f.type.startsWith('video') ? 'video' : 'image', name: f.name }); }
+    try { await mediaPut(id, f); d.media.push({ id, kind: f.type.startsWith('video') ? 'video' : 'image', name: f.name, ...(exName ? { ex: exName } : {}) }); }
     catch (e) { toast('Tókst ekki að vista skrána'); }
   }
   persist(); render();
