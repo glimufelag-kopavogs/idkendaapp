@@ -89,6 +89,9 @@ function viewToday() {
         <div class="row"><input class="text grow" id="newex" placeholder="Bæta við æfingu, t.d. Dýfur" aria-label="Nafn æfingar">
         <button class="btn small" data-act="addex">Bæta við</button></div>
       </div>
+      ${ST.cloud ? `<label class="btn block" style="margin-top:10px" aria-busy="${!!ui.scanning}">${ui.scanning ? 'Les myndina…' : 'Lesa æfingu af mynd'}
+        <input type="file" accept="image/*" data-scan hidden ${ui.scanning ? 'disabled' : ''}></label>
+      <div class="sub" style="margin-top:6px">${ui.scanNote ? esc(ui.scanNote) : 'Taktu mynd af blaðinu eða töflunni. Farðu svo yfir tölurnar áður en þú lýkur æfingunni.'}</div>` : ''}
     </div>
     <div class="card">
       <h2>Mynd eða myndband</h2>
@@ -751,10 +754,39 @@ document.addEventListener('input', ev => {
   else if ('note' in t.dataset) { S.draft.note = t.value; persist(); }
   else if (t.dataset.max) { const v = num(t.value); if (v) { S.profile.maxes[t.dataset.max] = v; S.draft = null; persist(); } }
 });
+async function shrink(file, max = 1568) {   // smækkar mynd og skilar base64 JPEG
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+}
+async function scanPhoto(file) {
+  const d = currentDraft();
+  ui.scanning = true; ui.scanNote = ''; render();
+  try {
+    const names = [...new Set([...allDays().flatMap(x => x.items.map(it => it.name)), ...d.entries.map(e => e.name)])];
+    const r = await sky.readPhoto(await shrink(file), 'image/jpeg', names);
+    const found = (r.exercises || []).filter(x => x.name && x.sets?.length);
+    for (const x of found) {
+      const sets = x.sets.map(s => ({ kg: s.kg ?? null, reps: s.reps ?? null, done: true }));
+      const e = d.entries.find(e => e.name.toLowerCase() === x.name.trim().toLowerCase());
+      if (e) e.sets = sets; else d.entries.push({ name: x.name.trim(), target: null, sets });
+    }
+    if (found.length) {   // myndin fylgir æfingunni svo þjálfari sjái frumritið
+      const id = `m-${Date.now()}-s`; d.media ||= [];
+      try { await mediaPut(id, file); d.media.push({ id, kind: 'image', name: file.name }); } catch (e) {}
+    }
+    ui.scanNote = r.note || ''; persist();
+    toast(found.length ? `Las ${found.length} ${found.length === 1 ? 'æfingu' : 'æfingar'} · farðu yfir tölurnar` : 'Fann enga æfingu á myndinni');
+  } catch (e) { toast(e.message || 'Tókst ekki að lesa myndina'); }
+  ui.scanning = false; render();
+}
 document.addEventListener('change', async ev => {
   const t = ev.target; if (ST.gate) return;
   if (t.dataset.imp) return sessionStorage.setItem('gfk-val-' + t.dataset.imp, t.value);
   if ('me' in t.dataset) { ST.me = t.value; ui = { exercise: null, pickDay: null, athlete: null, feed: 'nytt' }; persist(); return render(); }
+  if ('scan' in t.dataset) { if (t.files.length) scanPhoto(t.files[0]); return; }
   if (!('media' in t.dataset) || !t.files.length) return;
   const d = S.draft; d.media ||= [];
   let i = 0;
