@@ -33,7 +33,8 @@ export async function register(email, password, code) {
   return link(code);
 }
 export async function link(code) { return ok(await (await client()).rpc('tengja_med_koda', { kodi: code })); }   // null = kóði eða netfang passar ekki
-export async function addAthlete(name, email) { return ok(await (await client()).rpc('nyr_idkandi', { p_nafn: name, p_netfang: email })); }
+export async function addAthlete(name, email, group) { return ok(await (await client()).rpc('nyr_idkandi', { p_nafn: name, p_netfang: email, p_hopur: group })); }
+export async function setGroup(id, group) { ok(await (await client()).rpc('setja_hop', { p_id: id, p_hopur: group })); }
 export async function setPlan(id, plan, maxes) { ok(await (await client()).rpc('setja_program', { p_id: id, p_plan: plan, p_maxes: maxes || null })); }
 export async function setOwnBjj(id, bjj) { ok(await (await client()).rpc('setja_glimu', { p_id: id, p_glima: bjj })); }   // sérprógram í glímu á einn iðkanda; null fjarlægir
 export async function importSessions(id, sessions) { return ok(await (await client()).rpc('flytja_inn_lotur', { p_id: id, p_lotur: sessions })); }

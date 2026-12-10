@@ -380,7 +380,7 @@ function planCard() {
 
 function viewMe() {
   const P = S.profile;
-  return head(esc(P.name), esc(P.group)) + `
+  return head(esc(P.name), ST.cloud && ST.role !== 'thjalfari' ? '' : esc(P.group)) + `
     ${ST.cloud ? '' : `<div class="card"><label class="sub" for="mesel">Skráður inn sem</label>
       <select id="mesel" data-me style="margin-top:6px">${ST.athletes.map(a => `<option value="${esc(a.id)}" ${a.id === cur().id ? 'selected' : ''}>${esc(a.profile.name)}</option>`).join('')}</select>
       <div class="sub" style="margin-top:6px">Í frumgerðinni velur þú iðkanda hér. Í alvöru útgáfunni ræður innskráningin.</div></div>`}
@@ -400,7 +400,9 @@ function viewMe() {
 const head = (h, p) => { $('#top').innerHTML = `<div class="brand"><img src="gfk-logo.svg" alt="Glímufélag Kópavogs"><span class="eyebrow">${S.mode === 'coach' ? 'Þjálfari' : 'Iðkendaapp'}</span></div><div class="belti" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><h1>${h}</h1><p>${p || ''}</p>`; return ''; };
 
 // ---------- Þjálfarasýn ----------
-const athletes = () => ST.athletes.filter(a => a.role !== 'thjalfari').map(a => ({ code: a.code, linked: a.linked, email: a.email, id: a.id, name: a.profile.name, maxes: a.profile.maxes, sessions: a.sessions, attendance: a.attendance, plan: a.plan }));
+// Hópar: aðeins þjálfari sér þá og setur. Í skýinu eru þeir tveir; í staðbundnu frumgerðinni ráða gögnin.
+const GROUPS = () => ST.cloud ? ['Afrekshópur GFK', 'Aðrir'] : [...new Set(ST.athletes.filter(a => a.role !== 'thjalfari').map(a => a.profile.group))];
+const athletes = () => ST.athletes.filter(a => a.role !== 'thjalfari').map(a => ({ group: a.profile.group, code: a.code, linked: a.linked, email: a.email, id: a.id, name: a.profile.name, maxes: a.profile.maxes, sessions: a.sessions, attendance: a.attendance, plan: a.plan }));
 const planDays = a => a.plan.weeks.reduce((n, w) => n + w.days.length, 0);
 const daysAgo = d => Math.round((new Date(iso(new Date()) + 'T12:00') - new Date(d + 'T12:00')) / 864e5);
 const agoTxt = n => n <= 0 ? 'í dag' : n === 1 ? 'í gær' : `fyrir ${n} dögum`;
@@ -415,18 +417,22 @@ function athleteSummary(a) {
     unseen: a.sessions.filter(s => s.seen === false).length };
 }
 function viewTeam() {
-  const list = athletes(), a = list.find(x => x.id === ui.athlete);
+  const everyone = athletes(), a = everyone.find(x => x.id === ui.athlete);
   if (a) return viewAthlete(a);
+  const groups = GROUPS(), g = groups.includes(ui.group) ? ui.group : null, list = g ? everyone.filter(x => x.group === g) : everyone;
   const sums = list.map(x => [x, athleteSummary(x)]).sort((p, q) => (q[1].unseen - p[1].unseen) || ((q[1].since ?? 99) - (p[1].since ?? 99)));
   const quiet = sums.filter(([, s]) => s.since == null || s.since > 7).length;
-  return head('Hópur', `${list.length} iðkendur`) + `
+  return head(g ? esc(g) : 'Hópar', `${list.length} iðkendur`) + `
+    ${groups.length > 1 ? `<div class="chips" role="group" aria-label="Velja hóp"><button class="chip" data-act="group" data-v="" aria-pressed="${!g}">Allir · ${everyone.length}</button>${groups.map(x =>
+      `<button class="chip" data-act="group" data-v="${esc(x)}" aria-pressed="${x === g}">${esc(x)} · ${everyone.filter(y => y.group === x).length}</button>`).join('')}</div>` : ''}
     <div class="stats">
       <div class="stat"><b>${sums.reduce((n, [, s]) => n + s.liftsWeek, 0)}</b><span>lyftingaæfingar í vikunni</span></div>
-      <div class="stat"><b>${unseenCount()}</b><span>óskoðaðar færslur</span></div>
+      <div class="stat"><b>${sums.reduce((n, [, s]) => n + s.unseen, 0)}</b><span>óskoðaðar færslur</span></div>
       <div class="stat"><b>${quiet}</b><span>ekki skráð í viku</span></div>
     </div>
-    <div class="card"><ul class="list">${sums.map(([x, s]) => `<li><button class="rowbtn" data-act="ath" data-id="${esc(x.id)}">
-      <span class="grow"><b>${esc(x.name)}</b> ${s.unseen ? `<span class="tag pr">${s.unseen} nýtt</span>` : ''} ${s.since == null || s.since > 7 ? '<span class="tag warn">Ekkert skráð í viku</span>' : ''}<br>
+    ${sums.length ? '' : '<div class="card"><div class="sub">Enginn iðkandi er í þessum hópi.</div></div>'}
+    <div class="card" ${sums.length ? '' : 'style="display:none"'}><ul class="list">${sums.map(([x, s]) => `<li><button class="rowbtn" data-act="ath" data-id="${esc(x.id)}">
+      <span class="grow"><b>${esc(x.name)}</b> ${!g && groups.length > 1 ? `<span class="tag">${esc(x.group)}</span>` : ''} ${s.unseen ? `<span class="tag pr">${s.unseen} nýtt</span>` : ''} ${s.since == null || s.since > 7 ? '<span class="tag warn">Ekkert skráð í viku</span>' : ''}<br>
         <span class="sub">Síðasta lyftingaæfing ${s.last ? agoTxt(s.since) : 'engin'} · prógram ${s.done}/${planDays(x)}</span></span>
       <span class="mini"><b>${s.liftsWeek}</b>lyft.</span><span class="mini"><b>${s.attWeek ?? '–'}</b>mæt.</span>
     </button></li>`).join('')}</ul></div>
@@ -435,6 +441,7 @@ function viewTeam() {
     ${ST.cloud ? `<div class="card"><h2>Bæta við iðkanda</h2><div class="sub">Iðkandinn fær skráningarkóða sem þú lætur hann hafa. Hann notar kóðann og netfangið í „Fyrsta skipti“ og velur sér lykilorð.</div>
       <input class="text" id="newname" placeholder="Nafn" aria-label="Nafn iðkanda" autocomplete="off" style="margin-top:10px;height:44px">
       <input class="text" id="newmail" type="email" placeholder="Netfang iðkanda" aria-label="Netfang iðkanda" autocomplete="off" style="margin-top:8px;height:44px">
+      <select id="newgroup" aria-label="Hópur" style="margin-top:8px">${groups.map(x => `<option ${x === (g || groups[0]) ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
       <button class="btn block" style="margin-top:10px" data-act="addath">Bæta við og búa til kóða</button></div>` : ''}`;
 }
 function importCard(id) {
@@ -460,8 +467,10 @@ function viewAthlete(a) {
   const cur = names.includes(ui.exercise) ? ui.exercise : names[0];
   const sessions = [...a.sessions].sort((x, y) => y.date.localeCompare(x.date)).slice(0, 15);
   return head(esc(a.name), `Prógram ${s.done}/${planDays(a)} · síðasta lyftingaæfing ${s.last ? agoTxt(s.since) : 'engin'}${a.plan.edited ? ' · breytti prógramminu sínu ' + dstr(a.plan.edited) : ''}`) + `
-    <button class="linkbtn" data-act="back">‹ Til baka í hóp</button>
-    ${ST.cloud ? `<div class="card"><h2>Innskráning</h2><div class="sub">${esc(a.email)}</div>
+    <button class="linkbtn" data-act="back">‹ Til baka</button>
+    ${ST.cloud ? `<div class="card"><h2>Hópur</h2><div class="sub">Aðeins þjálfari sér í hvaða hópi iðkandinn er.</div>
+      <div class="chips" role="group" aria-label="Hópur iðkanda" style="margin-top:10px">${GROUPS().map(x => `<button class="chip" data-act="setgroup" data-id="${esc(a.id)}" data-v="${esc(x)}" aria-pressed="${x === a.group}">${esc(x)}</button>`).join('')}</div></div>
+    <div class="card"><h2>Innskráning</h2><div class="sub">${esc(a.email)}</div>
       ${a.code ? `<div class="note">Skráningarkóði: <b style="letter-spacing:.12em">${esc(a.code)}</b><br>Ónotaður. Láttu iðkandann hafa hann.</div>` : `<div class="sub" style="margin-top:6px">${a.linked ? 'Hefur skráð sig inn.' : 'Enginn kóði virkur.'}</div>`}
       <button class="btn small" style="margin-top:10px" data-act="resetlogin" data-id="${esc(a.id)}">${a.linked ? 'Gleymt lykilorð: nýr kóði' : 'Búa til nýjan kóða'}</button></div>
     <div class="card"><h2>Prógram</h2><div class="sub">${esc(a.plan.title)}${a.plan.weeks.length ? ` · ${a.plan.weeks.length} vikur, ${planDays(a)} æfingar` : ''}</div></div>${importCard(a.id)}${bjjCard(a.id)}` : ''}
@@ -498,7 +507,7 @@ function viewFeed() {
     <div class="card">${show.length ? `<ul class="list">${show.map(([a, x]) => coachSession(a, x, true)).join('')}</ul>` : '<span class="sub">Engar óskoðaðar færslur. Vel gert.</span>'}</div>`;
 }
 const TABS_COACH = [
-  ['hopur', 'Hópur', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.7-3.5 3-5.5 6.5-5.5s5.800 2 6.500 5.500"/><circle cx="17" cy="9" r="2.500"/><path d="M17.500 14.500c2.200.300 3.500 1.800 4 4"/>'],
+  ['hopur', 'Hópar', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.7-3.5 3-5.5 6.5-5.5s5.800 2 6.500 5.500"/><circle cx="17" cy="9" r="2.500"/><path d="M17.500 14.500c2.200.300 3.500 1.800 4 4"/>'],
   ['innsent', 'Innsent', '<path d="M4 13l2.500-8h11L20 13v6H4zM4 13h4.500l1 2.500h5l1-2.500H20"/>'],
   ['skipta', 'Iðkendasýn', '<path d="M7 7h11l-3-3M17 17H6l3 3"/>'],
 ];
@@ -614,6 +623,13 @@ document.addEventListener('click', async ev => {
   if (act === 'mode') { S.mode = S.mode === 'coach' ? 'athlete' : 'coach'; tab = S.mode === 'coach' ? 'hopur' : 'eg'; ui.athlete = null; history.replaceState(null, '', '#' + tab); window.scrollTo(0, 0); }
   if (act === 'ath') { ui.athlete = t.dataset.id; ui.exercise = null; window.scrollTo(0, 0); }
   if (act === 'back') ui.athlete = null;
+  if (act === 'group') ui.group = t.dataset.v || null;
+  if (act === 'setgroup') {
+    const who = ST.athletes.find(x => x.id === t.dataset.id);
+    if (who.profile.group === t.dataset.v) return;
+    try { await sky.setGroup(who.id, t.dataset.v); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
+    who.profile.group = t.dataset.v; toast(`${who.profile.name} er nú í „${t.dataset.v}“`);
+  }
   if (act === 'feed') ui.feed = t.dataset.v;
   if (act === 'seen' || act === 'comment') {
     const x = athletes().find(a => a.id === t.dataset.aid)?.sessions.find(s => s.id === t.dataset.sid); if (!x) return;
@@ -672,7 +688,7 @@ document.addEventListener('click', async ev => {
   if (act === 'addath') {
     const name = $('#newname').value.trim(), email = $('#newmail').value.trim();
     if (!name || !/^\S+@\S+\.\S+$/.test(email)) return toast('Skrifaðu nafn og gilt netfang');
-    try { await sky.addAthlete(name, email); } catch (e) { return toast(/duplicate|unique/i.test(e.message) ? 'Þetta netfang er þegar á lista' : 'Tókst ekki að bæta við'); }
+    try { await sky.addAthlete(name, email, $('#newgroup').value); } catch (e) { return toast(/duplicate|unique/i.test(e.message) ? 'Þetta netfang er þegar á lista' : 'Tókst ekki að bæta við'); }
     return location.reload();
   }
   if (act === 'resetlogin') {
