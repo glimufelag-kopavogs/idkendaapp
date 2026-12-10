@@ -71,7 +71,7 @@ const targetText = it => {
 };
 const hint = it => it ? (it.note || (it.w && !/kg/.test(it.w) ? it.w : '')) : '';
 const es = e => e.txt || summ(e.sets);
-const esCell = e => esc(es(e)) + (e.orig ? `<br><span class="sub">Prógram: ${esc(e.orig)}</span>` : '');
+const esCell = e => esc(es(e)) + (e.orig ? `<br><span class="sub">Samkvæmt prógrammi: ${esc(e.orig)}</span>` : '');
 const planKg = it => targetKg(it, S.profile.maxes) ?? (!it.pct && it.w && /kg/.test(it.w) && !it.w.includes('*') ? num(it.w.replace('+', '')) : null);
 function changed(e) {              // víkur skráningin frá því sem prógrammið segir?
   const it = e.target; if (!it) return false;
@@ -216,7 +216,7 @@ function lineChart(points) {
 const LMON = ['Janúar', 'Febrúar', 'Mars', 'Apríl', 'Maí', 'Júní', 'Júlí', 'Ágúst', 'September', 'Október', 'Nóvember', 'Desember'];
 function logRow(s) {
   const x = new Date(s.date + 'T12:00'), n = s.entries.length;
-  const meta = [n ? `${n} ${n === 1 ? 'æfing' : 'æfingar'}` : 'Mynd send', s.media?.length ? `📎 ${s.media.length}` : '', s.note ? 'Athugasemd' : ''].filter(Boolean).join(' · ');
+  const meta = [n ? `${n} ${n === 1 ? 'lyfta' : 'lyftur'}` : 'Aðeins mynd', s.media?.length ? `📎 ${s.media.length}` : '', s.note ? 'athugasemd' : ''].filter(Boolean).join(' · ');
   return `<li><details class="lg">
     <summary><span class="lgdate"><b>${x.getDate()}</b><span>${DAY[x.getDay()].replace('.', '')}</span></span>
       <span class="lgmain"><b>${esc(s.title)}</b><span class="sub">${esc(meta)}</span></span>
@@ -231,7 +231,7 @@ function logRow(s) {
   </details></li>`;
 }
 function viewLog() {
-  if (!S.sessions.length) return head('Dagbók', 'Engar æfingar skráðar enn') + `<div class="card sub">Skráðu fyrstu æfinguna undir „Í dag“.</div>`;
+  if (!S.sessions.length) return head('Dagbók', 'Engin æfing skráð enn') + `<div class="card sub">Skráðu fyrstu æfinguna undir „Í dag“.</div>`;
   const by = exerciseStats();
   const names = Object.keys(by).sort((a, b) => by[b].length - by[a].length);
   const sessions = [...S.sessions].sort((a, b) => b.date.localeCompare(a.date));
@@ -242,37 +242,33 @@ function viewLog() {
     const since = iso(addDays(new Date(), -30)), prs = [];
     const lifts = names.map(n => { const p = by[n]; let top = -Infinity, when = null;
       p.forEach((q, k) => { if (q.top > top) { if (k && q.date >= since) prs.push({ name: n, kg: q.top, date: q.date }); top = q.top; when = q.date; } });
-      return { name: n, pts: p, best: top, when, start: p[0].top, gain: top - p[0].top }; });
+      return { name: n, pts: p, best: top, when }; });
     const latest = new Map(); prs.forEach(x => latest.set(x.name, x));   // nýjasta metið í hverri lyftu
     const news = [...latest.values()].sort((a, b) => abc(a.name, b.name));
     const mx = S.profile.maxes || {};
-    const maxFor = n => { n = n.toLowerCase().trim(); if (mx[n]) return mx[n];     // max-talan sem á við lyftuna (aðeins aðallyftur, ekki afbrigði)
-      const k = /^(wide-grip )?romanian deadlift$/.test(n) ? 'rúmensk réttstöðulyfta' : /^(high bar |low bar |back )?squat$/.test(n) ? 'hnébeygja' : /^(competition )?bench press$/.test(n) ? 'bekkpressa' : /^deadlift$/.test(n) ? 'réttstöðulyfta' : null;
-      return (k && mx[k]) || null; };
-    const mxList = Object.entries(mx).filter(([, v]) => v).sort((a, b) => abc(a[0], b[0]));
-    const goalOf = kg => { const step = kg >= 40 ? 5 : 2.5; return (Math.floor(kg / step) + 1) * step; };
-    const spark = pts => { if (pts.length < 2) return ''; const W = 120, H = 36, ys = pts.map(p => p.top), lo = Math.min(...ys), sp = (Math.max(...ys) - lo) || 1;
-      const xy = pts.map((p, k) => `${(4 + k * (W - 8) / (pts.length - 1)).toFixed(1)} ${(H - 5 - (p.top - lo) / sp * (H - 10)).toFixed(1)}`);
-      return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d="M${xy.join(' L')}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${xy[xy.length - 1].split(' ')[0]}" cy="${xy[xy.length - 1].split(' ')[1]}" r="3.5" fill="currentColor"/></svg>`; };
-    const main = lifts.filter(l => l.pts.length >= 2).slice(0, 4), rest = lifts.filter(l => !main.includes(l)).sort((a, b) => abc(a.name, b.name));
-    main.sort((a, b) => abc(a.name, b.name));
-    body = `<div class="hero">
-        ${news.length ? `<span class="eyebrow">Síðustu 30 dagar</span><b>${news.length} ${news.length === 1 ? 'nýtt met' : 'ný met'} í dagbókinni</b>
-          <ul>${news.slice(0, 4).map(x => `<li><span>${esc(x.name)}</span><b>${fmt(x.kg)} kg</b></li>`).join('')}</ul>${news.length > 4 ? `<span class="sub">og ${news.length - 4} í viðbót</span>` : ''}`
-        : `<span class="eyebrow">Næsta met bíður</span><b>Ekkert nýtt met síðustu 30 daga</b><span class="sub">Hver æfing færir þig nær. Veldu eitt markmið hér fyrir neðan og sæktu það.</span>`}
-      </div>
-      ${mxList.length ? `<h2 class="h">Max-tölurnar þínar</h2><div class="card"><div class="sub">Það þyngsta sem þú hefur lyft einu sinni, líka utan appsins. Þyngdirnar í prógramminu reiknast út frá þeim.</div>
-        <ul class="list maxlist">${mxList.map(([k, v]) => `<li class="row between"><span>${esc(k[0].toUpperCase() + k.slice(1))}</span><b>${fmt(v)} kg</b></li>`).join('')}</ul></div>` : ''}
-      ${main.length ? `<h2 class="h">Í prógramminu núna</h2><div class="sub" style="margin:-4px 2px 10px">Þyngsta settið sem þú hefur skráð í dagbókina í hverri lyftu. Þetta er ekki max-ið þitt.</div>` + main.map(l => { const m = maxFor(l.name), toMax = m && m > l.best, goal = toMax ? m : goalOf(l.best), from = Math.min(l.start, l.best - (goal - l.best)), pct = Math.max(8, Math.min(96, (l.best - from) / (goal - from) * 100));
+    const keyOf = n => { n = n.toLowerCase().trim(); if (mx[n]) return n;           // hvaða max-tala á við lyftuna (aðeins aðallyftur, ekki afbrigði)
+      return /^(wide-grip )?romanian deadlift$/.test(n) ? 'rúmensk réttstöðulyfta' : /^(high bar |low bar |back )?squat$/.test(n) ? 'hnébeygja' : /^(competition )?bench press$/.test(n) ? 'bekkpressa' : /^deadlift$/.test(n) ? 'réttstöðulyfta' : null; };
+    const cap = k => k[0].toUpperCase() + k.slice(1);
+    const maxes = Object.entries(mx).filter(([, v]) => v).sort((a, b) => abc(a[0], b[0])).map(([k, v]) => {
+      const mine = lifts.filter(l => keyOf(l.name) === k).sort((a, b) => b.best - a.best)[0] || null;
+      return { k, v, mine }; });
+    const rest = lifts.filter(l => !mx[keyOf(l.name)]).sort((a, b) => abc(a.name, b.name));
+    body = `<h2 class="h">Maxið þitt</h2>
+      ${maxes.length ? maxes.map(m => { const l = m.mine, over = l && l.best > m.v, pct = l ? Math.max(6, Math.min(100, l.best / m.v * 100)) : 0;
         return `<div class="card lcard">
-          <div class="row between"><h3>${esc(l.name)}</h3>${latest.has(l.name) ? '<span class="tag pr">Nýtt met</span>' : ''}</div>
-          <div class="lrow"><div><span class="lbl">Þyngst skráð</span><b class="big">${fmt(l.best)}<small> kg</small></b>
-            <span class="${l.gain > 0 ? 'up' : 'sub'}">${l.gain > 0 ? `+${fmt(l.gain)} kg frá ${dstr(l.pts[0].date)}` : `Byrjaðir ${dstr(l.pts[0].date)}`}</span>${m ? `<span class="lmax">Max: <b>${fmt(m)} kg</b></span>` : ''}</div>${spark(l.pts)}</div>
-          <div class="goal"><div class="bar"><i style="width:${pct.toFixed(0)}%"></i></div>
-            <div class="row between"><span>${toMax ? 'Upp í max-ið þitt' : m ? 'Nýtt max' : 'Næsta markmið'} <b>${fmt(goal)} kg</b></span><span class="sub">${fmt(goal - l.best)} kg eftir</span></div></div>
-        </div>`; }).join('') : `<div class="card sub">Þegar þú hefur skráð sömu lyftu tvisvar sérðu framfarirnar þínar hér.</div>`}
-      ${rest.length ? `<details class="card more"><summary class="row between"><b>Allar hinar lyfturnar í dagbókinni</b><span class="sub">${rest.length} ›</span></summary>
-        <ul class="list" style="margin-top:10px">${rest.map(l => `<li class="row between"><span>${esc(l.name)}</span><b style="font-variant-numeric:tabular-nums">${fmt(l.best)} kg</b></li>`).join('')}</ul></details>` : ''}`;
+          <div class="row between"><h3>${esc(cap(m.k))}</h3>${l && latest.has(l.name) ? '<span class="tag pr">Nýtt met í prógramminu</span>' : ''}</div>
+          <b class="big">${fmt(m.v)}<small> kg</small></b>
+          ${l ? `<div class="goal"><div class="bar"><i style="width:${pct.toFixed(0)}%"></i></div>
+            <div class="row between"><span>Þyngst í prógramminu: <b>${fmt(l.best)} kg</b></span><span class="sub">${over ? 'yfir maxinu' : Math.round(l.best / m.v * 100) + ' % af maxinu'}</span></div>
+            <div class="sub">${esc(l.name)}, ${dstr(l.when)}${over ? '. Þú hefur lyft meira en maxið: uppfærðu það undir „Ég“.' : ''}</div></div>`
+          : `<div class="sub">Þú hefur ekki skráð þessa lyftu í dagbókina enn.</div>`}
+        </div>`; }).join('')
+      : `<div class="card sub">Engar max-tölur eru skráðar. Þú setur þær inn undir „Ég“.</div>`}
+      ${news.length ? `<h2 class="h">Ný met í prógramminu <span class="hn">${news.length}</span></h2><div class="card"><div class="sub">Lyftur þar sem þú hefur bætt þig síðustu 30 daga.</div>
+        <ul class="list maxlist">${news.map(x => `<li class="row between"><span>${esc(x.name)}</span><b>${fmt(x.kg)} kg</b></li>`).join('')}</ul></div>` : ''}
+      ${rest.length ? `<details class="card more"><summary class="row between"><b>Aðrar lyftur í prógramminu</b><span class="sub">${rest.length} ›</span></summary>
+        <div class="sub" style="margin-top:8px">Þyngsta þyngd sem þú hefur skráð í hverri lyftu.</div>
+        <ul class="list" style="margin-top:6px">${rest.map(l => `<li class="row between"><span>${esc(l.name)}</span><b style="font-variant-numeric:tabular-nums">${fmt(l.best)} kg</b></li>`).join('')}</ul></details>` : ''}`;
   } else {
     const max = ui.logMore || 20, shown = sessions.slice(0, max), groups = [];
     for (const x of shown) { const k = x.date.slice(0, 7); if (groups[groups.length - 1]?.k !== k) groups.push({ k, items: [] }); groups[groups.length - 1].items.push(x); }
@@ -284,7 +280,7 @@ function viewLog() {
     <div class="stats">
       <div class="stat"><b>${S.sessions.length}</b><span>æfingar alls</span></div>
       <div class="stat"><b>${recent}</b><span>síðustu 4 vikur</span></div>
-      <div class="stat"><b>${names.length}</b><span>lyftur skráðar</span></div>
+      <div class="stat"><b>${names.length}</b><span>ólíkar lyftur</span></div>
     </div>
     ${names.length ? `<div class="seg" role="group" aria-label="Velja sýn"><button data-act="logtab" data-v="aefingar" aria-pressed="${!prog}">Æfingar</button><button data-act="logtab" data-v="framfarir" aria-pressed="${!!prog}">Framfarir</button></div>` : ''}
     ${body}`;
