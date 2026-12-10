@@ -422,9 +422,67 @@ function athleteSummary(a) {
     done: new Set(a.sessions.map(s => s.dayId).filter(Boolean)).size,
     unseen: a.sessions.filter(s => s.seen === false).length };
 }
+// ---------- Æfing margra iðkenda af einni mynd ----------
+const normName = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ð/g, 'd').replace(/þ/g, 'th').replace(/æ/g, 'ae').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+function matchAthlete(name, list) {   // parar nafn af mynd við iðkanda; '' ef ekkert eða fleiri en eitt passar
+  const n = normName(name); if (!n) return '';
+  const L = list.map(x => [x.id, normName(x.name)]);
+  const one = f => { const m = L.filter(([, v]) => f(v)); return m.length === 1 ? m[0][0] : null; };
+  const t = n.split(' ');
+  return one(v => v === n) ?? one(v => v.startsWith(n + ' ')) ?? one(v => t.every(w => v.split(' ').some(p => p === w)))
+    ?? one(v => v.split(' ')[0] === t[0] && t.slice(1).every(w => v.split(' ').slice(1).some(p => p.startsWith(w)))) ?? '';
+}
+function viewBatch(everyone) {
+  const b = ui.batch, n = new Set(b.rows.map(r => r.aid).filter(Boolean)).size;
+  return head('Æfing hópsins', 'Farðu yfir áður en þú vistar') + `
+    <div class="card">
+      <label class="row" style="gap:10px"><span class="sub">Dagsetning</span>
+        <input class="text grow" type="date" data-bdate value="${esc(b.date)}" max="${iso(new Date())}" style="height:44px;padding:0 12px"></label>
+      ${b.note ? `<div class="note">${esc(b.note)}</div>` : ''}
+    </div>
+    ${b.rows.map((r, i) => `<div class="card">
+      <div class="sub">Á myndinni: <b>${esc(r.name || 'ekkert nafn')}</b></div>
+      <select data-brow="${i}" aria-label="Iðkandi fyrir ${esc(r.name)}" style="margin-top:6px">
+        <option value="">Sleppa (vista ekki)</option>
+        ${everyone.map(x => `<option value="${esc(x.id)}" ${x.id === r.aid ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+      ${r.aid ? '' : '<div class="note">Fann ekki iðkandann. Veldu hann í listanum eða slepptu línunni.</div>'}
+      ${r.exercises.map(e => `<div class="row between" style="margin-top:8px"><b>${esc(e.name)}</b><span class="sub">${esc(summ(e.sets))}</span></div>`).join('')}
+    </div>`).join('') || '<div class="card"><div class="sub">Fann enga æfingu á myndinni.</div></div>'}
+    <button class="btn primary block" data-act="batchsave" ${n ? '' : 'disabled'}>${ui.saving ? 'Vista…' : `Vista á ${n} ${n === 1 ? 'iðkanda' : 'iðkendur'}`}</button>
+    <button class="btn block ghost" style="margin-top:8px" data-act="batchcancel">Hætta við</button>`;
+}
+async function scanGroup(file) {
+  ui.scanning = true; render();
+  try {
+    const list = athletes();
+    const names = [...new Set(list.flatMap(x => (x.plan?.weeks || []).flatMap(w => w.days.flatMap(d => d.items.map(it => it.name)))))];
+    const r = await sky.readPhoto(await shrink(file, 2000), 'image/jpeg', names, 'hopur');
+    const rows = (r.athletes || []).map(x => ({ name: (x.name || '').trim(), exercises: (x.exercises || []).filter(e => e.name && e.sets?.length) })).filter(x => x.exercises.length)
+      .map(x => ({ ...x, aid: matchAthlete(x.name, list) }));
+    ui.batch = { date: iso(new Date()), note: r.note || '', rows }; window.scrollTo(0, 0);
+  } catch (e) { toast(e.message || 'Tókst ekki að lesa myndina'); }
+  ui.scanning = false; render();
+}
+async function saveBatch() {
+  const b = ui.batch, by = new Map();
+  for (const r of b.rows) if (r.aid) by.set(r.aid, [...(by.get(r.aid) || []), ...r.exercises]);
+  ui.saving = true; render();
+  let n = 0; const done = new Set();
+  try {
+    for (const [aid, ex] of by) {
+      const s = { id: `s-${Date.now()}-${n}`, date: b.date, dayId: null, title: 'Lyftingaæfing', note: '', media: [],
+        entries: ex.map(e => ({ name: e.name.trim(), sets: e.sets.map(x => ({ kg: x.kg ?? null, reps: x.reps ?? null, done: true })) })) };
+      await sky.importSessions(aid, [s]);
+      ST.athletes.find(x => x.id === aid).sessions.push({ ...s, seen: true }); n++; done.add(aid);
+    }
+    ui.batch = null; toast(`Vistað á ${n} ${n === 1 ? 'iðkanda' : 'iðkendur'}`);
+  } catch (e) { toast(n ? `Vistaði ${n}, svo kom villa. Reyndu aftur.` : 'Tókst ekki að vista'); for (const r of b.rows) if (done.has(r.aid)) r.aid = ''; }
+  ui.saving = false; persist(); render();
+}
 function viewTeam() {
   const everyone = athletes(), a = everyone.find(x => x.id === ui.athlete);
   if (a) return viewAthlete(a);
+  if (ui.batch) return viewBatch(everyone);
   const groups = GROUPS(), g = groups.includes(ui.group) ? ui.group : null, list = g ? everyone.filter(x => x.group === g) : everyone;
   const sums = list.map(x => [x, athleteSummary(x)]).sort((p, q) => (q[1].unseen - p[1].unseen) || ((q[1].since ?? 99) - (p[1].since ?? 99)));
   const quiet = sums.filter(([, s]) => s.since == null || s.since > 7).length;
@@ -436,6 +494,10 @@ function viewTeam() {
       <div class="stat"><b>${sums.reduce((n, [, s]) => n + s.unseen, 0)}</b><span>óskoðaðar færslur</span></div>
       <div class="stat"><b>${quiet}</b><span>ekki skráð í viku</span></div>
     </div>
+    ${ST.cloud ? `<div class="card"><h2>Æfing hópsins af einni mynd</h2>
+      <div class="sub">Taktu mynd af töflu eða blaði með æfingum margra iðkenda. Þú ferð yfir hvað lenti á hverjum áður en nokkuð vistast.</div>
+      <label class="btn block" style="margin-top:10px" aria-busy="${!!ui.scanning}">${ui.scanning ? 'Les myndina…' : 'Lesa mynd af hópnum'}
+        <input type="file" accept="image/*" data-scanall hidden ${ui.scanning ? 'disabled' : ''}></label></div>` : ''}
     ${sums.length ? '' : '<div class="card"><div class="sub">Enginn iðkandi er í þessum hópi.</div></div>'}
     <div class="card" ${sums.length ? '' : 'style="display:none"'}><ul class="list">${sums.map(([x, s]) => `<li><button class="rowbtn" data-act="ath" data-id="${esc(x.id)}">
       <span class="grow"><b>${esc(x.name)}</b> ${!g && groups.length > 1 ? `<span class="tag">${esc(x.group)}</span>` : ''} ${ST.cloud && !x.email ? '<span class="tag">Án aðgangs</span>' : ''} ${s.unseen ? `<span class="tag pr">${s.unseen} nýtt</span>` : ''} ${s.since == null || s.since > 7 ? '<span class="tag warn">Ekkert skráð í viku</span>' : ''}<br>
@@ -639,6 +701,8 @@ document.addEventListener('click', async ev => {
   if (act === 'ath') { ui.athlete = t.dataset.id; ui.exercise = null; window.scrollTo(0, 0); }
   if (act === 'back') ui.athlete = null;
   if (act === 'group') ui.group = t.dataset.v || null;
+  if (act === 'batchcancel') ui.batch = null;
+  if (act === 'batchsave') { if (!ui.saving) saveBatch(); return; }
   if (act === 'setgroup') {
     const who = ST.athletes.find(x => x.id === t.dataset.id);
     if (who.profile.group === t.dataset.v) return;
@@ -789,6 +853,9 @@ document.addEventListener('change', async ev => {
   if (t.dataset.imp) return sessionStorage.setItem('gfk-val-' + t.dataset.imp, t.value);
   if ('me' in t.dataset) { ST.me = t.value; ui = { exercise: null, pickDay: null, athlete: null, feed: 'nytt' }; persist(); return render(); }
   if ('date' in t.dataset) { if (t.value && t.value <= iso(new Date())) { S.draft.date = t.value; persist(); } else t.value = S.draft.date; return; }
+  if ('scanall' in t.dataset) { if (t.files.length) scanGroup(t.files[0]); return; }
+  if ('bdate' in t.dataset) { if (t.value && t.value <= iso(new Date())) ui.batch.date = t.value; else t.value = ui.batch.date; return; }
+  if ('brow' in t.dataset) { ui.batch.rows[+t.dataset.brow].aid = t.value; return render(); }
   if ('scan' in t.dataset) { if (t.files.length) scanPhoto(t.files[0]); return; }
   if (!('media' in t.dataset) || !t.files.length) return;
   const d = S.draft; d.media ||= [];
