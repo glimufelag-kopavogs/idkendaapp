@@ -71,6 +71,15 @@ const targetText = it => {
 };
 const hint = it => it ? (it.note || (it.w && !/kg/.test(it.w) ? it.w : '')) : '';
 const es = e => e.txt || summ(e.sets);
+const esCell = e => esc(es(e)) + (e.orig ? `<br><span class="sub">Prógram: ${esc(e.orig)}</span>` : '');
+const planKg = it => targetKg(it, S.profile.maxes) ?? (!it.pct && it.w && /kg/.test(it.w) && !it.w.includes('*') ? num(it.w.replace('+', '')) : null);
+function changed(e) {              // víkur skráningin frá því sem prógrammið segir?
+  const it = e.target; if (!it) return false;
+  const kg = planKg(it);
+  return e.sets.length !== it.sets || (typeof it.reps === 'number' && e.sets.some(x => x.reps !== it.reps)) || (kg != null && e.sets.some(x => x.kg !== kg));
+}
+const origDay = id => cur().planOrig?.weeks.flatMap(w => w.days).find(d => d.id === id) || null;
+const itemsKey = d => JSON.stringify(d.items.map(it => [it.name, it.sets, it.sr || it.reps, it.pct || null, it.w || null]));
 
 // ---------- Skjáir ----------
 function viewToday() {
@@ -87,6 +96,11 @@ function viewToday() {
       ${day?.week.note ? `<div class="note">${esc(day.week.note)}</div>` : ''}
       <label class="row" style="margin-top:10px;gap:10px"><span class="sub">Dagsetning</span>
         <input class="text grow" type="date" data-date value="${esc(d.date)}" max="${iso(new Date())}" style="height:44px;padding:0 12px"></label>
+      ${(() => { const o = day && origDay(day.id); if (!o || itemsKey(o) === itemsKey(day)) return '';
+        return `<details class="note orig"><summary><b>Þessari æfingu var breytt í prógramminu${S.plan.edited ? ' ' + dstr(S.plan.edited).replace(/\.$/, '') : ''}.</b> <span class="linkbtn" style="padding:0">Sjá upprunalegu</span></summary>
+          <table class="plan">${o.items.map(it => `<tr><td>${esc(it.name)}</td><td>${esc(targetText(it))}</td></tr>`).join('')}</table></details>`; })()}
+      ${(() => { const gone = day ? day.items.filter(it => !d.entries.some(e => e.name === it.name)) : []; if (!gone.length) return '';
+        return `<div class="note orig"><b>Sleppt úr prógramminu:</b> ${gone.map(it => `${esc(it.name)} (${esc(targetText(it))})`).join(', ')}<br><button class="linkbtn" data-act="exrestore">Setja aftur inn</button></div>`; })()}
       ${d.entries.length ? '<div class="sub" style="margin-top:8px">Hakaðu við æfingu þegar hún er búin. Ýttu á æfinguna til að breyta þyngd, settum eða endurtekningum.</div>' : ''}
       ${d.entries.map((e, i) => exBlock(e, i)).join('') || '<div class="sub" style="margin-top:8px">Bættu við æfingunum sem þú tókst, eða sendu bara mynd.</div>'}
       <div class="ex">
@@ -154,13 +168,16 @@ function exBlock(e, i) {
   return `<div class="ex${all ? ' exdone' : ''}">
     <div class="exrow">
       <button class="exhead" data-act="exopen" data-e="${i}" aria-expanded="${open}">
-        <h3>${esc(e.name)}</h3>
+        <h3>${esc(e.name)} <span class="tag warn" id="chg-${i}" ${e.target && changed(e) ? '' : 'hidden'}>Breytt</span>${!e.target && S.draft?.dayId ? ' <span class="tag">Aukaæfing</span>' : ''}</h3>
         <span class="exsum"><b id="sum-${i}">${esc(setsText(e))}</b>${some && !all ? ` · ${some}/${e.sets.length} búin` : ''}${mine.length ? ` · 📎 ${mine.length}` : ''}<span class="sub"> · ${open ? 'Loka' : 'Breyta'}</span></span>
       </button>
       <button class="check" data-act="exdone" data-e="${i}" aria-pressed="${all}" aria-label="${esc(e.name)} búin">✓</button>
     </div>
     ${open ? `<div class="exbody">
-      <div class="sub">${e.target ? 'Prógram: ' + esc(targetText(e.target)) + ' · ' : ''}${hint(e.target) ? esc(hint(e.target)) + ' · ' : ''}${esc(lastTxt)}</div>
+      ${e.target ? `<div class="note orig"><b>Úr prógramminu:</b> ${esc(targetText(e.target))}${hint(e.target) ? ' · ' + esc(hint(e.target)) : ''}
+        <div class="sub" style="margin-top:4px">Ef þú breytir sér þjálfarinn það, og upprunalega talan stendur áfram hér.</div>
+        <button class="linkbtn" data-act="exreset" data-e="${i}" id="rst-${i}" ${changed(e) ? '' : 'hidden'}>Setja aftur eins og prógrammið</button></div>` : ''}
+      <div class="sub" style="margin-top:8px">${esc(lastTxt)}</div>
       ${mediaGrid(mine, true)}
       <label class="btn small block" style="margin:10px 0 4px">Bæta við mynd eða myndbandi
         <input type="file" accept="image/*,video/*" multiple data-media data-ex="${i}" hidden></label>
@@ -205,7 +222,7 @@ function logRow(s) {
       <span class="lgmain"><b>${esc(s.title)}</b><span class="sub">${esc(meta)}</span></span>
       ${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
     <div class="lgbody">
-      ${n ? `<table class="plan">${s.entries.map(e => `<tr><td>${esc(e.name)}</td><td>${esc(es(e))}</td></tr>`).join('')}</table>` : ''}
+      ${n ? `<table class="plan">${s.entries.map(e => `<tr><td>${esc(e.name)}</td><td>${esCell(e)}</td></tr>`).join('')}</table>` : ''}
       ${mediaGrid(s.media, false, s.id)}
       ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
       ${s.coach ? `<div class="note coach"><b>Þjálfari:</b> ${esc(s.coach.text)}</div>` : ''}
@@ -430,13 +447,16 @@ const freshDraft = () => { const d = S.draft; if (d && !d.note && !d.media?.leng
 function planCard() {
   const E = ui.planEdit;
   if (!E) return `<div class="card"><div class="row between"><h2>Prógrammið mitt</h2>${S.plan.weeks.length ? '<button class="btn small" data-act="planedit">Breyta</button>' : ''}</div><div class="sub">${esc(S.plan.title)}</div>
-      ${S.plan.edited ? `<div class="note">Þú breyttir prógramminu ${dstr(S.plan.edited)} · ${cur().planOrig ? '<button class="linkbtn" data-act="perestore">Sækja upprunalega prógrammið aftur</button>' : ''}</div>` : ''}
+      ${S.plan.edited ? `<div class="note">Þú breyttir prógramminu ${dstr(S.plan.edited)} · ${cur().planOrig ? '<button class="linkbtn" data-act="perestore">Sækja upprunalega prógrammið aftur</button>' : ''}</div>
+        ${cur().planOrig ? `<details class="note orig"><summary><b>Sjá upprunalega prógrammið</b> <span class="sub">eins og þjálfarinn setti það</span></summary>
+          ${cur().planOrig.weeks.map(w => { const now = S.plan.weeks.flatMap(x => x.days); return `<div class="pe-day">${esc(w.label)}</div>` + w.days.map(od => { const nd = now.find(x => x.id === od.id), diff = !nd || itemsKey(nd) !== itemsKey(od);
+            return `<div class="sub" style="margin-top:8px">${esc(od.title)} ${diff ? '<span class="tag warn">Breytt</span>' : ''}</div><table class="plan">${od.items.map(it => `<tr><td>${esc(it.name)}</td><td>${esc(targetText(it))}</td></tr>`).join('')}</table>`; }).join(''); }).join('')}</details>` : ''}` : ''}
       <ul class="sub" style="padding-left:18px">${S.plan.rules.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
       ${S.plan.weeks.map(w => `<details class="ex"><summary class="row between"><h3>${esc(w.label)}</h3><span class="sub">${w.days.filter(d => doneIds().has(d.id)).length}/${w.days.length} búnar</span></summary>
         ${w.days.map(d => `<div class="sub" style="margin-top:10px">${esc(d.title)}</div><table class="plan">${d.items.map(it => `<tr><td>${esc(it.name)}</td><td>${esc(targetText(it))}</td></tr>`).join('')}</table>`).join('')}</details>`).join('')}
     </div>`;
   return `<div class="card"><h2>Breyta prógrammi</h2>
-      <div class="sub">Breyttu æfingum, settum, endurtekningum og þyngd. „85 %“ reiknast út frá max-tölunni þinni, „60 kg“ er föst þyngd. Þjálfarinn sér að þú breyttir.</div>
+      <div class="sub">Breyttu æfingum, settum, endurtekningum og þyngd. „85 %“ reiknast út frá max-tölunni þinni, „60 kg“ er föst þyngd. Þjálfarinn sér að þú breyttir. Upprunalega prógrammið geymist: þú getur alltaf skoðað það eða sótt það aftur.</div>
       ${E.weeks.map((w, wi) => `<details class="ex" data-pw="${wi}" ${ui.planWeek === wi ? 'open' : ''}><summary class="row between"><h3>${esc(w.label)}</h3><span class="sub">${w.days.length} æfingar</span></summary>
         ${w.days.map((d, di) => `<div class="pe-day">${esc(d.title)}</div>
           ${d.items.map((it, ii) => `<div class="pe" data-pe="${wi},${di},${ii}">
@@ -635,7 +655,7 @@ function coachSession(a, x, feed) {
     <summary class="row between"><span class="grow"><b>${esc(feed ? a.name : x.title)}</b> ${isNew ? '<span class="tag pr">Nýtt</span>' : ''}<br>
       <span class="sub">${esc((feed ? x.title + ' · ' : '') + (x.entries.map(e => e.name).join(' · ') || 'Mynd send'))}${x.media?.length ? ` · 📎 ${x.media.length}` : ''}</span></span>
       <span class="sub">${dstr(x.date, true)}</span></summary>
-    <table class="plan">${x.entries.map(e => `<tr><td>${esc(e.name)}</td><td>${esc(es(e))}</td></tr>`).join('')}</table>
+    <table class="plan">${x.entries.map(e => `<tr><td>${esc(e.name)}</td><td>${esCell(e)}</td></tr>`).join('')}</table>
     ${mediaGrid(x.media, false)}
     ${x.note ? `<div class="note"><b>${esc(a.name)}:</b> ${esc(x.note)}</div>` : ''}
     ${x.coach ? `<div class="note coach"><b>Þú:</b> ${esc(x.coach.text)}</div>` : ''}
@@ -747,6 +767,8 @@ document.addEventListener('click', async ev => {
   if (act === 'exdone') { const all = e.sets.length > 0 && e.sets.every(x => x.done); e.sets.forEach(x => x.done = !all); if (!all && ui.openEx === +t.dataset.e) { ui.openEx = null; ui.perSet = false; } persist(); return render(); }
   if (act === 'exopen') { ui.openEx = ui.openEx === +t.dataset.e ? null : +t.dataset.e; ui.perSet = false; return render(); }
   if (act === 'perset') { ui.perSet = true; return render(); }
+  if (act === 'exreset') { const it = e.target, kg = planKg(it) ?? e.sets[0]?.kg ?? null; e.sets = Array.from({ length: it.sets }, () => ({ kg, reps: it.reps, done: false })); ui.perSet = false; toast('Sett aftur eins og prógrammið'); }
+  if (act === 'exrestore') { const day = allDays().find(x => x.id === d.dayId), fresh = makeDraft(day).entries; d.entries = fresh.map(f => d.entries.find(x => x.name === f.name) || f).concat(d.entries.filter(x => !fresh.some(f => f.name === x.name))); ui.openEx = null; }
   if (act === 'delset') { e.sets.pop(); }
   if (act === 'delex') { const kept = (d.media || []).filter(m => m.ex === e.name);   // myndir og myndbönd æfingarinnar eyðast ekki, þau færast í almenna kortið
     kept.forEach(m => { if (!m.text) m.text = e.name; delete m.ex; }); if (kept.length) toast('Myndir og myndbönd æfingarinnar eru nú í kortinu „Mynd eða myndband“');
@@ -756,7 +778,7 @@ document.addEventListener('click', async ev => {
     const l = lastFor(name)?.sets[0]; d.entries.push({ name, target: null, sets: [{ kg: l?.kg ?? null, reps: l?.reps ?? null, done: false }] }); ui.openEx = d.entries.length - 1; ui.perSet = false; }
   if (act === 'pick') { ui.pickDay = t.dataset.id; ui.openEx = null; ui.perSet = false; }
   if (act === 'finish') {
-    const entries = d.entries.map(x => ({ name: x.name, sets: x.sets.filter(s => s.done).map(s => ({ kg: s.kg, reps: s.reps, done: true })) })).filter(x => x.sets.length);
+    const entries = d.entries.map(x => ({ name: x.name, sets: x.sets.filter(s => s.done).map(s => ({ kg: s.kg, reps: s.reps, done: true })), ...(x.target && changed(x) ? { orig: targetText(x.target) } : {}) })).filter(x => x.sets.length);
     const media = d.media || [];
     if (!entries.length && !media.length) return toast('Hakaðu við sett eða bættu við mynd');
     S.sessions.push({ id: 's-' + Date.now(), date: d.date, dayId: d.dayId, title: d.title, note: d.note, entries, media, seen: acting() });   // það sem þjálfari skráir sjálfur telst skoðað
@@ -898,12 +920,14 @@ document.addEventListener('input', ev => {
     else it._w = t.value;
     return;
   }
-  if (t.dataset.f) { S.draft.entries[+t.dataset.e].sets[+t.dataset.s][t.dataset.f] = num(t.value); persist(); const el = $('#sum-' + t.dataset.e); if (el) el.textContent = setsText(S.draft.entries[+t.dataset.e]); }
+  if (t.dataset.f) { S.draft.entries[+t.dataset.e].sets[+t.dataset.s][t.dataset.f] = num(t.value); persist(); const el = $('#sum-' + t.dataset.e); if (el) el.textContent = setsText(S.draft.entries[+t.dataset.e]);
+    const e = S.draft.entries[+t.dataset.e], ch = !!e.target && changed(e); $('#chg-' + t.dataset.e)?.toggleAttribute('hidden', !ch); $('#rst-' + t.dataset.e)?.toggleAttribute('hidden', !ch); }
   else if (t.dataset.q) {             // ein lína á æfingu: breytingin gildir um öll settin
     const e = S.draft.entries[+t.dataset.e], q = t.dataset.q, v = num(t.value);
     if (q === 'n') { const n = Math.round(v || 0); if (n >= 1 && n <= 30) { const l = e.sets[0] || { kg: null, reps: null, done: false }; e.sets = Array.from({ length: n }, (_, k) => e.sets[k] || { kg: l.kg, reps: l.reps, done: l.done }); } }
     else e.sets.forEach(x => x[q] = v);
     persist(); const el = $('#sum-' + t.dataset.e); if (el) el.textContent = setsText(e);
+    const ch = !!e.target && changed(e); $('#chg-' + t.dataset.e)?.toggleAttribute('hidden', !ch); $('#rst-' + t.dataset.e)?.toggleAttribute('hidden', !ch);
   }
   else if ('note' in t.dataset) { S.draft.note = t.value; persist(); }
   else if (t.dataset.mtext) { const m = ((t.dataset.sid ? S.sessions.find(x => x.id === t.dataset.sid) : S.draft)?.media || []).find(x => x.id === t.dataset.mtext); if (m) { m.text = t.value; persist(); } }

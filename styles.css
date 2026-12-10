@@ -219,3 +219,9 @@ details.lg[open] .lgdate span { color: #b9b3a6; }
 .goal .bar i { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
 .goal .sub { margin: 0; }
 details.more[open] summary .sub { visibility: hidden; }
+
+/* Upprunalegt prógram */
+.note.orig { background: none; border: 1.5px dashed var(--ink-2); }
+.note.orig summary { cursor: pointer; }
+h3 .tag { vertical-align: middle; margin-left: 4px; }
+[hidden] { display: none !important; }
