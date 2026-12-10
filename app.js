@@ -109,11 +109,12 @@ function viewToday() {
     </div>
     <button class="btn primary block" data-act="finish">Ljúka æfingu</button>`;
 }
-function mediaGrid(media, removable) {
+function mediaGrid(media, removable, sid) {   // sid: lokin æfing í dagbók, þar má enn breyta textanum
   if (!media?.length) return '';
   return `<div class="media-grid">${media.map(m => `<div class="mitem"><div class="media" data-mid="${esc(m.id)}" data-kind="${m.kind}">
     ${removable ? `<button class="x" data-act="delmedia" data-id="${esc(m.id)}" aria-label="Fjarlægja ${m.kind === 'video' ? 'myndband' : 'mynd'}">×</button>` : ''}</div>
-    ${removable ? `<textarea class="mtext" data-mtext="${esc(m.id)}" rows="2" placeholder="Texti með ${m.kind === 'video' ? 'myndbandinu' : 'myndinni'}" aria-label="Texti með ${m.kind === 'video' ? 'myndbandinu' : 'myndinni'}">${esc(m.text || '')}</textarea>`
+    ${sid && m.ex ? `<div class="mcap"><b>${esc(m.ex)}</b></div>` : ''}
+    ${removable || sid ? `<textarea class="mtext" data-mtext="${esc(m.id)}"${sid ? ` data-sid="${esc(sid)}"` : ''} rows="2" placeholder="Texti með ${m.kind === 'video' ? 'myndbandinu' : 'myndinni'}" aria-label="Texti með ${m.kind === 'video' ? 'myndbandinu' : 'myndinni'}">${esc(m.text || '')}</textarea>`
       : (m.ex || m.text ? `<div class="mcap">${m.ex ? `<b>${esc(m.ex)}</b>` : ''}${m.ex && m.text ? '<br>' : ''}${esc(m.text || '')}</div>` : '')}</div>`).join('')}</div>`;
 }
 const urls = new Map();
@@ -215,7 +216,7 @@ function viewLog() {
     <div class="card"><ul class="list">${sessions.slice(0, 30).map(s => `<li><details>
       <summary class="row between"><span class="grow"><b>${esc(s.title)}</b><br><span class="sub">${esc(s.entries.map(e => e.name).join(' · ') || 'Mynd send')}${s.media?.length ? ` · 📎 ${s.media.length}` : ''}</span></span><span class="sub">${dstr(s.date, true)}</span></summary>
       <table class="plan">${s.entries.map(e => `<tr><td>${esc(e.name)}</td><td>${esc(es(e))}</td></tr>`).join('')}</table>
-      ${mediaGrid(s.media, false)}
+      ${mediaGrid(s.media, false, s.id)}
       ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
       ${s.coach ? `<div class="note coach"><b>Þjálfari:</b> ${esc(s.coach.text)}</div>` : ''}
       <button class="linkbtn" data-act="del" data-id="${esc(s.id)}">Eyða æfingu</button>
@@ -701,8 +702,9 @@ document.addEventListener('click', async ev => {
   if (act === 'exopen') { ui.openEx = ui.openEx === +t.dataset.e ? null : +t.dataset.e; ui.perSet = false; return render(); }
   if (act === 'perset') { ui.perSet = true; return render(); }
   if (act === 'delset') { e.sets.pop(); }
-  if (act === 'delex') { if ((d.media || []).some(m => m.ex === e.name) && !confirm('Myndir og myndbönd á þessari æfingu eyðast líka. Fjarlægja?')) return;
-    (d.media || []).filter(m => m.ex === e.name).forEach(m => mediaDel(m.id)); d.media = (d.media || []).filter(m => m.ex !== e.name); d.entries.splice(+t.dataset.e, 1); ui.openEx = null; ui.perSet = false; }
+  if (act === 'delex') { const kept = (d.media || []).filter(m => m.ex === e.name);   // myndir og myndbönd æfingarinnar eyðast ekki, þau færast í almenna kortið
+    kept.forEach(m => { if (!m.text) m.text = e.name; delete m.ex; }); if (kept.length) toast('Myndir og myndbönd æfingarinnar eru nú í kortinu „Mynd eða myndband“');
+    d.entries.splice(+t.dataset.e, 1); ui.openEx = null; ui.perSet = false; }
   if (act === 'addset') { const l = e.sets[e.sets.length - 1]; e.sets.push({ kg: l?.kg ?? null, reps: l?.reps ?? null, done: false }); }
   if (act === 'addex') { const name = $('#newex').value.trim(); if (!name) return toast('Skrifaðu nafn æfingar');
     const l = lastFor(name)?.sets[0]; d.entries.push({ name, target: null, sets: [{ kg: l?.kg ?? null, reps: l?.reps ?? null, done: false }] }); ui.openEx = d.entries.length - 1; ui.perSet = false; }
@@ -851,7 +853,7 @@ document.addEventListener('input', ev => {
     persist(); const el = $('#sum-' + t.dataset.e); if (el) el.textContent = setsText(e);
   }
   else if ('note' in t.dataset) { S.draft.note = t.value; persist(); }
-  else if (t.dataset.mtext) { const m = (S.draft.media || []).find(x => x.id === t.dataset.mtext); if (m) { m.text = t.value; persist(); } }
+  else if (t.dataset.mtext) { const m = ((t.dataset.sid ? S.sessions.find(x => x.id === t.dataset.sid) : S.draft)?.media || []).find(x => x.id === t.dataset.mtext); if (m) { m.text = t.value; persist(); } }
   else if (t.dataset.max) { const v = num(t.value); if (v) { S.profile.maxes[t.dataset.max] = v; S.draft = null; persist(); } }
 });
 async function shrink(file, max = 1568) {   // smækkar mynd og skilar base64 JPEG
