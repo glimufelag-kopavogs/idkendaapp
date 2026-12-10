@@ -225,3 +225,8 @@ details.more[open] summary .sub { visibility: hidden; }
 .note.orig summary { cursor: pointer; }
 h3 .tag { vertical-align: middle; margin-left: 4px; }
 [hidden] { display: none !important; }
+
+/* Framfarir: max og dagbók aðskilin */
+.lcard .lbl { display: block; font-size: .68rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 4px; }
+.lcard .lmax { display: block; margin-top: 4px; font-size: .88rem; }
+.maxlist { margin-top: 8px; } .maxlist b { font-variant-numeric: tabular-nums; font-size: 1.05rem; }

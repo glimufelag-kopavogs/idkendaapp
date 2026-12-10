@@ -245,6 +245,11 @@ function viewLog() {
       return { name: n, pts: p, best: top, when, start: p[0].top, gain: top - p[0].top }; });
     const latest = new Map(); prs.forEach(x => latest.set(x.name, x));   // nýjasta metið í hverri lyftu
     const news = [...latest.values()].sort((a, b) => abc(a.name, b.name));
+    const mx = S.profile.maxes || {};
+    const maxFor = n => { n = n.toLowerCase().trim(); if (mx[n]) return mx[n];     // max-talan sem á við lyftuna (aðeins aðallyftur, ekki afbrigði)
+      const k = /^(wide-grip )?romanian deadlift$/.test(n) ? 'rúmensk réttstöðulyfta' : /^(high bar |low bar |back )?squat$/.test(n) ? 'hnébeygja' : /^(competition )?bench press$/.test(n) ? 'bekkpressa' : /^deadlift$/.test(n) ? 'réttstöðulyfta' : null;
+      return (k && mx[k]) || null; };
+    const mxList = Object.entries(mx).filter(([, v]) => v).sort((a, b) => abc(a[0], b[0]));
     const goalOf = kg => { const step = kg >= 40 ? 5 : 2.5; return (Math.floor(kg / step) + 1) * step; };
     const spark = pts => { if (pts.length < 2) return ''; const W = 120, H = 36, ys = pts.map(p => p.top), lo = Math.min(...ys), sp = (Math.max(...ys) - lo) || 1;
       const xy = pts.map((p, k) => `${(4 + k * (W - 8) / (pts.length - 1)).toFixed(1)} ${(H - 5 - (p.top - lo) / sp * (H - 10)).toFixed(1)}`);
@@ -252,19 +257,21 @@ function viewLog() {
     const main = lifts.filter(l => l.pts.length >= 2).slice(0, 4), rest = lifts.filter(l => !main.includes(l)).sort((a, b) => abc(a.name, b.name));
     main.sort((a, b) => abc(a.name, b.name));
     body = `<div class="hero">
-        ${news.length ? `<span class="eyebrow">Síðustu 30 dagar</span><b>${news.length} ${news.length === 1 ? 'nýtt met' : 'ný met'}</b>
+        ${news.length ? `<span class="eyebrow">Síðustu 30 dagar</span><b>${news.length} ${news.length === 1 ? 'nýtt met' : 'ný met'} í dagbókinni</b>
           <ul>${news.slice(0, 4).map(x => `<li><span>${esc(x.name)}</span><b>${fmt(x.kg)} kg</b></li>`).join('')}</ul>${news.length > 4 ? `<span class="sub">og ${news.length - 4} í viðbót</span>` : ''}`
         : `<span class="eyebrow">Næsta met bíður</span><b>Ekkert nýtt met síðustu 30 daga</b><span class="sub">Hver æfing færir þig nær. Veldu eitt markmið hér fyrir neðan og sæktu það.</span>`}
       </div>
-      ${main.length ? `<h2 class="h">Lyfturnar þínar</h2>` + main.map(l => { const goal = goalOf(l.best), from = Math.min(l.start, l.best - (goal - l.best)), pct = Math.max(8, Math.min(96, (l.best - from) / (goal - from) * 100));
+      ${mxList.length ? `<h2 class="h">Max-tölurnar þínar</h2><div class="card"><div class="sub">Það þyngsta sem þú hefur lyft einu sinni, líka utan appsins. Þyngdirnar í prógramminu reiknast út frá þeim.</div>
+        <ul class="list maxlist">${mxList.map(([k, v]) => `<li class="row between"><span>${esc(k[0].toUpperCase() + k.slice(1))}</span><b>${fmt(v)} kg</b></li>`).join('')}</ul></div>` : ''}
+      ${main.length ? `<h2 class="h">Í prógramminu núna</h2><div class="sub" style="margin:-4px 2px 10px">Þyngsta settið sem þú hefur skráð í dagbókina í hverri lyftu. Þetta er ekki max-ið þitt.</div>` + main.map(l => { const m = maxFor(l.name), toMax = m && m > l.best, goal = toMax ? m : goalOf(l.best), from = Math.min(l.start, l.best - (goal - l.best)), pct = Math.max(8, Math.min(96, (l.best - from) / (goal - from) * 100));
         return `<div class="card lcard">
           <div class="row between"><h3>${esc(l.name)}</h3>${latest.has(l.name) ? '<span class="tag pr">Nýtt met</span>' : ''}</div>
-          <div class="lrow"><div><b class="big">${fmt(l.best)}<small> kg</small></b>
-            <span class="${l.gain > 0 ? 'up' : 'sub'}">${l.gain > 0 ? `+${fmt(l.gain)} kg frá ${dstr(l.pts[0].date)}` : `Byrjaðir ${dstr(l.pts[0].date)}`}</span></div>${spark(l.pts)}</div>
+          <div class="lrow"><div><span class="lbl">Þyngst skráð</span><b class="big">${fmt(l.best)}<small> kg</small></b>
+            <span class="${l.gain > 0 ? 'up' : 'sub'}">${l.gain > 0 ? `+${fmt(l.gain)} kg frá ${dstr(l.pts[0].date)}` : `Byrjaðir ${dstr(l.pts[0].date)}`}</span>${m ? `<span class="lmax">Max: <b>${fmt(m)} kg</b></span>` : ''}</div>${spark(l.pts)}</div>
           <div class="goal"><div class="bar"><i style="width:${pct.toFixed(0)}%"></i></div>
-            <div class="row between"><span>Næsta markmið <b>${fmt(goal)} kg</b></span><span class="sub">${fmt(goal - l.best)} kg eftir</span></div></div>
+            <div class="row between"><span>${toMax ? 'Upp í max-ið þitt' : m ? 'Nýtt max' : 'Næsta markmið'} <b>${fmt(goal)} kg</b></span><span class="sub">${fmt(goal - l.best)} kg eftir</span></div></div>
         </div>`; }).join('') : `<div class="card sub">Þegar þú hefur skráð sömu lyftu tvisvar sérðu framfarirnar þínar hér.</div>`}
-      ${rest.length ? `<details class="card more"><summary class="row between"><b>Allar hinar lyfturnar</b><span class="sub">${rest.length} ›</span></summary>
+      ${rest.length ? `<details class="card more"><summary class="row between"><b>Allar hinar lyfturnar í dagbókinni</b><span class="sub">${rest.length} ›</span></summary>
         <ul class="list" style="margin-top:10px">${rest.map(l => `<li class="row between"><span>${esc(l.name)}</span><b style="font-variant-numeric:tabular-nums">${fmt(l.best)} kg</b></li>`).join('')}</ul></details>` : ''}`;
   } else {
     const max = ui.logMore || 20, shown = sessions.slice(0, max), groups = [];
