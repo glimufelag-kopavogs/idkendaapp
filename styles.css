@@ -154,3 +154,6 @@ table.plan td:last-child { text-align: right; color: var(--ink-2); padding-left:
 .savebar { position: sticky; bottom: calc(74px + env(safe-area-inset-bottom)); display: flex; gap: 8px; padding: 10px; margin: 0 -6px;
   background: var(--paper); border: 2px solid var(--ink); border-radius: 999px; z-index: 2; }
 .savebar .btn.primary { min-height: 46px; font-size: 1rem; }
+
+.check.tick { width: 40px; height: 38px; flex: none; }
+.bjj .sub { font-size: .78rem; }

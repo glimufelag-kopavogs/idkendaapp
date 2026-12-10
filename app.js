@@ -268,10 +268,33 @@ function viewBjjOwn(B, pick) {
     </details></div>`).join('')}
     <div class="sub">Þjálfarinn setur glímuprógrammið. Því er ekki hægt að breyta hér.</div>`;
 }
+// Fókusprógram: brautir, þrep og bitar. Hakið er geymt í þessu tæki.
+const tickKey = B => `gfk-hak-${B.id}-${ST.me}`;
+const ticks = B => new Set(JSON.parse(localStorage.getItem(tickKey(B)) || '[]'));
+function viewBjjSteps(B, pick) {
+  const done = ticks(B), vid = v => `<a href="${esc(v.url)}" target="_blank" rel="noopener">${esc(v.title)}</a> <span class="sub">${esc(v.meta)}</span>`;
+  const box = (code, label) => `<button class="check tick" data-act="tick" data-code="${esc(code)}" aria-pressed="${done.has(code)}" aria-label="${esc(label)}">✓</button>`;
+  return head('Glíma', esc(B.title)) + pick + `
+    <div class="card bjj"><details><summary class="row between"><span><h2>Svona virkar þetta</h2><span class="sub">${esc(B.sub)}</span></span><span class="tag">${esc(B.size)}</span></summary>
+      <ol>${B.how.map(x => `<li>${esc(x)}</li>`).join('')}</ol><div class="note">${esc(B.note)}</div></details></div>
+    ${B.tracks.map(tr => `<h2 class="h">${esc(tr.title)}</h2><div class="sub" style="margin:-4px 0 10px">${esc(tr.sub)}</div>
+      ${tr.steps.map(s => `<div class="card"><details data-step="${esc(s.code)}">
+        <summary class="row between"><span class="grow"><h2>${esc(s.code)} · ${esc(s.title)}</h2><span class="sub">${esc(s.focus)}</span></span><span class="tag" data-count>${s.bits.filter(b => done.has(b.code)).length}/${s.bits.length}</span></summary>
+        ${s.bits.map(b => `<div class="ex bjj"><div class="row between"><h3 class="grow">${esc(b.code)} · ${esc(b.title)}</h3>${box(b.code, b.title + ' búið')}</div>
+          <p>▶ ${vid(b.video)}</p><ul>${b.keys.map(k => `<li>${esc(k)}</li>`).join('')}</ul>
+          <div class="note"><b>Í glímu:</b> ${esc(b.game)}</div></div>`).join('')}
+        <div class="ex bjj"><div class="row between"><span class="grow"><h3>Viðmið</h3><p style="margin-top:4px">${esc(s.goal)}</p></span>${box(s.code, 'Viðmið ' + s.code + ' náð')}</div>
+          ${s.notes.map(([a, c]) => `<p class="sub"><b>${esc(a)}:</b> ${esc(c)}</p>`).join('')}</div>
+      </details></div>`).join('')}`).join('')}
+    ${B.extras.groups.length ? `<h2 class="h">Aukaarmar</h2><div class="sub" style="margin:-4px 0 10px">${esc(B.extras.sub)}</div>
+      ${B.extras.groups.map(g => `<div class="card bjj"><details><summary class="row between"><h2>${esc(g.title)}</h2><span class="tag">${g.items.length} armar</span></summary>
+        ${g.items.map(x => `<h4>${esc(x.title)}</h4><ul>${x.videos.map(v => `<li>${vid(v)}</li>`).join('')}</ul>`).join('')}</details></div>`).join('')}` : ''}
+    <div class="sub">Þjálfarinn setur glímuprógrammið. Því er ekki hægt að breyta hér. Hakið er geymt í þessu tæki.</div>`;
+}
 function viewBjj() {
   const own = cur().bjjOwn, showOwn = own && ui.bjj !== 'hopur';
   const pick = own ? `<div class="chips" role="group" aria-label="Velja glímuprógram"><button class="chip" data-act="bjjtab" data-v="mitt" aria-pressed="${showOwn}">Mitt prógram</button><button class="chip" data-act="bjjtab" data-v="hopur" aria-pressed="${!showOwn}">Hópurinn</button></div>` : '';
-  if (showOwn) return viewBjjOwn(own, pick);
+  if (showOwn) return own.kind === 'steps' ? viewBjjSteps(own, pick) : viewBjjOwn(own, pick);
   const B = S.bjj;
   if (!B.sessions) return viewBjjDemo(B);
   const today = iso(new Date()), nextDate = B.sessions.find(x => x.date >= today)?.date;
@@ -426,8 +449,8 @@ function importCard(id) {
 function bjjCard(id) {
   const own = ST.athletes.find(x => x.id === id)?.bjjOwn, list = LOCAL?.bjjExtra || [];
   if (!own && !list.length) return '';
-  return `<div class="card"><h2>Sérprógram í glímu</h2><div class="sub">${own ? `${esc(own.title)} · ${own.sessions.length} æfingar. Iðkandinn sér það undir Glíma, ásamt prógrammi hópsins.` : 'Ekkert. Iðkandinn sér aðeins glímuprógram hópsins.'}</div>
-    ${list.length ? `<select data-impbjj="${esc(id)}" style="margin-top:10px" aria-label="Velja glímuprógram"><option value="">Veldu…</option>${list.map(x => `<option value="${esc(x.id)}">${esc(x.title)} · ${x.sessions.length} æfingar</option>`).join('')}</select>` : ''}
+  return `<div class="card"><h2>Sérprógram í glímu</h2><div class="sub">${own ? `${esc(own.title)} · ${esc(own.size || own.sessions.length + ' æfingar')}. Iðkandinn sér það undir Glíma, ásamt prógrammi hópsins.` : 'Ekkert. Iðkandinn sér aðeins glímuprógram hópsins.'}</div>
+    ${list.length ? `<select data-impbjj="${esc(id)}" style="margin-top:10px" aria-label="Velja glímuprógram"><option value="">Veldu…</option>${list.map(x => `<option value="${esc(x.id)}">${esc(x.title)} · ${esc(x.size)}</option>`).join('')}</select>` : ''}
     <div class="row" style="margin-top:10px;flex-wrap:wrap">${list.length ? `<button class="btn small" data-act="setownbjj" data-id="${esc(id)}">Setja á iðkandann</button>` : ''}
       ${own ? `<button class="btn small ghost" data-act="delownbjj" data-id="${esc(id)}">Fjarlægja</button>` : ''}</div></div>`;
 }
@@ -622,6 +645,15 @@ document.addEventListener('click', async ev => {
     } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
     if (id !== ST.me) sessionStorage.setItem('gfk-opna', id);
     return location.reload();
+  }
+  if (act === 'tick') {             // haka við bita eða viðmið án þess að teikna allt upp á nýtt (þrepin haldast opin)
+    const B = cur().bjjOwn, set = ticks(B), code = t.dataset.code, on = !set.has(code);
+    on ? set.add(code) : set.delete(code);
+    localStorage.setItem(tickKey(B), JSON.stringify([...set]));
+    t.setAttribute('aria-pressed', on);
+    const d = t.closest('details'), bits = [...d.querySelectorAll('[data-act=tick]')].slice(0, -1);
+    d.querySelector('[data-count]').textContent = `${bits.filter(x => x.getAttribute('aria-pressed') === 'true').length}/${bits.length}`;
+    return;
   }
   if (act === 'bjjtab') { ui.bjj = t.dataset.v; return render(); }
   if (act === 'setownbjj' || act === 'delownbjj') {
