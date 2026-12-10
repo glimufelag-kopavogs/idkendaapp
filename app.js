@@ -444,7 +444,7 @@ function planCard() {
 
 function viewMe() {
   const P = S.profile;
-  return head(esc(P.name), ST.cloud && ST.role !== 'thjalfari' ? '' : esc(P.group)) + `
+  return head(esc(P.name), ST.cloud && (ST.role !== 'thjalfari' || acting()) ? '' : esc(P.group)) + `
     ${ST.cloud ? '' : `<div class="card"><label class="sub" for="mesel">Skráður inn sem</label>
       <select id="mesel" data-me style="margin-top:6px">${ST.athletes.map(a => `<option value="${esc(a.id)}" ${a.id === cur().id ? 'selected' : ''}>${esc(a.profile.name)}</option>`).join('')}</select>
       <div class="sub" style="margin-top:6px">Í frumgerðinni velur þú iðkanda hér. Í alvöru útgáfunni ræður innskráningin.</div></div>`}
@@ -453,11 +453,11 @@ function viewMe() {
         <label class="field"><input inputmode="decimal" data-max="${esc(k)}" value="${fmt(v)}" aria-label="Max í ${esc(k)}"><span>kg</span></label></div>`).join('')}
     </div>
     ${planCard()}
-    ${ST.cloud ? importCard(ST.me) + (ST.role === 'thjalfari' ? bjjCard(ST.me) : '') : ''}
-    ${ST.cloud ? (ST.role === 'thjalfari' ? `<div class="card"><h2>Þjálfari</h2><button class="btn block" style="margin-top:10px" data-act="mode">Opna þjálfarasýn</button></div>` : '') : `<div class="card"><h2>Þjálfari</h2><div class="sub">Í frumgerðinni geta allir opnað þjálfarasýnina. Í alvöru útgáfunni sér aðeins þjálfarinn hana.</div>
+    ${ST.cloud && !acting() ? importCard(ST.me) + (ST.role === 'thjalfari' ? bjjCard(ST.me) : '') : ''}
+    ${ST.cloud ? (acting() ? `<div class="card"><h2>Þjálfari</h2><div class="sub">Þú ert að skoða appið sem þessi iðkandi.</div><button class="btn block" style="margin-top:10px" data-act="actstop">Hætta og fara í þjálfarasýn</button></div>` : ST.role === 'thjalfari' ? `<div class="card"><h2>Þjálfari</h2><button class="btn block" style="margin-top:10px" data-act="mode">Opna þjálfarasýn</button></div>` : '') : `<div class="card"><h2>Þjálfari</h2><div class="sub">Í frumgerðinni geta allir opnað þjálfarasýnina. Í alvöru útgáfunni sér aðeins þjálfarinn hana.</div>
       <button class="btn block" style="margin-top:10px" data-act="mode">Opna þjálfarasýn</button></div>`}
     <div class="card"><h2>Gögnin mín</h2><div class="sub">${ST.cloud ? 'Gögnin þín eru vistuð í gagnagrunni GFK. Aðeins þú og þjálfarinn sjáið þau.' : 'Í þessari frumgerð geymast gögnin aðeins í þessum vafra.'}</div>
-      <div class="row" style="margin-top:10px"><button class="btn small" data-act="export">Sækja afrit</button>${ST.cloud ? '<button class="btn small ghost" data-act="signout">Skrá út</button>' : '<button class="btn small ghost" data-act="reset">Endurstilla sýnigögn</button>'}</div>
+      <div class="row" style="margin-top:10px"><button class="btn small" data-act="export">Sækja afrit</button>${ST.cloud ? (acting() ? '' : '<button class="btn small ghost" data-act="signout">Skrá út</button>') : '<button class="btn small ghost" data-act="reset">Endurstilla sýnigögn</button>'}</div>
     </div>`;
 }
 
@@ -603,8 +603,8 @@ function viewAthlete(a) {
       ${a.code ? `<div class="note">Skráningarkóði: <b style="letter-spacing:.12em">${esc(a.code)}</b><br>Ónotaður. Láttu iðkandann hafa hann.</div>` : `<div class="sub" style="margin-top:6px">${a.linked ? 'Hefur skráð sig inn.' : 'Enginn kóði virkur.'}</div>`}
       <button class="btn small" style="margin-top:10px" data-act="resetlogin" data-id="${esc(a.id)}">${a.linked ? 'Gleymt lykilorð: nýr kóði' : 'Búa til nýjan kóða'}</button>
       <button class="btn small ghost" style="margin-top:10px" data-act="revoke" data-id="${esc(a.id)}">Taka aðgang af</button></div>
-    <div class="card"><h2>Skrá æfingu</h2><div class="sub">${a.linked ? 'Þú getur skráð lyftingaæfingu fyrir iðkandann, t.d. af mynd. Ef hann er sjálfur með hálfkláraða æfingu í símanum gæti hún skrifast yfir.' : 'Iðkandinn hefur ekki skráð sig inn. Þú getur skráð lyftingaæfingar fyrir hann eftir prógramminu hans.'}</div>
-      <button class="btn block" style="margin-top:10px" data-act="actas" data-id="${esc(a.id)}">Skrá æfingu fyrir ${esc(a.name.split(' ')[0])}</button></div>
+    <div class="card"><h2>Skoða sem iðkandi</h2><div class="sub">${a.linked ? 'Opnar appið eins og iðkandinn sér það: Í dag, Dagbók, Mæting, Glíma og Ég. Þú getur líka skráð æfingu fyrir hann. Ef hann er sjálfur með hálfkláraða æfingu í símanum gæti hún skrifast yfir.' : 'Opnar appið eins og iðkandinn sæi það: Í dag, Dagbók, Mæting, Glíma og Ég. Þú getur líka skráð æfingar fyrir hann.'}</div>
+      <button class="btn block" style="margin-top:10px" data-act="actas" data-id="${esc(a.id)}">Opna appið sem ${esc(a.name.split(' ')[0])}</button></div>
     <div class="card"><h2>Prógram</h2><div class="sub">${esc(a.plan.title)}${a.plan.weeks.length ? ` · ${a.plan.weeks.length} vikur, ${planDays(a)} æfingar` : ''}</div></div>${importCard(a.id)}${bjjCard(a.id)}` : ''}
     <div class="card"><h2>Max-tölur</h2><div class="legend">${Object.entries(a.maxes).map(([k, v]) => `<span><span class="cap">${esc(k)}</span> <b style="color:var(--text)">${fmt(v)} kg</b></span>`).join('')}</div></div>
     ${cur ? `<div class="chips" role="group" aria-label="Velja lyftu">${names.map(n => `<button class="chip" data-act="ex" data-name="${esc(n)}" aria-pressed="${n === cur}">${esc(n)}</button>`).join('')}</div>
@@ -645,13 +645,13 @@ const TABS_COACH = [
   ['innsent', 'Innsent', '<path d="M4 13l2.500-8h11L20 13v6H4zM4 13h4.500l1 2.500h5l1-2.500H20"/>'],
   ['skipta', 'Iðkendasýn', '<path d="M7 7h11l-3-3M17 17H6l3 3"/>'],
 ];
-const TABS_ACT = [TABS[0], TABS[1], ['haetta', 'Hætta', '<path d="M15 6l-6 6 6 6"/>']];
+const TABS_ACT = [...TABS, ['haetta', 'Hætta', '<path d="M15 6l-6 6 6 6"/>']];
 const VIEWS = { idag: viewToday, dagbok: viewLog, maeting: viewAttendance, glima: viewBjj, eg: viewMe, hopur: viewTeam, innsent: viewFeed };
 
 function render() {
   const coach = S.mode === 'coach', tabs = acting() ? TABS_ACT : coach ? TABS_COACH : TABS;
   if (!tabs.some(t => t[0] === tab)) tab = coach ? 'hopur' : 'idag';
-  $('#view').innerHTML = (acting() ? `<div class="note coach" style="margin:0 0 12px">Þú skráir fyrir <b>${esc(cur().profile.name)}</b>. Ýttu á „Hætta“ neðst þegar þú ert búinn.</div>` : '') + VIEWS[tab]();
+  $('#view').innerHTML = (acting() ? `<div class="note coach" style="margin:0 0 12px">Þú sérð appið eins og <b>${esc(cur().profile.name)}</b> sér það. Það sem þú skráir vistast á þann iðkanda. Ýttu á „Hætta“ neðst til að fara til baka.</div>` : '') + VIEWS[tab]();
   const badge = coach ? unseenCount() : 0;
   $('#tabs').innerHTML = tabs.map(([id, label, icon]) =>
     `<button ${id === 'skipta' ? 'data-act="mode"' : id === 'haetta' ? 'data-act="actstop"' : `data-tab="${id}"`} ${id === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>${label}${id === 'innsent' && badge ? `<i class="badge">${badge}</i>` : ''}</button>`).join('');
