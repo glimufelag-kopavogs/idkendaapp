@@ -387,9 +387,9 @@ function viewBjjSteps(B, pick) {
 }
 function viewBjj() {
   const own = cur().bjjOwn, showOwn = own && ui.bjj !== 'hopur';
-  const pick = own ? `<div class="chips" role="group" aria-label="Velja glímuprógram"><button class="chip" data-act="bjjtab" data-v="mitt" aria-pressed="${showOwn}">Mitt prógram</button><button class="chip" data-act="bjjtab" data-v="hopur" aria-pressed="${!showOwn}">Hópurinn</button></div>` : '';
-  if (showOwn) return own.kind === 'steps' ? viewBjjSteps(own, pick) : viewBjjOwn(own, pick);
-  const B = S.bjj;
+  const pick = own && !own.only ? `<div class="chips" role="group" aria-label="Velja glímuprógram"><button class="chip" data-act="bjjtab" data-v="mitt" aria-pressed="${showOwn}">Mitt prógram</button><button class="chip" data-act="bjjtab" data-v="hopur" aria-pressed="${!showOwn}">Hópurinn</button></div>` : '';
+  if (showOwn && own.kind !== 'dated') return own.kind === 'steps' ? viewBjjSteps(own, pick) : viewBjjOwn(own, pick);
+  const B = showOwn ? own : S.bjj;   // dagsett sérprógram (t.d. Pin Escapes) birtist eins og prógramm hópsins
   if (!B.sessions) return viewBjjDemo(B);
   const today = iso(new Date()), nextDate = B.sessions.find(x => x.date >= today)?.date;
   const next = B.sessions.filter(x => x.date === nextDate);
@@ -406,7 +406,7 @@ function viewBjj() {
       ${list.map((x, i) => `${i === 0 || list[i - 1].date !== x.date ? `<div class="bjjdate ${x.date < today ? 'past' : ''}">${dstr(x.date, true)}${x.date === nextDate ? ' · næst' : ''}</div>` : ''}${bjjSession(x, false)}`).join('')}
     </details></div>`).join('')}
     <div class="sub">Þjálfarinn setur glímuprógrammið. Því er ekki hægt að breyta hér.</div>
-    ${LOCAL?.bjj ? `<div class="card"><h2>Glímuprógram af tölvunni</h2><div class="sub">${esc(LOCAL.bjj.title)} · ${LOCAL.bjj.sessions.length} lotur. ${B.sessions.length ? 'Yfirskrifar það sem er í skýinu.' : 'Ekkert er komið í skýið.'}</div>
+    ${LOCAL?.bjj && !showOwn ? `<div class="card"><h2>Glímuprógram af tölvunni</h2><div class="sub">${esc(LOCAL.bjj.title)} · ${LOCAL.bjj.sessions.length} lotur. ${B.sessions.length ? 'Yfirskrifar það sem er í skýinu.' : 'Ekkert er komið í skýið.'}</div>
       <button class="btn block" style="margin-top:10px" data-act="impbjj">${B.sessions.length ? 'Uppfæra glímuprógrammið í skýinu' : 'Setja glímuprógrammið í skýið'}</button></div>` : ''}`;
 }
 function viewBjjDemo(B) {
@@ -616,7 +616,7 @@ function importCard(id) {
 function bjjCard(id) {
   const own = ST.athletes.find(x => x.id === id)?.bjjOwn, list = LOCAL?.bjjExtra || [];
   if (!own && !list.length) return '';
-  return `<div class="card"><h2>Sérprógram í glímu</h2><div class="sub">${own ? `${esc(own.title)} · ${esc(own.size || own.sessions.length + ' æfingar')}. Iðkandinn sér það undir Glíma, ásamt prógrammi hópsins.` : 'Ekkert. Iðkandinn sér aðeins glímuprógram hópsins.'}</div>
+  return `<div class="card"><h2>Sérprógram í glímu</h2><div class="sub">${own ? `${esc(own.title)} · ${esc(own.size || own.sessions.length + ' æfingar')}. ${own.only ? 'Iðkandinn sér það undir Glíma í stað prógramms hópsins.' : 'Iðkandinn sér það undir Glíma, ásamt prógrammi hópsins.'}` : 'Ekkert. Iðkandinn sér aðeins glímuprógram hópsins.'}</div>
     ${list.length ? `<select data-impbjj="${esc(id)}" style="margin-top:10px" aria-label="Velja glímuprógram"><option value="">Veldu…</option>${list.map(x => `<option value="${esc(x.id)}">${esc(x.title)} · ${esc(x.size)}</option>`).join('')}</select>` : ''}
     <div class="row" style="margin-top:10px;flex-wrap:wrap">${list.length ? `<button class="btn small" data-act="setownbjj" data-id="${esc(id)}">Setja á iðkandann</button>` : ''}
       ${own ? `<button class="btn small ghost" data-act="delownbjj" data-id="${esc(id)}">Fjarlægja</button>` : ''}</div></div>`;
