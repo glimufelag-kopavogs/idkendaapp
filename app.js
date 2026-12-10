@@ -221,24 +221,32 @@ function viewLog() {
   const prog = ui.logTab === 'framfarir' && names.length;
   let body;
   if (prog) {
-    const cur = names.includes(ui.exercise) ? ui.exercise : names[0];
-    const pts = by[cur], first = pts[0], lastP = pts[pts.length - 1];
-    const pr = Math.max(...pts.map(p => p.top)), est = Math.max(...pts.map(p => p.best)), diff = lastP.top - first.top;
-    body = `<div class="card">
-      <label class="sub" for="exsel">Lyfta</label>
-      <select id="exsel" data-exsel>${names.map(n => `<option ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
-      <div class="kpis">
-        <div><b>${fmt(pr)} kg</b><span>Þyngsta sett</span></div>
-        <div><b>${diff >= 0 ? '+' : ''}${fmt(diff)} kg</b><span>Frá ${dstr(first.date)}</span></div>
-        <div><b>${fmt(Math.round(est / 2.5) * 2.5)} kg</b><span>Áætlað 1RM</span></div>
+    const since = iso(addDays(new Date(), -30)), prs = [];
+    const lifts = names.map(n => { const p = by[n]; let top = -Infinity, when = null;
+      p.forEach((q, k) => { if (q.top > top) { if (k && q.date >= since) prs.push({ name: n, kg: q.top, date: q.date }); top = q.top; when = q.date; } });
+      return { name: n, pts: p, best: top, when, start: p[0].top, gain: top - p[0].top }; });
+    const latest = new Map(); prs.forEach(x => latest.set(x.name, x));   // nýjasta metið í hverri lyftu
+    const news = [...latest.values()].sort((a, b) => b.date.localeCompare(a.date));
+    const goalOf = kg => { const step = kg >= 40 ? 5 : 2.5; return (Math.floor(kg / step) + 1) * step; };
+    const spark = pts => { if (pts.length < 2) return ''; const W = 120, H = 36, ys = pts.map(p => p.top), lo = Math.min(...ys), sp = (Math.max(...ys) - lo) || 1;
+      const xy = pts.map((p, k) => `${(4 + k * (W - 8) / (pts.length - 1)).toFixed(1)} ${(H - 5 - (p.top - lo) / sp * (H - 10)).toFixed(1)}`);
+      return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d="M${xy.join(' L')}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${xy[xy.length - 1].split(' ')[0]}" cy="${xy[xy.length - 1].split(' ')[1]}" r="3.5" fill="currentColor"/></svg>`; };
+    const main = lifts.filter(l => l.pts.length >= 2).slice(0, 4), rest = lifts.filter(l => !main.includes(l));
+    body = `<div class="hero">
+        ${news.length ? `<span class="eyebrow">Síðustu 30 dagar</span><b>${news.length} ${news.length === 1 ? 'nýtt met' : 'ný met'}</b>
+          <ul>${news.slice(0, 4).map(x => `<li><span>${esc(x.name)}</span><b>${fmt(x.kg)} kg</b></li>`).join('')}</ul>${news.length > 4 ? `<span class="sub">og ${news.length - 4} í viðbót</span>` : ''}`
+        : `<span class="eyebrow">Næsta met bíður</span><b>Ekkert nýtt met síðustu 30 daga</b><span class="sub">Hver æfing færir þig nær. Veldu eitt markmið hér fyrir neðan og sæktu það.</span>`}
       </div>
-      ${lineChart(pts)}
-      <div class="sub" style="margin-top:6px">Þyngsta sett á hverri æfingu · ${pts.length} skipti</div>
-    </div>
-    <h2 class="h">Allar lyftur</h2>
-    <div class="card"><ul class="list">${names.map(n => { const p = by[n], top = Math.max(...p.map(q => q.top)), when = p.find(q => q.top === top);
-      return `<li><button class="lift" data-act="ex" data-name="${esc(n)}" aria-pressed="${n === cur}"><span class="grow"><b>${esc(n)}</b><span class="sub">${p.length} skipti · síðast ${dstr(p[p.length - 1].date)}</span></span>
-        <span class="liftkg"><b>${fmt(top)} kg</b><span class="sub">${dstr(when.date)}</span></span></button></li>`; }).join('')}</ul></div>`;
+      ${main.length ? `<h2 class="h">Lyfturnar þínar</h2>` + main.map(l => { const goal = goalOf(l.best), from = Math.min(l.start, l.best - (goal - l.best)), pct = Math.max(8, Math.min(96, (l.best - from) / (goal - from) * 100));
+        return `<div class="card lcard">
+          <div class="row between"><h3>${esc(l.name)}</h3>${latest.has(l.name) ? '<span class="tag pr">Nýtt met</span>' : ''}</div>
+          <div class="lrow"><div><b class="big">${fmt(l.best)}<small> kg</small></b>
+            <span class="${l.gain > 0 ? 'up' : 'sub'}">${l.gain > 0 ? `+${fmt(l.gain)} kg frá ${dstr(l.pts[0].date)}` : `Byrjaðir ${dstr(l.pts[0].date)}`}</span></div>${spark(l.pts)}</div>
+          <div class="goal"><div class="bar"><i style="width:${pct.toFixed(0)}%"></i></div>
+            <div class="row between"><span>Næsta markmið <b>${fmt(goal)} kg</b></span><span class="sub">${fmt(goal - l.best)} kg eftir</span></div></div>
+        </div>`; }).join('') : `<div class="card sub">Þegar þú hefur skráð sömu lyftu tvisvar sérðu framfarirnar þínar hér.</div>`}
+      ${rest.length ? `<details class="card more"><summary class="row between"><b>Allar hinar lyfturnar</b><span class="sub">${rest.length} ›</span></summary>
+        <ul class="list" style="margin-top:10px">${rest.map(l => `<li class="row between"><span>${esc(l.name)}</span><b style="font-variant-numeric:tabular-nums">${fmt(l.best)} kg</b></li>`).join('')}</ul></details>` : ''}`;
   } else {
     const max = ui.logMore || 20, shown = sessions.slice(0, max), groups = [];
     for (const x of shown) { const k = x.date.slice(0, 7); if (groups[groups.length - 1]?.k !== k) groups.push({ k, items: [] }); groups[groups.length - 1].items.push(x); }
