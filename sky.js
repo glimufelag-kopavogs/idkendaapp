@@ -75,7 +75,7 @@ async function all(table) {            // Supabase skilar mest 1000 röðum í e
 }
 const strip = s => { const { coach, seen, ...rest } = s; return 'seen' in s ? { ...rest, seen: false } : rest; };   // endurgjöf þjálfara er í sér töflu
 const fbOf = s => JSON.stringify([s.coach?.text || null, s.seen === true]);
-const rowOf = a => JSON.stringify([a.profile.maxes, a.plan, a.planOrig || null, a.draft || null]);
+const rowOf = a => JSON.stringify([a.profile.maxes, a.plan, a.planOrig || null, a.draft || null, a.bjjDone || {}]);
 function snapshot(st) {
   const me = st.athletes.find(a => a.id === myId), fb = new Map();
   st.athletes.forEach(a => a.sessions.forEach(s => fb.set(a.id + '|' + s.id, fbOf(s))));
@@ -93,7 +93,7 @@ export async function pull() {
   const athletes = rows.sort((a, b) => a.nafn.localeCompare(b.nafn, 'is')).map(r => {
     const { _orig, ...plan } = r.plan || EMPTY_PLAN;
     return { id: r.id, role: r.hlutverk, email: r.netfang, code: r.skraningarkodi || null, linked: !!r.user_id, profile: { name: r.nafn, group: r.hopur, elite: !!r.afrek, maxes: r.maxes || {} },
-      plan, ...(_orig ? { planOrig: _orig } : {}), bjjOwn: r.glima || null, draft: r.drog || null, attendance: r.maeting || { synced: null, items: [] },
+      plan, ...(_orig ? { planOrig: _orig } : {}), bjjOwn: r.glima || null, bjjDone: r.glimuhak || {}, draft: r.drog || null, attendance: r.maeting || { synced: null, items: [] },
       sessions: lotur.filter(l => l.idkandi_id === r.id).map(l => {
         const s = { ...l.gogn, id: l.id, date: l.dags }, f = fb.get(r.id + '|' + l.id);
         if (f) { s.seen = f.sed; if (f.texti) s.coach = { text: f.texti, date: f.uppfaert.slice(0, 10) }; }
@@ -125,7 +125,7 @@ async function sync(st) {
   if (role === 'thjalfari' && myId === selfId) localStorage.setItem(MODE_KEY, st.mode);
   if (now.row !== synced.row) {
     ok(await c.from('idkendur').update({ maxes: me.profile.maxes, plan: me.planOrig ? { ...me.plan, _orig: me.planOrig } : me.plan,
-      drog: me.draft || null, uppfaert: new Date().toISOString() }).eq('id', myId));
+      drog: me.draft || null, glimuhak: me.bjjDone || {}, uppfaert: new Date().toISOString() }).eq('id', myId));
     synced.row = now.row;
   }
   for (const s of me.sessions) {

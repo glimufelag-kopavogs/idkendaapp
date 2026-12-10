@@ -234,3 +234,11 @@ h3 .tag { vertical-align: middle; margin-left: 4px; }
 /* Framfarir: maxið í forgrunni */
 .lcard > .big { margin-top: 8px; font-size: 3rem; }
 .lcard .goal .sub { display: block; margin-top: 4px; }
+
+/* Glíma: framvinda og hök */
+.bjjprog .goal { margin-top: 10px; }
+ul.watch { list-style: none; padding: 0; margin: 8px 0 0; }
+ul.watch li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--paper-2); }
+ul.watch li:first-child { border-top: 0; }
+.chip.seen { flex: none; font-size: .78rem; padding: 6px 10px; }
+.chip.seen[aria-pressed="true"], .btn.done[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); color: #fff; }
