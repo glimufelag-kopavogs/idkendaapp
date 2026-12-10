@@ -82,7 +82,16 @@ const origDay = id => cur().planOrig?.weeks.flatMap(w => w.days).find(d => d.id 
 const itemsKey = d => JSON.stringify(d.items.map(it => [it.name, it.sets, it.sr || it.reps, it.pct || null, it.w || null]));
 
 // ---------- Skjáir ----------
+const pauseOf = plan => plan?.pause && plan.pause.until >= iso(new Date()) ? plan.pause : null;   // þjálfari setti lyftingaplanið í hlé
+const longDate = d => { const x = new Date(d + 'T12:00'); return `${x.getDate()}. ${LMON[x.getMonth()].toLowerCase()} ${x.getFullYear()}`; };
 function viewToday() {
+  const P = pauseOf(S.plan);
+  if (P && !ui.pauseSkip) return head('Í dag', esc(S.plan.title)) + `
+    <div class="card"><h2>Lyftingar í hléi</h2>
+      <p style="margin:8px 0 0">Þjálfarinn setti lyftingaplanið þitt í hlé til og með <b>${longDate(P.until)}</b>.</p>
+      ${P.note ? `<div class="note">${esc(P.note)}</div>` : ''}
+      <div class="sub" style="margin-top:10px">Planið heldur áfram þar sem frá var horfið þegar hléinu lýkur. Glímuprógrammið þitt er undir „Glíma“.</div>
+      <button class="btn block ghost" style="margin-top:12px" data-act="pauseskip">Skrá lyftingaæfingu samt</button></div>`;
   const d = currentDraft();
   const day = allDays().find(x => x.id === d.dayId);
   const chips = [...allDays().slice(nextIndex(), nextIndex() + 5), { id: 'frjals', title: 'Frjáls æfing' }].map(x =>
@@ -655,6 +664,11 @@ function viewAthlete(a) {
   const sessions = [...a.sessions].sort((x, y) => y.date.localeCompare(x.date)).slice(0, 15);
   return head(esc(a.name), `Prógram ${s.done}/${planDays(a)} · síðasta lyftingaæfing ${s.last ? agoTxt(s.since) : 'engin'}${a.plan.edited ? ' · breytti prógramminu sínu ' + dstr(a.plan.edited) : ''}`) + `
     <button class="linkbtn" data-act="back">‹ Til baka</button>
+    ${ST.cloud && a.plan.weeks.length ? (() => { const P = pauseOf(a.plan); return `<div class="card"><h2>Hlé á lyftingum</h2>
+      <div class="sub">${P ? `Í hléi til og með ${longDate(P.until)}.${P.note ? ' ' + esc(P.note) : ''} Iðkandinn sér það undir „Í dag“.` : 'Lyftingaplanið er virkt. Í hléi sér iðkandinn skilaboð í stað næstu æfingar, og planið heldur áfram þar sem frá var horfið.'}</div>
+      ${P ? `<button class="btn small" style="margin-top:10px" data-act="delpause" data-id="${esc(a.id)}">Aflétta hléi</button>` : `<label class="row" style="margin-top:10px;gap:10px"><span class="sub">Til og með</span><input class="text grow" type="date" id="pauseuntil" min="${iso(new Date())}" style="height:44px;padding:0 12px"></label>
+      <input class="text" id="pausenote" placeholder="Skýring (má sleppa)" aria-label="Skýring á hléi" autocomplete="off" style="margin-top:8px;height:44px">
+      <button class="btn small" style="margin-top:10px" data-act="setpause" data-id="${esc(a.id)}">Setja í hlé</button>`}</div>`; })() : ''}
     ${ST.cloud ? `<div class="card"><h2>Hópur</h2><div class="sub">Aðeins þjálfari sér í hvaða hópi iðkandinn er.</div>
       <div class="chips" role="group" aria-label="Hópur iðkanda" style="margin-top:10px">${GROUPS().map(x => `<button class="chip" data-act="setgroup" data-id="${esc(a.id)}" data-v="${esc(x)}" aria-pressed="${x === a.group}">${esc(x)}</button>`).join('')}</div>
       ${ST.cloud ? `<div class="sub" style="margin-top:12px">Afrekshópurinn er aukahópur: iðkandinn er áfram í aldurshópnum sínum.</div>
@@ -830,6 +844,13 @@ document.addEventListener('click', async ev => {
   if (act === 'ath') { ui.athlete = t.dataset.id; ui.exercise = null; window.scrollTo(0, 0); }
   if (act === 'back') ui.athlete = null;
   if (act === 'group') ui.group = t.dataset.v || null;
+  if (act === 'pauseskip') ui.pauseSkip = true;
+  if (act === 'setpause' || act === 'delpause') {
+    const who = ST.athletes.find(x => x.id === t.dataset.id), until = $('#pauseuntil')?.value, { pause, ...plan } = who.plan;
+    if (act === 'setpause') { if (!until) return toast('Veldu dagsetningu'); plan.pause = { until, note: $('#pausenote').value.trim() }; }
+    try { await sky.setPlan(who.id, who.planOrig ? { ...plan, _orig: who.planOrig } : plan, null); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
+    who.plan = plan; who.draft = null; toast(act === 'setpause' ? 'Lyftingar settar í hlé' : 'Hléi aflétt');
+  }
   if (act === 'batchcancel') ui.batch = null;
   if (act === 'batchsave') { if (!ui.saving) saveBatch(); return; }
   if (act === 'setelite') {
