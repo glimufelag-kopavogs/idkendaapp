@@ -195,32 +195,65 @@ function lineChart(points) {
     <text x="${px}" y="${H - 2}" font-size="11" fill="var(--muted)">${dstr(points[0].date)}</text>
     <text x="${W - 8}" y="${H - 2}" font-size="11" fill="var(--muted)" text-anchor="end">${dstr(points[last].date)}</text></svg>`;
 }
-function viewLog() {
-  const by = exerciseStats();
-  const names = Object.keys(by).sort((a, b) => by[b].length - by[a].length);
-  if (!names.length) return head('Dagbók', 'Engar æfingar skráðar enn') + `<div class="card sub">Skráðu fyrstu æfinguna undir „Í dag“.</div>`;
-  const cur = names.includes(ui.exercise) ? ui.exercise : names[0];
-  const pts = by[cur], first = pts[0], lastP = pts[pts.length - 1];
-  const pr = Math.max(...pts.map(p => p.top)), est = Math.max(...pts.map(p => p.best));
-  const sessions = [...S.sessions].sort((a, b) => b.date.localeCompare(a.date));
-  const cutoff = iso(addDays(new Date(), -28));
-  return head('Dagbók', `${S.sessions.length} æfingar skráðar · ${S.sessions.filter(s => s.date >= cutoff).length} síðustu 4 vikur`) + `
-    <div class="chips" role="group" aria-label="Velja lyftu">${names.map(n => `<button class="chip" data-act="ex" data-name="${esc(n)}" aria-pressed="${n === cur}">${esc(n)}</button>`).join('')}</div>
-    <div class="card">
-      <div class="row between"><h2>${esc(cur)}</h2><span class="tag pr">Best ${fmt(pr)} kg</span></div>
-      <div class="sub">Þyngsta sett á hverri æfingu · ${lastP.top - first.top >= 0 ? '+' : ''}${fmt(lastP.top - first.top)} kg frá ${dstr(first.date)}</div>
-      ${lineChart(pts)}
-      <div class="sub" style="margin-top:8px">Áætlað 1RM: ${fmt(Math.round(est / 2.5) * 2.5)} kg (reiknað út frá besta setti)</div>
-    </div>
-    <h2 class="h">Æfingar</h2>
-    <div class="card"><ul class="list">${sessions.slice(0, 30).map(s => `<li><details>
-      <summary class="row between"><span class="grow"><b>${esc(s.title)}</b><br><span class="sub">${esc(s.entries.map(e => e.name).join(' · ') || 'Mynd send')}${s.media?.length ? ` · 📎 ${s.media.length}` : ''}</span></span><span class="sub">${dstr(s.date, true)}</span></summary>
-      <table class="plan">${s.entries.map(e => `<tr><td>${esc(e.name)}</td><td>${esc(es(e))}</td></tr>`).join('')}</table>
+const LMON = ['Janúar', 'Febrúar', 'Mars', 'Apríl', 'Maí', 'Júní', 'Júlí', 'Ágúst', 'September', 'Október', 'Nóvember', 'Desember'];
+function logRow(s) {
+  const x = new Date(s.date + 'T12:00'), n = s.entries.length;
+  const meta = [n ? `${n} ${n === 1 ? 'æfing' : 'æfingar'}` : 'Mynd send', s.media?.length ? `📎 ${s.media.length}` : '', s.note ? 'Athugasemd' : ''].filter(Boolean).join(' · ');
+  return `<li><details class="lg">
+    <summary><span class="lgdate"><b>${x.getDate()}</b><span>${DAY[x.getDay()].replace('.', '')}</span></span>
+      <span class="lgmain"><b>${esc(s.title)}</b><span class="sub">${esc(meta)}</span></span>
+      ${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
+    <div class="lgbody">
+      ${n ? `<table class="plan">${s.entries.map(e => `<tr><td>${esc(e.name)}</td><td>${esc(es(e))}</td></tr>`).join('')}</table>` : ''}
       ${mediaGrid(s.media, false, s.id)}
       ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
       ${s.coach ? `<div class="note coach"><b>Þjálfari:</b> ${esc(s.coach.text)}</div>` : ''}
       <button class="linkbtn" data-act="del" data-id="${esc(s.id)}">Eyða æfingu</button>
-    </details></li>`).join('')}</ul></div>`;
+    </div>
+  </details></li>`;
+}
+function viewLog() {
+  if (!S.sessions.length) return head('Dagbók', 'Engar æfingar skráðar enn') + `<div class="card sub">Skráðu fyrstu æfinguna undir „Í dag“.</div>`;
+  const by = exerciseStats();
+  const names = Object.keys(by).sort((a, b) => by[b].length - by[a].length);
+  const sessions = [...S.sessions].sort((a, b) => b.date.localeCompare(a.date));
+  const cutoff = iso(addDays(new Date(), -28)), recent = S.sessions.filter(s => s.date >= cutoff).length;
+  const prog = ui.logTab === 'framfarir' && names.length;
+  let body;
+  if (prog) {
+    const cur = names.includes(ui.exercise) ? ui.exercise : names[0];
+    const pts = by[cur], first = pts[0], lastP = pts[pts.length - 1];
+    const pr = Math.max(...pts.map(p => p.top)), est = Math.max(...pts.map(p => p.best)), diff = lastP.top - first.top;
+    body = `<div class="card">
+      <label class="sub" for="exsel">Lyfta</label>
+      <select id="exsel" data-exsel>${names.map(n => `<option ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+      <div class="kpis">
+        <div><b>${fmt(pr)} kg</b><span>Þyngsta sett</span></div>
+        <div><b>${diff >= 0 ? '+' : ''}${fmt(diff)} kg</b><span>Frá ${dstr(first.date)}</span></div>
+        <div><b>${fmt(Math.round(est / 2.5) * 2.5)} kg</b><span>Áætlað 1RM</span></div>
+      </div>
+      ${lineChart(pts)}
+      <div class="sub" style="margin-top:6px">Þyngsta sett á hverri æfingu · ${pts.length} skipti</div>
+    </div>
+    <h2 class="h">Allar lyftur</h2>
+    <div class="card"><ul class="list">${names.map(n => { const p = by[n], top = Math.max(...p.map(q => q.top)), when = p.find(q => q.top === top);
+      return `<li><button class="lift" data-act="ex" data-name="${esc(n)}" aria-pressed="${n === cur}"><span class="grow"><b>${esc(n)}</b><span class="sub">${p.length} skipti · síðast ${dstr(p[p.length - 1].date)}</span></span>
+        <span class="liftkg"><b>${fmt(top)} kg</b><span class="sub">${dstr(when.date)}</span></span></button></li>`; }).join('')}</ul></div>`;
+  } else {
+    const max = ui.logMore || 20, shown = sessions.slice(0, max), groups = [];
+    for (const x of shown) { const k = x.date.slice(0, 7); if (groups[groups.length - 1]?.k !== k) groups.push({ k, items: [] }); groups[groups.length - 1].items.push(x); }
+    body = groups.map(g => `<h2 class="h">${LMON[+g.k.slice(5) - 1]} ${g.k.slice(0, 4)} <span class="hn">${sessions.filter(x => x.date.startsWith(g.k)).length}</span></h2>
+      <div class="card"><ul class="list">${g.items.map(logRow).join('')}</ul></div>`).join('') +
+      (sessions.length > max ? `<button class="btn block" data-act="logmore">Sýna eldri æfingar (${sessions.length - max})</button>` : '');
+  }
+  return head('Dagbók', `Síðasta æfing ${dstr(sessions[0].date, true)}`) + `
+    <div class="stats">
+      <div class="stat"><b>${S.sessions.length}</b><span>æfingar alls</span></div>
+      <div class="stat"><b>${recent}</b><span>síðustu 4 vikur</span></div>
+      <div class="stat"><b>${names.length}</b><span>lyftur skráðar</span></div>
+    </div>
+    ${names.length ? `<div class="seg" role="group" aria-label="Velja sýn"><button data-act="logtab" data-v="aefingar" aria-pressed="${!prog}">Æfingar</button><button data-act="logtab" data-v="framfarir" aria-pressed="${!!prog}">Framfarir</button></div>` : ''}
+    ${body}`;
 }
 function summ(sets) {
   const groups = [];
@@ -725,7 +758,9 @@ document.addEventListener('click', async ev => {
   }
   if (act === 'pesave') { const me = cur(); me.planOrig ||= me.plan; me.plan = normPlan(ui.planEdit); me.plan.edited = iso(new Date()); ui.planEdit = null; freshDraft(); toast('Prógrammið vistað'); }
   if (act === 'perestore') { if (!confirm('Sækja upprunalega prógrammið frá þjálfaranum? Breytingarnar þínar hverfa.')) return; const me = cur(); me.plan = me.planOrig; delete me.planOrig; freshDraft(); toast('Upprunalegt prógram sótt'); }
-  if (act === 'ex') ui.exercise = t.dataset.name;
+  if (act === 'ex') { ui.exercise = t.dataset.name; if (t.classList.contains('lift')) window.scrollTo(0, 0); }
+  if (act === 'logtab') { ui.logTab = t.dataset.v; window.scrollTo(0, 0); }
+  if (act === 'logmore') ui.logMore = (ui.logMore || 20) + 30;
   if (act === 'mode') { S.mode = S.mode === 'coach' ? 'athlete' : 'coach'; tab = S.mode === 'coach' ? 'hopur' : 'eg'; ui.athlete = null; history.replaceState(null, '', '#' + tab); window.scrollTo(0, 0); }
   if (act === 'ath') { ui.athlete = t.dataset.id; ui.exercise = null; window.scrollTo(0, 0); }
   if (act === 'back') ui.athlete = null;
@@ -888,6 +923,7 @@ document.addEventListener('change', async ev => {
   const t = ev.target; if (ST.gate) return;
   if (t.dataset.imp) return sessionStorage.setItem('gfk-val-' + t.dataset.imp, t.value);
   if ('me' in t.dataset) { ST.me = t.value; ui = { exercise: null, pickDay: null, athlete: null, feed: 'nytt' }; persist(); return render(); }
+  if ('exsel' in t.dataset) { ui.exercise = t.value; return render(); }
   if ('date' in t.dataset) { if (t.value && t.value <= iso(new Date())) { S.draft.date = t.value; persist(); } else t.value = S.draft.date; return; }
   if ('scanall' in t.dataset) { if (t.files.length) scanGroup(t.files[0]); return; }
   if ('bdate' in t.dataset) { if (t.value && t.value <= iso(new Date())) ui.batch.date = t.value; else t.value = ui.batch.date; return; }

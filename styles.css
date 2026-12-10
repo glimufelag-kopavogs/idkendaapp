@@ -172,3 +172,30 @@ table.plan td:last-child { text-align: right; color: var(--ink-2); padding-left:
 
 .check.tick { width: 40px; height: 38px; flex: none; }
 .bjj .sub { font-size: .78rem; }
+
+/* Dagbók */
+.seg { display: grid; grid-template-columns: 1fr 1fr; border: 2px solid var(--ink); border-radius: 999px; padding: 3px; margin: 4px 0 0; }
+.seg button { min-height: 40px; border: 0; border-radius: 999px; background: none; color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.h .hn { color: var(--ink-2); font-weight: 600; margin-left: 6px; }
+details.lg summary { display: grid; grid-template-columns: 44px 1fr auto auto; gap: 12px; align-items: center; }
+.lgdate { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 48px; border-radius: 12px; background: var(--paper-2); line-height: 1; }
+.lgdate b { font-size: 1.2rem; font-weight: 900; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.lgdate span { font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); margin-top: 4px; }
+.lgmain { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lgmain b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lgarrow { color: var(--ink-2); font-size: 1.4rem; line-height: 1; transition: transform .15s; }
+details.lg[open] .lgarrow { transform: rotate(90deg); }
+details.lg[open] .lgdate { background: var(--ink); color: var(--paper); }
+details.lg[open] .lgdate span { color: #b9b3a6; }
+.lgbody { padding: 4px 0; }
+.lgbody table.plan td:last-child { white-space: nowrap; }
+.kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.kpis div { background: var(--paper-2); border-radius: 12px; padding: 10px; min-width: 0; }
+.kpis b { display: block; font-size: 1.05rem; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kpis span { display: block; font-size: .7rem; color: var(--ink-2); margin-top: 2px; }
+.lift { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.lift .grow, .liftkg { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.liftkg { text-align: right; flex: none; font-variant-numeric: tabular-nums; }
+.lift[aria-pressed="true"] b { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .lgarrow { transition: none; } }
