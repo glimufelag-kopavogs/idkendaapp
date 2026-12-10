@@ -432,17 +432,17 @@ function viewTeam() {
     </div>
     ${sums.length ? '' : '<div class="card"><div class="sub">Enginn iðkandi er í þessum hópi.</div></div>'}
     <div class="card" ${sums.length ? '' : 'style="display:none"'}><ul class="list">${sums.map(([x, s]) => `<li><button class="rowbtn" data-act="ath" data-id="${esc(x.id)}">
-      <span class="grow"><b>${esc(x.name)}</b> ${!g && groups.length > 1 ? `<span class="tag">${esc(x.group)}</span>` : ''} ${s.unseen ? `<span class="tag pr">${s.unseen} nýtt</span>` : ''} ${s.since == null || s.since > 7 ? '<span class="tag warn">Ekkert skráð í viku</span>' : ''}<br>
+      <span class="grow"><b>${esc(x.name)}</b> ${!g && groups.length > 1 ? `<span class="tag">${esc(x.group)}</span>` : ''} ${ST.cloud && !x.email ? '<span class="tag">Án aðgangs</span>' : ''} ${s.unseen ? `<span class="tag pr">${s.unseen} nýtt</span>` : ''} ${s.since == null || s.since > 7 ? '<span class="tag warn">Ekkert skráð í viku</span>' : ''}<br>
         <span class="sub">Síðasta lyftingaæfing ${s.last ? agoTxt(s.since) : 'engin'} · prógram ${s.done}/${planDays(x)}</span></span>
       <span class="mini"><b>${s.liftsWeek}</b>lyft.</span><span class="mini"><b>${s.attWeek ?? '–'}</b>mæt.</span>
     </button></li>`).join('')}</ul></div>
     <div class="sub">Tölurnar til hægri: skráðar lyftingaæfingar og mætingar í Abler í þessari viku.</div>
     ${S.demo ? '<div class="demo">Sýnigögn með tilbúnum iðkendum.</div>' : ''}
-    ${ST.cloud ? `<div class="card"><h2>Bæta við iðkanda</h2><div class="sub">Iðkandinn fær skráningarkóða sem þú lætur hann hafa. Hann notar kóðann og netfangið í „Fyrsta skipti“ og velur sér lykilorð.</div>
+    ${ST.cloud ? `<div class="card"><h2>Bæta við iðkanda</h2><div class="sub">Með netfangi fær iðkandinn skráningarkóða sem þú lætur hann hafa. Hann notar kóðann og netfangið í „Fyrsta skipti“ og velur sér lykilorð. Án netfangs verður til prófíll án aðgangs; þú getur gefið aðgang seinna.</div>
       <input class="text" id="newname" placeholder="Nafn" aria-label="Nafn iðkanda" autocomplete="off" style="margin-top:10px;height:44px">
-      <input class="text" id="newmail" type="email" placeholder="Netfang iðkanda" aria-label="Netfang iðkanda" autocomplete="off" style="margin-top:8px;height:44px">
+      <input class="text" id="newmail" type="email" placeholder="Netfang (má sleppa)" aria-label="Netfang iðkanda, má sleppa" autocomplete="off" style="margin-top:8px;height:44px">
       <select id="newgroup" aria-label="Hópur" style="margin-top:8px">${groups.map(x => `<option ${x === (g || groups[0]) ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
-      <button class="btn block" style="margin-top:10px" data-act="addath">Bæta við og búa til kóða</button></div>` : ''}`;
+      <button class="btn block" style="margin-top:10px" data-act="addath">Bæta við</button></div>` : ''}`;
 }
 function importCard(id) {
   if (!LOCAL) return '';
@@ -470,7 +470,10 @@ function viewAthlete(a) {
     <button class="linkbtn" data-act="back">‹ Til baka</button>
     ${ST.cloud ? `<div class="card"><h2>Hópur</h2><div class="sub">Aðeins þjálfari sér í hvaða hópi iðkandinn er.</div>
       <div class="chips" role="group" aria-label="Hópur iðkanda" style="margin-top:10px">${GROUPS().map(x => `<button class="chip" data-act="setgroup" data-id="${esc(a.id)}" data-v="${esc(x)}" aria-pressed="${x === a.group}">${esc(x)}</button>`).join('')}</div></div>
-    <div class="card"><h2>Innskráning</h2><div class="sub">${esc(a.email)}</div>
+    ${a.email ? '' : `<div class="card"><h2>Aðgangur</h2><div class="sub">Prófíll án aðgangs: iðkandinn getur ekki skráð sig inn. Skrifaðu netfangið hans til að gefa honum aðgang. Þá verður til skráningarkóði sem þú lætur hann hafa.</div>
+      <input class="text" id="accmail" type="email" placeholder="Netfang iðkanda" aria-label="Netfang iðkanda" autocomplete="off" style="margin-top:10px;height:44px">
+      <button class="btn block" style="margin-top:10px" data-act="giveaccess" data-id="${esc(a.id)}">Gefa aðgang</button></div>`}
+    <div class="card" ${a.email ? '' : 'style="display:none"'}><h2>Innskráning</h2><div class="sub">${esc(a.email || '')}</div>
       ${a.code ? `<div class="note">Skráningarkóði: <b style="letter-spacing:.12em">${esc(a.code)}</b><br>Ónotaður. Láttu iðkandann hafa hann.</div>` : `<div class="sub" style="margin-top:6px">${a.linked ? 'Hefur skráð sig inn.' : 'Enginn kóði virkur.'}</div>`}
       <button class="btn small" style="margin-top:10px" data-act="resetlogin" data-id="${esc(a.id)}">${a.linked ? 'Gleymt lykilorð: nýr kóði' : 'Búa til nýjan kóða'}</button></div>
     <div class="card"><h2>Prógram</h2><div class="sub">${esc(a.plan.title)}${a.plan.weeks.length ? ` · ${a.plan.weeks.length} vikur, ${planDays(a)} æfingar` : ''}</div></div>${importCard(a.id)}${bjjCard(a.id)}` : ''}
@@ -687,9 +690,16 @@ document.addEventListener('click', async ev => {
   }
   if (act === 'addath') {
     const name = $('#newname').value.trim(), email = $('#newmail').value.trim();
-    if (!name || !/^\S+@\S+\.\S+$/.test(email)) return toast('Skrifaðu nafn og gilt netfang');
-    try { await sky.addAthlete(name, email, $('#newgroup').value); } catch (e) { return toast(/duplicate|unique/i.test(e.message) ? 'Þetta netfang er þegar á lista' : 'Tókst ekki að bæta við'); }
+    if (!name) return toast('Skrifaðu nafn');
+    if (email && !/^\S+@\S+\.\S+$/.test(email)) return toast('Netfangið er ekki gilt. Slepptu því ef iðkandinn á ekki að fá aðgang strax.');
+    try { email ? await sky.addAthlete(name, email, $('#newgroup').value) : sessionStorage.setItem('gfk-opna', await sky.addProfile(name, $('#newgroup').value)); } catch (e) { return toast(/duplicate|unique/i.test(e.message) ? 'Þetta netfang er þegar á lista' : 'Tókst ekki að bæta við'); }
     return location.reload();
+  }
+  if (act === 'giveaccess') {
+    const email = $('#accmail').value.trim();
+    if (!/^\S+@\S+\.\S+$/.test(email)) return toast('Skrifaðu gilt netfang');
+    try { await sky.giveAccess(t.dataset.id, email); } catch (e) { return toast(/duplicate|unique/i.test(e.message) ? 'Þetta netfang er þegar á lista' : 'Tókst ekki: ' + (e.message || e)); }
+    sessionStorage.setItem('gfk-opna', t.dataset.id); return location.reload();
   }
   if (act === 'resetlogin') {
     const a = ST.athletes.find(x => x.id === t.dataset.id);
