@@ -84,6 +84,8 @@ function viewToday() {
     <div class="card">
       <div class="row between"><h2>${esc(d.title)}</h2><span class="sub" id="prog">${checked}/${total} sett</span></div>
       ${day?.week.note ? `<div class="note">${esc(day.week.note)}</div>` : ''}
+      <label class="row" style="margin-top:10px;gap:10px"><span class="sub">Dagsetning</span>
+        <input class="text grow" type="date" data-date value="${esc(d.date)}" max="${iso(new Date())}" style="height:44px;padding:0 12px"></label>
       ${d.entries.map((e, i) => exBlock(e, i)).join('') || '<div class="sub" style="margin-top:8px">Bættu við æfingunum sem þú tókst, eða sendu bara mynd.</div>'}
       <div class="ex">
         <div class="row"><input class="text grow" id="newex" placeholder="Bæta við æfingu, t.d. Dýfur" aria-label="Nafn æfingar">
@@ -481,8 +483,8 @@ function viewAthlete(a) {
       ${a.code ? `<div class="note">Skráningarkóði: <b style="letter-spacing:.12em">${esc(a.code)}</b><br>Ónotaður. Láttu iðkandann hafa hann.</div>` : `<div class="sub" style="margin-top:6px">${a.linked ? 'Hefur skráð sig inn.' : 'Enginn kóði virkur.'}</div>`}
       <button class="btn small" style="margin-top:10px" data-act="resetlogin" data-id="${esc(a.id)}">${a.linked ? 'Gleymt lykilorð: nýr kóði' : 'Búa til nýjan kóða'}</button>
       <button class="btn small ghost" style="margin-top:10px" data-act="revoke" data-id="${esc(a.id)}">Taka aðgang af</button></div>
-    ${a.linked ? '' : `<div class="card"><h2>Skrá æfingu</h2><div class="sub">Iðkandinn hefur ekki skráð sig inn. Þú getur skráð lyftingaæfingar fyrir hann eftir prógramminu hans.</div>
-      <button class="btn block" style="margin-top:10px" data-act="actas" data-id="${esc(a.id)}">Skrá æfingu fyrir ${esc(a.name.split(' ')[0])}</button></div>`}
+    <div class="card"><h2>Skrá æfingu</h2><div class="sub">${a.linked ? 'Þú getur skráð lyftingaæfingu fyrir iðkandann, t.d. af mynd. Ef hann er sjálfur með hálfkláraða æfingu í símanum gæti hún skrifast yfir.' : 'Iðkandinn hefur ekki skráð sig inn. Þú getur skráð lyftingaæfingar fyrir hann eftir prógramminu hans.'}</div>
+      <button class="btn block" style="margin-top:10px" data-act="actas" data-id="${esc(a.id)}">Skrá æfingu fyrir ${esc(a.name.split(' ')[0])}</button></div>
     <div class="card"><h2>Prógram</h2><div class="sub">${esc(a.plan.title)}${a.plan.weeks.length ? ` · ${a.plan.weeks.length} vikur, ${planDays(a)} æfingar` : ''}</div></div>${importCard(a.id)}${bjjCard(a.id)}` : ''}
     <div class="card"><h2>Max-tölur</h2><div class="legend">${Object.entries(a.maxes).map(([k, v]) => `<span><span class="cap">${esc(k)}</span> <b style="color:var(--text)">${fmt(v)} kg</b></span>`).join('')}</div></div>
     ${cur ? `<div class="chips" role="group" aria-label="Velja lyftu">${names.map(n => `<button class="chip" data-act="ex" data-name="${esc(n)}" aria-pressed="${n === cur}">${esc(n)}</button>`).join('')}</div>
@@ -786,6 +788,7 @@ document.addEventListener('change', async ev => {
   const t = ev.target; if (ST.gate) return;
   if (t.dataset.imp) return sessionStorage.setItem('gfk-val-' + t.dataset.imp, t.value);
   if ('me' in t.dataset) { ST.me = t.value; ui = { exercise: null, pickDay: null, athlete: null, feed: 'nytt' }; persist(); return render(); }
+  if ('date' in t.dataset) { if (t.value && t.value <= iso(new Date())) { S.draft.date = t.value; persist(); } else t.value = S.draft.date; return; }
   if ('scan' in t.dataset) { if (t.files.length) scanPhoto(t.files[0]); return; }
   if (!('media' in t.dataset) || !t.files.length) return;
   const d = S.draft; d.media ||= [];
