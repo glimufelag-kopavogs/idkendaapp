@@ -407,7 +407,7 @@ const head = (h, p) => { $('#top').innerHTML = `<div class="brand"><img src="gfk
 
 // ---------- Þjálfarasýn ----------
 // Hópar: aðeins þjálfari sér þá og setur. Í skýinu eru þeir tveir; í staðbundnu frumgerðinni ráða gögnin.
-const GROUPS = () => ST.cloud ? ['Afrekshópur GFK', 'Aðrir'] : [...new Set(ST.athletes.filter(a => a.role !== 'thjalfari').map(a => a.profile.group))];
+const GROUPS = () => ST.cloud ? ['9-11 ára', '12-14 ára', '15-17 ára', 'Aðrir'] : [...new Set(ST.athletes.filter(a => a.role !== 'thjalfari').map(a => a.profile.group))];
 const athletes = () => ST.athletes.filter(a => a.role !== 'thjalfari').map(a => ({ group: a.profile.group, code: a.code, linked: a.linked, email: a.email, id: a.id, name: a.profile.name, maxes: a.profile.maxes, sessions: a.sessions, attendance: a.attendance, plan: a.plan }));
 const planDays = a => a.plan.weeks.reduce((n, w) => n + w.days.length, 0);
 const daysAgo = d => Math.round((new Date(iso(new Date()) + 'T12:00') - new Date(d + 'T12:00')) / 864e5);
