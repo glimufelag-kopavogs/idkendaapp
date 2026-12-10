@@ -62,6 +62,16 @@ nav#tabs button[aria-current="page"] { color: var(--accent); font-weight: 800; }
 .ex { border-top: 1px solid var(--hair); padding: 14px 0 4px; }
 .ex:first-of-type { border-top: 0; }
 .ex .target { color: var(--accent); font-size: .85rem; font-weight: 800; white-space: nowrap; }
+.exrow { display: grid; grid-template-columns: 1fr 48px; gap: 12px; align-items: center; }
+.exhead { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.exhead h3 { margin: 0 0 2px; }
+.exsum { display: block; font-size: .9rem; }
+.exsum b { color: var(--accent); font-variant-numeric: tabular-nums; }
+.ex.exdone .exhead h3, .ex.exdone .exsum b { color: var(--ink-2); }
+.exbody { margin-top: 10px; }
+.quick { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 8px 0; }
+.quick label { display: block; min-width: 0; }
+.quick input { height: 46px; text-align: center; font-size: 1.1rem; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
 .set { display: grid; grid-template-columns: 22px 1fr 1fr 48px; gap: 8px; align-items: center; margin: 8px 0; }
 .set .n { color: var(--ink-2); font-size: .8rem; font-weight: 700; text-align: center; }
 .field { position: relative; }

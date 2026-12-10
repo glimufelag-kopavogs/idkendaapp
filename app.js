@@ -77,15 +77,16 @@ function viewToday() {
   const day = allDays().find(x => x.id === d.dayId);
   const chips = [...allDays().slice(nextIndex(), nextIndex() + 5), { id: 'frjals', title: 'Frjáls æfing' }].map(x =>
     `<button class="chip" data-act="pick" data-id="${x.id}" aria-pressed="${x.id === d.key}">${esc(x.vd || x.title.replace('Vika ', 'V').replace(' · dagur ', ' D'))}</button>`).join('');
-  const total = d.entries.reduce((a, e) => a + e.sets.length, 0);
-  const checked = d.entries.reduce((a, e) => a + e.sets.filter(s => s.done).length, 0);
+  const total = d.entries.length;
+  const checked = d.entries.filter(e => e.sets.length && e.sets.every(s => s.done)).length;
   return head('Í dag', `${esc(S.plan.title)}`) + `
     <div class="chips" role="group" aria-label="Velja æfingu">${chips}</div>
     <div class="card">
-      <div class="row between"><h2>${esc(d.title)}</h2><span class="sub" id="prog">${checked}/${total} sett</span></div>
+      <div class="row between"><h2>${esc(d.title)}</h2><span class="sub" id="prog">${checked}/${total} æfingar</span></div>
       ${day?.week.note ? `<div class="note">${esc(day.week.note)}</div>` : ''}
       <label class="row" style="margin-top:10px;gap:10px"><span class="sub">Dagsetning</span>
         <input class="text grow" type="date" data-date value="${esc(d.date)}" max="${iso(new Date())}" style="height:44px;padding:0 12px"></label>
+      ${d.entries.length ? '<div class="sub" style="margin-top:8px">Hakaðu við æfingu þegar hún er búin. Ýttu á æfinguna til að breyta þyngd, settum eða endurtekningum.</div>' : ''}
       ${d.entries.map((e, i) => exBlock(e, i)).join('') || '<div class="sub" style="margin-top:8px">Bættu við æfingunum sem þú tókst, eða sendu bara mynd.</div>'}
       <div class="ex">
         <div class="row"><input class="text grow" id="newex" placeholder="Bæta við æfingu, t.d. Dýfur" aria-label="Nafn æfingar">
@@ -127,19 +128,36 @@ async function hydrateMedia() {
     } catch (e) { el.insertAdjacentHTML('afterbegin', '<span class="sub">Skrá fannst ekki</span>'); }
   }
 }
+const uniform = sets => sets.every(x => x.kg === sets[0].kg && x.reps === sets[0].reps);
+const setsText = e => e.sets.some(x => x.reps != null || x.kg != null) ? summ(e.sets) : `${e.sets.length} sett, ekkert fyllt út`;
 function exBlock(e, i) {
-  const last = lastFor(e.name);
+  const last = lastFor(e.name), open = ui.openEx === i, all = e.sets.length > 0 && e.sets.every(x => x.done), some = e.sets.filter(x => x.done).length;
   const lastTxt = last ? `Síðast: ${last.sets.length}×${last.sets[0].reps}` + (last.sets[0].kg != null ? ` · ${fmt(Math.max(...last.sets.map(s => s.kg || 0)))} kg` : '') : 'Ekki skráð áður';
-  return `<div class="ex">
-    <div class="row between"><h3 class="grow">${esc(e.name)}</h3>${e.target ? `<span class="target">${esc(targetText(e.target))}</span>` : ''}</div>
-    <div class="sub">${hint(e.target) ? esc(hint(e.target)) + ' · ' : ''}${esc(lastTxt)}</div>
-    ${e.sets.map((s, j) => `<div class="set${s.done ? ' done' : ''}">
+  const perSet = open && (ui.perSet || !uniform(e.sets));
+  const rows = () => e.sets.map((s, j) => `<div class="set${s.done ? ' done' : ''}">
       <span class="n">${j + 1}</span>
       <label class="field"><input inputmode="decimal" data-f="kg" data-e="${i}" data-s="${j}" value="${fmt(s.kg)}" aria-label="${esc(e.name)}, sett ${j + 1}, kíló"><span>kg</span></label>
       <label class="field"><input inputmode="numeric" data-f="reps" data-e="${i}" data-s="${j}" value="${fmt(s.reps)}" aria-label="${esc(e.name)}, sett ${j + 1}, endurtekningar"><span>×</span></label>
       <button class="check" data-act="check" data-e="${i}" data-s="${j}" aria-pressed="${s.done}" aria-label="Sett ${j + 1} búið">✓</button>
-    </div>`).join('')}
-    <button class="linkbtn" data-act="addset" data-e="${i}">+ Bæta við setti</button>
+    </div>`).join('') + `<div class="row between"><button class="linkbtn" data-act="addset" data-e="${i}">+ Bæta við setti</button>${e.sets.length > 1 ? `<button class="linkbtn" data-act="delset" data-e="${i}">− Fjarlægja sett</button>` : ''}</div>`;
+  const quick = () => `<div class="quick">
+      <label><span class="sub">Sett</span><input class="text" inputmode="numeric" data-q="n" data-e="${i}" value="${e.sets.length}" aria-label="${esc(e.name)}, fjöldi setta"></label>
+      <label><span class="sub">Kíló</span><input class="text" inputmode="decimal" data-q="kg" data-e="${i}" value="${fmt(e.sets[0]?.kg)}" aria-label="${esc(e.name)}, kíló"></label>
+      <label><span class="sub">Endurt.</span><input class="text" inputmode="numeric" data-q="reps" data-e="${i}" value="${fmt(e.sets[0]?.reps)}" aria-label="${esc(e.name)}, endurtekningar"></label>
+    </div>
+    <div class="row between"><button class="linkbtn" data-act="perset" data-e="${i}">Settin voru ólík</button><button class="linkbtn" data-act="delex" data-e="${i}">Fjarlægja æfingu</button></div>`;
+  return `<div class="ex${all ? ' exdone' : ''}">
+    <div class="exrow">
+      <button class="exhead" data-act="exopen" data-e="${i}" aria-expanded="${open}">
+        <h3>${esc(e.name)}</h3>
+        <span class="exsum"><b id="sum-${i}">${esc(setsText(e))}</b>${some && !all ? ` · ${some}/${e.sets.length} búin` : ''}<span class="sub"> · ${open ? 'Loka' : 'Breyta'}</span></span>
+      </button>
+      <button class="check" data-act="exdone" data-e="${i}" aria-pressed="${all}" aria-label="${esc(e.name)} búin">✓</button>
+    </div>
+    ${open ? `<div class="exbody">
+      <div class="sub">${e.target ? 'Prógram: ' + esc(targetText(e.target)) + ' · ' : ''}${hint(e.target) ? esc(hint(e.target)) + ' · ' : ''}${esc(lastTxt)}</div>
+      ${perSet ? rows() + `<div class="row between" style="margin-top:6px"><span></span><button class="linkbtn" data-act="delex" data-e="${i}">Fjarlægja æfingu</button></div>` : quick()}
+    </div>` : ''}
   </div>`;
 }
 
@@ -671,15 +689,17 @@ document.addEventListener('click', async ev => {
   if (t.dataset.tab) { tab = t.dataset.tab; ui.athlete = null; history.replaceState(null, '', '#' + tab); window.scrollTo(0, 0); return render(); }
   const d = S.draft, e = d?.entries[+t.dataset.e], act = t.dataset.act;
   if (act === 'check') {
-    const s = e.sets[+t.dataset.s]; s.done = !s.done; persist();
-    t.setAttribute('aria-pressed', s.done); t.closest('.set').classList.toggle('done', s.done);
-    const all = d.entries.flatMap(x => x.sets); $('#prog').textContent = `${all.filter(x => x.done).length}/${all.length} sett`;
-    return;
+    const s = e.sets[+t.dataset.s]; s.done = !s.done; persist(); return render();
   }
+  if (act === 'exdone') { const all = e.sets.length > 0 && e.sets.every(x => x.done); e.sets.forEach(x => x.done = !all); if (!all && ui.openEx === +t.dataset.e) { ui.openEx = null; ui.perSet = false; } persist(); return render(); }
+  if (act === 'exopen') { ui.openEx = ui.openEx === +t.dataset.e ? null : +t.dataset.e; ui.perSet = false; return render(); }
+  if (act === 'perset') { ui.perSet = true; return render(); }
+  if (act === 'delset') { e.sets.pop(); }
+  if (act === 'delex') { d.entries.splice(+t.dataset.e, 1); ui.openEx = null; ui.perSet = false; }
   if (act === 'addset') { const l = e.sets[e.sets.length - 1]; e.sets.push({ kg: l?.kg ?? null, reps: l?.reps ?? null, done: false }); }
   if (act === 'addex') { const name = $('#newex').value.trim(); if (!name) return toast('Skrifaðu nafn æfingar');
-    const l = lastFor(name)?.sets[0]; d.entries.push({ name, target: null, sets: [{ kg: l?.kg ?? null, reps: l?.reps ?? null, done: false }] }); }
-  if (act === 'pick') { ui.pickDay = t.dataset.id; }
+    const l = lastFor(name)?.sets[0]; d.entries.push({ name, target: null, sets: [{ kg: l?.kg ?? null, reps: l?.reps ?? null, done: false }] }); ui.openEx = d.entries.length - 1; ui.perSet = false; }
+  if (act === 'pick') { ui.pickDay = t.dataset.id; ui.openEx = null; ui.perSet = false; }
   if (act === 'finish') {
     const entries = d.entries.map(x => ({ name: x.name, sets: x.sets.filter(s => s.done).map(s => ({ kg: s.kg, reps: s.reps, done: true })) })).filter(x => x.sets.length);
     const media = d.media || [];
@@ -816,7 +836,13 @@ document.addEventListener('input', ev => {
     else it._w = t.value;
     return;
   }
-  if (t.dataset.f) { S.draft.entries[+t.dataset.e].sets[+t.dataset.s][t.dataset.f] = num(t.value); persist(); }
+  if (t.dataset.f) { S.draft.entries[+t.dataset.e].sets[+t.dataset.s][t.dataset.f] = num(t.value); persist(); const el = $('#sum-' + t.dataset.e); if (el) el.textContent = setsText(S.draft.entries[+t.dataset.e]); }
+  else if (t.dataset.q) {             // ein lína á æfingu: breytingin gildir um öll settin
+    const e = S.draft.entries[+t.dataset.e], q = t.dataset.q, v = num(t.value);
+    if (q === 'n') { const n = Math.round(v || 0); if (n >= 1 && n <= 30) { const l = e.sets[0] || { kg: null, reps: null, done: false }; e.sets = Array.from({ length: n }, (_, k) => e.sets[k] || { kg: l.kg, reps: l.reps, done: l.done }); } }
+    else e.sets.forEach(x => x[q] = v);
+    persist(); const el = $('#sum-' + t.dataset.e); if (el) el.textContent = setsText(e);
+  }
   else if ('note' in t.dataset) { S.draft.note = t.value; persist(); }
   else if (t.dataset.max) { const v = num(t.value); if (v) { S.profile.maxes[t.dataset.max] = v; S.draft = null; persist(); } }
 });
