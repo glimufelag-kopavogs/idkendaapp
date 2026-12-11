@@ -348,11 +348,11 @@ function bjjSession(x, open) {
   return `<details class="ex bjj" ${open ? 'open' : ''}>
     <summary class="row between"><span class="grow"><h3>${esc(x.title)}</h3><span class="sub">${esc(x.label)}</span></span><span class="tag pr" data-donetag ${bjjSet?.has(sCode(x)) ? '' : 'hidden'}>Kláruð</span><span class="tag ${x.tag ? '' : x.prog === 'k' ? 'kg' : 'bf'}">${x.tag ? esc(x.tag) : x.prog === 'k' ? 'K Guard' : 'Butterfly'}</span></summary>
     ${x.focus ? `<p>${esc(x.focus)}</p>` : ''}
-    ${x.watch.length ? `<div class="note"><b>Horfa á fyrir lotuna</b><ul class="watch">${x.watch.map(v => `<li><a href="${esc(v.url)}" target="_blank" rel="noopener">${esc(v.k)} · ${esc(v.title)}</a>${bjjSet ? `<button class="chip seen" data-act="bjjtick" data-code="${esc(vCode(v))}" aria-pressed="${bjjSet.has(vCode(v))}">${bjjSet.has(vCode(v)) ? '✓ Horft' : 'Búinn að horfa'}</button>` : ''}</li>`).join('')}</ul></div>` : ''}
+    ${x.watch.length ? `<div class="note"><b>${x.lite ? 'Horfa á fyrir æfinguna' : 'Horfa á fyrir lotuna'}</b><ul class="watch">${x.watch.map(v => `<li><a href="${esc(v.url)}" target="_blank" rel="noopener">${esc(v.k)} · ${esc(v.title)}</a>${bjjSet ? `<button class="chip seen" data-act="bjjtick" data-code="${esc(vCode(v))}" aria-pressed="${bjjSet.has(vCode(v))}">${bjjSet.has(vCode(v)) ? '✓ Horft' : 'Búinn að horfa'}</button>` : ''}</li>`).join('')}</ul></div>` : ''}
     ${x.warm ? `<h4>Upphitun</h4><p>${esc(x.warm)}</p>` : ''}
-    ${x.show ? `<h4>Sýning</h4><p>${esc(x.show)}</p>` : `<h4>${x.warm ? 'Tækni dagsins' : 'Lyklar'}</h4><ol>${li(x.keys)}</ol>`}
-    <h4>Dríll</h4><p>${esc(x.drill)}</p>
-    <h4>Stöðuglíma með skorðum</h4><p>${esc(x.game)}</p>
+    ${x.show ? `<h4>Sýning</h4><p>${esc(x.show)}</p>` : x.keys.length ? `<h4>${x.warm ? 'Tækni dagsins' : x.lite ? 'Mundu þetta' : 'Lyklar'}</h4><ol>${li(x.keys)}</ol>` : ''}
+    ${x.drill ? `<h4>Dríll</h4><p>${esc(x.drill)}</p>` : ''}
+    ${x.game ? `<h4>${x.lite ? 'Í glímu' : 'Stöðuglíma með skorðum'}</h4><p>${esc(x.game)}</p>` : ''}
     ${x.mistakes.length ? `<h4>Algeng mistök</h4><ul>${li(x.mistakes)}</ul>` : ''}
     ${x.adapt ? `<div class="note">${esc(x.adapt)}</div>` : ''}
     ${x.check ? `<div class="note coach">${esc(x.check)}</div>` : ''}
@@ -433,10 +433,10 @@ function viewBjj() {
     ${(B.info || []).map(c => `<div class="card bjj"><details><summary class="row between"><h2>${esc(c.title)}</h2><span class="sub">›</span></summary>
       ${c.lead ? `<p>${esc(c.lead)}</p>` : ''}${c.items.length ? `<ul>${c.items.map(k => `<li>${esc(k)}</li>`).join('')}</ul>` : ''}
       ${c.links.length ? `<ul>${c.links.map(v => `<li><a href="${esc(v.url)}" target="_blank" rel="noopener">${esc(v.title)}</a></li>`).join('')}</ul>` : ''}</details></div>`).join('')}
-    ${B.steps?.length ? `<div class="card bjj"><details><summary class="row between"><span><h2>Þrepin</h2><span class="sub">Hakaðu við þegar viðmiðið næst.</span></span><span class="tag" id="bjjsteps">${B.steps.filter(st => bjjSet.has('t|' + st.code)).length}/${B.steps.length}</span></summary>
+    ${B.steps?.length ? `<div class="card bjj"><details><summary class="row between"><span><h2>${esc(B.stepsTitle || 'Þrepin')}</h2><span class="sub">Hakaðu við þegar viðmiðið næst.</span></span><span class="tag" id="bjjsteps">${B.steps.filter(st => bjjSet.has('t|' + st.code)).length}/${B.steps.length}</span></summary>
       ${B.steps.map(st => `<div class="ex bjj"><div class="row between"><span class="grow"><h3>${esc(st.code)} · ${esc(st.title)}</h3><span class="sub">${esc(st.range)}</span></span>${tbox('t|' + st.code, 'Viðmið ' + st.code + ' náð')}</div>
         <p>${esc(st.focus)}</p><div class="note"><b>Viðmið:</b> ${esc(st.goal)}</div></div>`).join('')}</details></div>
-    <h2 class="h">Allt prógrammið</h2>` : ''}
+    ${B.periods.length ? '' : '<h2 class="h">Allt prógrammið</h2>'}` : ''}
     ${Object.entries(months).map(([m, list]) => `<div class="card"><details ${m === (nextDate || '').slice(0, 7) ? 'open' : ''}>
       <summary class="row between"><h2 class="cap">${MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}</h2><span class="tag">${list.length} lotur</span></summary>
       ${list.map((x, i) => `${i === 0 || list[i - 1].date !== x.date ? `<div class="bjjdate ${x.date < today ? 'past' : ''}">${dstr(x.date, true)}${x.date === nextDate ? ' · næst' : ''}</div>` : ''}${bjjSession(x, false)}`).join('')}
