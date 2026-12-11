@@ -269,8 +269,6 @@ ul.watch li:first-child { border-top: 0; }
 .sesedit .ex { padding: 12px 0; }
 .edrow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; align-items: center; }
 
-/* Lyftingar: æfingu sleppt */
-.dayb.skip { background: var(--paper-2); border: 2px dashed var(--cond); color: var(--cond); text-decoration: line-through; }
+/* Dagbók: komst ekki á æfingu */
 .skiplink { display: block; margin: 14px auto 0; color: var(--ink-2); font-weight: 600; }
-.skipbox { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--hair); }
 .lgdate.skip { background: none; border: 2px dashed var(--cond); color: var(--cond); }
