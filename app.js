@@ -92,6 +92,38 @@ function viewProgram() {
 function viewCond() {
   return head('Conditioning', '') + `<div class="card"><h2>Ekkert conditioning-prógram enn</h2><div class="sub">Þjálfarinn á eftir að setja það inn. Það birtist hér þegar það er tilbúið.</div></div>`;
 }
+// Lyftingar: yfirlit yfir allar vikur. Iðkandinn velur dag, skoðar æfinguna og bætir henni við daginn í dag.
+function viewLiftWeeks() {
+  const done = doneIds(), next = nextDay()?.id, dr = S.draft, days = allDays();
+  const touched = dr && (dr.added || dr.note || dr.media?.length || dr.entries.some(e => e.sets.some(x => x.done)));   // eldri sjálfvirk drög sem ekkert var gert við teljast ekki
+  const live = touched && (dr.key === 'frjals' || days.some(x => x.id === dr.key)) ? dr : null;
+  return head('Lyftingar', esc(S.plan.title)) + `
+    <div class="card"><div class="row between"><h2>Í dag</h2><span class="sub">${dstr(iso(new Date()), true)}</span></div>
+      ${live ? `<p style="margin:8px 0 0"><b>${esc(live.title)}</b></p>
+        <div class="sub">${live.entries.filter(e => e.sets.length && e.sets.every(x => x.done)).length}/${live.entries.length} æfingar búnar</div>
+        <button class="btn primary block" style="margin-top:10px" data-act="liftgo">Halda áfram með æfinguna</button>`
+      : `<div class="sub" style="margin-top:6px">Engin æfing valin. Veldu dag hér fyrir neðan og bættu æfingunni við daginn í dag.</div>`}</div>
+    <h2 class="h">Prógrammið</h2>
+    <div class="weeks">${S.plan.weeks.map(w => `<div class="wk ${w.days.some(x => x.id === next) ? 'now' : ''}"><b>V${esc(w.n)}</b>
+      <span class="wkdays">${w.days.map((x, i) => `<button class="dayb ${done.has(x.id) ? 'done' : x.id === next ? 'next' : ''}" data-act="liftday" data-id="${esc(x.id)}" aria-label="Vika ${esc(w.n)}, dagur ${i + 1}${done.has(x.id) ? ', búin' : x.id === next ? ', næsta æfing' : ''}">${i + 1}</button>`).join('')}</span></div>`).join('')}</div>
+    <div class="wklegend sub"><span><i class="dayb next"></i>Næsta æfing</span><span><i class="dayb done"></i>Búin</span><span><i class="dayb"></i>Eftir</span></div>
+    <button class="btn block ghost" style="margin-top:14px" data-act="liftfree">Frjáls æfing (utan prógramms)</button>`;
+}
+function viewLiftDay(id) {
+  const days = allDays(), day = days.find(x => x.id === id), w = day.week, nr = w.days.findIndex(x => x.id === id) + 1;
+  const was = [...S.sessions].sort((a, b) => b.date.localeCompare(a.date)).find(x => x.dayId === id);
+  const other = S.draft && S.draft.key !== id && !(!S.draft.note && !S.draft.media?.length && !S.draft.entries.some(e => e.sets.some(x => x.done)));
+  return head('Lyftingar', esc(S.plan.title)) + `
+    <button class="linkbtn" data-act="liftback" style="padding:0 0 10px">‹ Allar vikur</button>
+    <div class="card">
+      <div class="row between"><h2>${esc(day.title)}</h2><span class="tag">V${esc(w.n)} · dagur ${nr}</span></div>
+      ${w.note ? `<div class="note">${esc(w.note)}</div>` : ''}
+      ${was ? `<div class="note">Þú kláraðir þessa æfingu ${dstr(was.date, true)}.</div>` : ''}
+      <table class="plan" style="margin-top:10px">${day.items.map(it => `<tr><td>${esc(it.name)}${hint(it) ? `<br><span class="sub">${esc(hint(it))}</span>` : ''}</td><td>${esc(targetText(it))}</td></tr>`).join('')}</table>
+      ${other ? `<div class="note orig">Þú ert með aðra æfingu í gangi í dag (${esc(S.draft.title)}). Ef þú bætir þessari við kemur hún í staðinn.</div>` : ''}
+      <button class="btn primary block" style="margin-top:12px" data-act="liftadd" data-id="${esc(id)}">Bæta æfingunni við daginn í dag</button>
+    </div>`;
+}
 function viewToday() {
   const P = pauseOf(S.plan);
   if (P && !ui.pauseSkip) return head('Lyftingar', esc(S.plan.title)) + `
@@ -100,14 +132,14 @@ function viewToday() {
       ${P.note ? `<div class="note">${esc(P.note)}</div>` : ''}
       <div class="sub" style="margin-top:10px">Planið heldur áfram þar sem frá var horfið þegar hléinu lýkur. Glímuprógrammið þitt er undir „Glíma“.</div>
       <button class="btn block ghost" style="margin-top:12px" data-act="pauseskip">Skrá lyftingaæfingu samt</button></div>`;
+  if (ui.lift !== 'skra') return ui.liftDay && allDays().some(x => x.id === ui.liftDay) ? viewLiftDay(ui.liftDay) : viewLiftWeeks();
   const d = currentDraft();
   const day = allDays().find(x => x.id === d.dayId);
-  const chips = [...allDays().slice(nextIndex(), nextIndex() + 5), { id: 'frjals', title: 'Frjáls æfing' }].map(x =>
-    `<button class="chip" data-act="pick" data-id="${x.id}" aria-pressed="${x.id === d.key}">${esc(x.vd || x.title.replace('Vika ', 'V').replace(' · dagur ', ' D'))}</button>`).join('');
+  const chips = `<button class="linkbtn" data-act="liftback" style="padding:0 0 10px">‹ Allar vikur</button>`;
   const total = d.entries.length;
   const checked = d.entries.filter(e => e.sets.length && e.sets.every(s => s.done)).length;
   return head('Lyftingar', `${esc(S.plan.title)}`) + `
-    <div class="chips" role="group" aria-label="Velja æfingu">${chips}</div>
+    ${chips}
     <div class="card">
       <div class="row between"><h2>${esc(d.title)}</h2><span class="sub" id="prog">${checked}/${total} æfingar</span></div>
       ${day?.week.note ? `<div class="note">${esc(day.week.note)}</div>` : ''}
@@ -885,12 +917,22 @@ document.addEventListener('click', async ev => {
   if (act === 'addex') { const name = $('#newex').value.trim(); if (!name) return toast('Skrifaðu nafn æfingar');
     const l = lastFor(name)?.sets[0]; d.entries.push({ name, target: null, sets: [{ kg: l?.kg ?? null, reps: l?.reps ?? null, done: false }] }); ui.openEx = d.entries.length - 1; ui.perSet = false; }
   if (act === 'pick') { ui.pickDay = t.dataset.id; ui.openEx = null; ui.perSet = false; }
+  if (act === 'liftday') { ui.liftDay = t.dataset.id; window.scrollTo(0, 0); }
+  if (act === 'liftback') { ui.liftDay = null; ui.lift = null; window.scrollTo(0, 0); }
+  if (act === 'liftgo') { ui.pickDay = S.draft?.key || null; ui.lift = 'skra'; window.scrollTo(0, 0); }
+  if (act === 'liftadd' || act === 'liftfree') {
+    const id = act === 'liftfree' ? 'frjals' : t.dataset.id;
+    if (S.draft && S.draft.key !== id) S.draft = null;
+    ui.pickDay = id; ui.liftDay = null; ui.lift = 'skra'; ui.openEx = null; ui.perSet = false; window.scrollTo(0, 0);
+    currentDraft().added = true; persist();   // valin af iðkanda: birtist undir „Í dag“ þar til henni er lokið
+    toast(act === 'liftfree' ? 'Frjáls æfing sett á daginn í dag' : 'Æfingin er komin á daginn í dag');
+  }
   if (act === 'finish') {
     const entries = d.entries.map(x => ({ name: x.name, sets: x.sets.filter(s => s.done).map(s => ({ kg: s.kg, reps: s.reps, done: true })), ...(x.target && changed(x) ? { orig: targetText(x.target) } : {}) })).filter(x => x.sets.length);
     const media = d.media || [];
     if (!entries.length && !media.length) return toast('Hakaðu við sett eða bættu við mynd');
     S.sessions.push({ id: 's-' + Date.now(), date: d.date, dayId: d.dayId, title: d.title, note: d.note, entries, media, seen: acting() });   // það sem þjálfari skráir sjálfur telst skoðað
-    S.draft = null; ui.pickDay = null; persist(); toast('Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0);
+    S.draft = null; ui.pickDay = null; ui.lift = null; ui.liftDay = null; persist(); toast('Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0);
   }
   if (act === 'planedit') { ui.planEdit = structuredClone(S.plan); ui.planWeek = Math.max(0, S.plan.weeks.findIndex(w => w.days.some(x => x.id === nextDay()?.id))); }
   if (act === 'pecancel') ui.planEdit = null;

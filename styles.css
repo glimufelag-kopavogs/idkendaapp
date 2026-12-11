@@ -245,3 +245,16 @@ ul.watch li:first-child { border-top: 0; }
 
 /* Prógröm: val milli lyftinga, conditioning og glímu */
 .progseg { grid-template-columns: repeat(3, 1fr); margin: 0 0 14px; }
+
+/* Lyftingar: vikuyfirlit með dögum */
+.weeks { display: grid; gap: 8px; }
+.wk { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 14px; background: var(--card); border: 2px solid var(--hair); border-radius: 16px; }
+.wk.now { border-color: var(--ink); }
+.wk > b { width: 42px; font-size: 1.05rem; }
+.wkdays { display: flex; flex-wrap: wrap; gap: 8px; }
+.dayb { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--hair); background: var(--paper-2); color: var(--ink-2); font: inherit; font-weight: 800; cursor: pointer; padding: 0; }
+.dayb.next { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.dayb.done { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.wklegend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; }
+.wklegend span { display: inline-flex; align-items: center; gap: 6px; }
+.wklegend .dayb { width: 16px; height: 16px; cursor: default; }
