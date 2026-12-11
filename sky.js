@@ -52,6 +52,10 @@ export async function setTarget(st, id) {
 export async function setElite(id, on) { ok(await (await client()).rpc('setja_afrek', { p_id: id, p_afrek: on })); }   // Afrekshópur, aukahópur við hlið aldurshópsins
 export async function setGroup(id, group) { ok(await (await client()).rpc('setja_hop', { p_id: id, p_hopur: group })); }
 export async function setPlan(id, plan, maxes) { ok(await (await client()).rpc('setja_program', { p_id: id, p_plan: plan, p_maxes: maxes || null })); }
+// Afrit: staða breytingasögunnar, stilling á sendingu á Drive og heildarafrit. Aðeins þjálfari.
+export async function backupStatus() { return ok(await (await client()).rpc('afrit_stada')); }
+export async function setBackup(url, key) { ok(await (await client()).rpc('setja_afrit', { p_slod: url, p_lykill: key })); }
+export async function sendFullBackup() { return ok(await (await client()).rpc('senda_heildarafrit')); }
 export async function setOwnBjj(id, bjj) { ok(await (await client()).rpc('setja_glimu', { p_id: id, p_glima: bjj })); }   // sérprógram í glímu á einn iðkanda; null fjarlægir
 export async function importSessions(id, sessions) { return ok(await (await client()).rpc('flytja_inn_lotur', { p_id: id, p_lotur: sessions })); }
 export async function setBjj(bjj) { ok(await (await client()).from('glimuprogram').upsert({ id: 1, gogn: bjj, uppfaert: new Date().toISOString() })); }

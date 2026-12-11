@@ -638,7 +638,23 @@ function viewTeam() {
       <input class="text" id="newname" placeholder="Nafn" aria-label="Nafn iðkanda" autocomplete="off" style="margin-top:10px;height:44px">
       <input class="text" id="newmail" type="email" placeholder="Netfang (má sleppa)" aria-label="Netfang iðkanda, má sleppa" autocomplete="off" style="margin-top:8px;height:44px">
       <select id="newgroup" aria-label="Hópur" style="margin-top:8px">${groups.map(x => `<option ${x === (g || groups[0]) ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
-      <button class="btn block" style="margin-top:10px" data-act="addath">Bæta við</button></div>` : ''}`;
+      <button class="btn block" style="margin-top:10px" data-act="addath">Bæta við</button></div>` : ''}
+    ${ST.cloud ? backupCard() : ''}`;
+}
+function backupCard() {
+  const b = ui.backup;
+  if (b === undefined) { ui.backup = null; sky.backupStatus().then(x => { ui.backup = x; if (tab === 'hopur' && !ui.athlete) render(); }).catch(() => { ui.backup = false; }); }
+  if (!b) return `<div class="card"><h2>Afrit</h2><div class="sub">${b === false ? 'Náði ekki í stöðu afrita.' : 'Sæki stöðu…'}</div></div>`;
+  const when = b.sidast ? (x => `${x.getDate()}. ${LMON[x.getMonth()].toLowerCase()} kl. ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`)(new Date(b.sidast)) : null;
+  return `<div class="card"><h2>Afrit</h2>
+    <div class="sub">Hver skráð, breytt og eydd æfing geymist í breytingasögu sem appið getur ekki eytt úr. ${b.saga} færslur${when ? `, sú síðasta ${esc(when)}` : ''}${b.eytt ? `. ${b.eytt} ${b.eytt === 1 ? 'eydd æfing er' : 'eyddar æfingar eru'} til í sögunni` : ''}.</div>
+    <button class="btn block" style="margin-top:10px" data-act="bkdownload">Sækja afrit í skrá</button>
+    <h3 style="margin-top:16px">Afrit á Google Drive</h3>
+    <div class="sub">${b.drive ? 'Virkt: hver skráning fer sjálfkrafa í töflureikninn „Iðkendaapp – afrit æfinga“ á Drive.' : 'Ekki stillt. Settu inn slóð Google-skriftunnar (endar á /exec) og leyniorðið sem þú valdir í henni.'}</div>
+    ${b.drive ? `<div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn small" data-act="bkfull">Senda heildarafrit núna</button><button class="btn small ghost" data-act="bkoff">Slökkva</button></div>`
+      : `<input class="text" id="bkurl" type="url" placeholder="https://script.google.com/macros/s/…/exec" aria-label="Slóð Google-skriftu" autocomplete="off" style="margin-top:10px;height:44px">
+    <input class="text" id="bkkey" type="password" placeholder="Leyniorð skriftunnar (minnst 12 stafir)" aria-label="Leyniorð skriftunnar" autocomplete="off" style="margin-top:8px;height:44px">
+    <button class="btn small" style="margin-top:10px" data-act="bkset">Kveikja á afriti á Drive</button>`}</div>`;
 }
 function importCard(id) {
   if (!LOCAL) return '';
@@ -845,6 +861,19 @@ document.addEventListener('click', async ev => {
   if (act === 'back') ui.athlete = null;
   if (act === 'group') ui.group = t.dataset.v || null;
   if (act === 'pauseskip') ui.pauseSkip = true;
+  if (act === 'bkdownload') {
+    const data = { sott: new Date().toISOString(), idkendur: ST.athletes.map(a => ({ id: a.id, nafn: a.profile.name, hopur: a.profile.group, maxes: a.profile.maxes, plan: a.plan, glima: a.bjjOwn ? { id: a.bjjOwn.id, title: a.bjjOwn.title } : null, glimuhak: a.bjjDone || {}, aefingar: a.sessions })) };
+    const el = document.createElement('a'); el.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' })); el.download = `idkendaapp-afrit-${iso(new Date())}.json`; el.click(); URL.revokeObjectURL(el.href);
+    return toast('Afrit sótt');
+  }
+  if (act === 'bkset' || act === 'bkoff' || act === 'bkfull') {
+    try {
+      if (act === 'bkfull') { const n = await sky.sendFullBackup(); return toast(`${n} æfingar sendar á Drive`); }
+      if (act === 'bkoff') { if (!confirm('Slökkva á afriti á Drive? Breytingasagan í gagnagrunninum heldur áfram.')) return; await sky.setBackup('', ''); }
+      else await sky.setBackup($('#bkurl').value.trim(), $('#bkkey').value);
+    } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
+    ui.backup = undefined; toast(act === 'bkset' ? 'Afrit á Drive er virkt' : 'Slökkt á afriti á Drive');
+  }
   if (act === 'setpause' || act === 'delpause') {
     const who = ST.athletes.find(x => x.id === t.dataset.id), until = $('#pauseuntil')?.value, { pause, ...plan } = who.plan;
     if (act === 'setpause') { if (!until) return toast('Veldu dagsetningu'); plan.pause = { until, note: $('#pausenote').value.trim() }; }
