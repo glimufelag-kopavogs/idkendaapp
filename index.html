@@ -13,7 +13,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,400..900;1,62..125,400..900&display=swap">
-<link rel="stylesheet" href="styles.css">
 <title>GFK iðkendaapp</title>
 </head>
 <body>
@@ -21,6 +20,13 @@
 <main id="view"></main>
 <nav id="tabs" aria-label="Aðalvalmynd"></nav>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js"></script>
+<script type="module">
+// Sækir nýjustu útgáfu í hvert sinn sem appið er opnað: vafrinn spyr þjóninn hvort skrárnar hafi breyst
+// í stað þess að nota allt að 10 mínútna gamalt afrit. Án nets er afritið í vafranum notað.
+const skrar = ['app.js', 'sky.js', 'data.js', 'stillingar.js', 'styles.css'];
+await Promise.all(skrar.map(f => fetch(f, { cache: 'no-cache' }).catch(() => null)));
+await new Promise(buid => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'styles.css'; l.onload = l.onerror = buid; document.head.append(l); });
+await import('./app.js');
+</script>
 </body>
 </html>
