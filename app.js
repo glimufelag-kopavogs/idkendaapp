@@ -91,7 +91,7 @@ function viewProgram() {
 }
 const condOf = () => cur().cond || (!ST.cloud ? DEMO_COND : null);   // utan skýsins (forskoðun) er sýnt sýnidæmi
 const condDays = C => C.weeks.flatMap(w => w.days.map(d => ({ ...d, week: w })));
-const condDone = () => new Set(S.sessions.filter(x => x.cond).map(x => x.condId));
+const condDone = () => new Set([...(condOf()?.before || []), ...S.sessions.filter(x => x.cond).map(x => x.condId)]);   // before = æfingar sem voru búnar áður en appið tók við
 const COND_F = [['time', 'Tími', 'mín:sek', 'text'], ['kal', 'Kaloríur', 'kal', 'decimal'], ['watts', 'Meðalvött', 'W', 'decimal'], ['hr', 'Púls í lok', 'slög', 'numeric'], ['rpe', 'Hversu erfitt', '1–10', 'numeric']];
 const condRes = r => COND_F.filter(([k]) => r?.[k] != null && r[k] !== '').map(([k, l, u]) => k === 'time' ? `${r[k]}` : k === 'rpe' ? `erfiðleiki ${fmt(r[k])}/10` : k === 'hr' ? `púls ${fmt(r[k])}` : `${fmt(r[k])} ${u}`).join(' · ');
 function condPanel(C, id) {          // felligluggi: æfingin sem var valin og skráning á henni
@@ -100,7 +100,7 @@ function condPanel(C, id) {          // felligluggi: æfingin sem var valin og s
   return `<div class="wkpanel" id="condpanel">
     <div class="row between"><h3>Æfing ${esc(d.code)} · ${esc(d.name)}</h3><button class="linkbtn" data-act="condday" data-id="${esc(id)}" aria-label="Loka æfingunni" style="padding:0">Loka</button></div>
     <div class="sub">${esc(d.week.label)}</div>
-    ${was ? `<div class="note">Þú kláraðir þessa æfingu ${dstr(was.date, true).replace(/\.$/, '')}${condRes(was.res) ? ': ' + esc(condRes(was.res)) : ''}.</div>` : ''}
+    ${was ? `<div class="note">Þú kláraðir þessa æfingu ${dstr(was.date, true).replace(/\.$/, '')}${condRes(was.res) ? ': ' + esc(condRes(was.res)) : ''}.</div>` : (C.before || []).includes(id) ? '<div class="note">Merkt búin: þú kláraðir hana áður en appið tók við.</div>' : ''}
     <table class="plan" style="margin-top:8px">
       <tr><td>Aðalhluti</td><td><b>${esc(d.main)}</b></td></tr>
       <tr><td>Álag í vinnu</td><td>RPE ${esc(d.rpe)}</td></tr>
