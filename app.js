@@ -432,9 +432,10 @@ function viewLog() {
   const names = Object.keys(by).sort((a, b) => by[b].length - by[a].length);
   const sessions = [...S.sessions, ...gl].sort((a, b) => b.date.localeCompare(a.date));
   const trained = sessions.filter(s => !s.skipped), cutoff = iso(addDays(new Date(), -28)), recent = trained.filter(s => s.date >= cutoff).length;
-  const prog = ui.logTab === 'framfarir' && names.length;
+  const prog = ui.logTab === 'framfarir' && names.length, cal = ui.logTab === 'dagatal';
   let body;
-  if (prog) {
+  if (cal) body = calCard();
+  else if (prog) {
     const since = iso(addDays(new Date(), -30)), prs = [];
     const lifts = names.map(n => { const p = by[n]; let top = -Infinity, when = null;
       p.forEach((q, k) => { if (q.top > top) { if (k && q.date >= since) prs.push({ name: n, kg: q.top, date: q.date }); top = q.top; when = q.date; } });
@@ -478,8 +479,7 @@ function viewLog() {
       <div class="stat"><b>${recent}</b><span>síðustu 4 vikur</span></div>
       <div class="stat"><b>${names.length}</b><span>ólíkar lyftur</span></div>
     </div>
-    ${names.length ? `<div class="seg" role="group" aria-label="Velja sýn"><button data-act="logtab" data-v="aefingar" aria-pressed="${!prog}">Æfingar</button><button data-act="logtab" data-v="framfarir" aria-pressed="${!!prog}">Framfarir</button></div>` : ''}
-    ${prog ? '' : calCard()}
+    <div class="seg" role="group" aria-label="Velja sýn"><button data-act="logtab" data-v="aefingar" aria-pressed="${!prog && !cal}">Æfingar</button>${names.length ? `<button data-act="logtab" data-v="framfarir" aria-pressed="${!!prog && !cal}">Framfarir</button>` : ''}<button data-act="logtab" data-v="dagatal" aria-pressed="${cal}">Dagatal</button></div>
     ${body}`;
 }
 function summ(sets) {
