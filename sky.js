@@ -52,6 +52,9 @@ export async function setTarget(st, id) {
 export async function setElite(id, on) { ok(await (await client()).rpc('setja_afrek', { p_id: id, p_afrek: on })); }   // Afrekshópur, aukahópur við hlið aldurshópsins
 export async function setGroup(id, group) { ok(await (await client()).rpc('setja_hop', { p_id: id, p_hopur: group })); }
 export async function setPlan(id, plan, maxes) { ok(await (await client()).rpc('setja_program', { p_id: id, p_plan: plan, p_maxes: maxes || null })); }
+// Æfingar sem iðkendur breyttu eða eyddu eftir á (úr breytingasögunni). Aðeins þjálfari.
+export async function changes() { return ok(await (await client()).rpc('breytingar')) || []; }
+export async function changesSeen(nr) { ok(await (await client()).rpc('breytingar_skodadar', { p_nr: nr })); }
 // Afrit: staða breytingasögunnar, stilling á sendingu á Drive og heildarafrit. Aðeins þjálfari.
 export async function backupStatus() { return ok(await (await client()).rpc('afrit_stada')); }
 export async function setBackup(url, key) { ok(await (await client()).rpc('setja_afrit', { p_slod: url, p_lykill: key })); }

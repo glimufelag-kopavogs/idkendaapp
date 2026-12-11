@@ -262,3 +262,9 @@ ul.watch li:first-child { border-top: 0; }
 .wklegend span { display: inline-flex; align-items: center; gap: 6px; }
 .wklegend .dayb { width: 16px; height: 16px; cursor: default; }
 .dayb.sel { background: #c2410c; border-color: #c2410c; color: #fff; }
+
+/* Dagbók: breyta og eyða æfingu */
+.lgacts { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--hair); }
+.linkbtn.danger { color: var(--cond); }
+.sesedit .ex { padding: 12px 0; }
+.edrow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; align-items: center; }

@@ -272,18 +272,20 @@ function logRow(s) {
       <span class="tag">Glíma</span><span class="lgarrow" aria-hidden="true">›</span></summary>
     <div class="lgbody"><div class="sub">${esc(s.prog)}. Merkt kláruð í glímuprógramminu.</div></div>
   </details></li>`;
-  const n = s.entries.length;
+  const n = s.entries.length, ed = ui.editSes?.id === s.id ? ui.editSes : null;
   const meta = [n ? `${n} ${n === 1 ? 'lyfta' : 'lyftur'}` : 'Aðeins mynd', s.media?.length ? `📎 ${s.media.length}` : '', s.note ? 'athugasemd' : ''].filter(Boolean).join(' · ');
-  return `<li><details class="lg">
+  return `<li><details class="lg" ${ed ? 'open' : ''}>
     <summary><span class="lgdate"><b>${x.getDate()}</b><span>${DAY[x.getDay()].replace('.', '')}</span></span>
       <span class="lgmain"><b>${esc(s.title)}</b><span class="sub">${esc(meta)}</span></span>
       ${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
     <div class="lgbody">
-      ${n ? `<table class="plan">${s.entries.map(e => `<tr><td>${esc(e.name)}</td><td>${esCell(e)}</td></tr>`).join('')}</table>` : ''}
+      ${ed ? sesEditForm(ed) : `${n ? `<table class="plan">${s.entries.map(e => `<tr><td>${esc(e.name)}</td><td>${esCell(e)}</td></tr>`).join('')}</table>` : ''}
       ${mediaGrid(s.media, false, s.id)}
       ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
       ${s.coach ? `<div class="note coach"><b>Þjálfari:</b> ${esc(s.coach.text)}</div>` : ''}
-      <button class="linkbtn" data-act="del" data-id="${esc(s.id)}">Eyða æfingu</button>
+      ${s.edited ? `<div class="sub" style="margin-top:8px">Breytt eftir á ${dstr(s.edited.slice(0, 10)).replace(/\.$/, '')}.</div>` : ''}
+      <div class="row between lgacts"><button class="linkbtn" data-act="sesedit" data-id="${esc(s.id)}">Breyta æfingu</button>
+        <button class="linkbtn danger" data-act="del" data-id="${esc(s.id)}">Eyða æfingu</button></div>`}
     </div>
   </details></li>`;
 }
@@ -295,6 +297,25 @@ function bjjLog() {                 // glímuæfingar sem iðkandinn hefur merkt
     B.sessions.forEach(x => { if (x.date && set.has(sCode(x))) out.push({ glima: true, date: x.date, title: x.title, label: x.label, prog: B.title }); });
   }
   return out;
+}
+// Breyta æfingu í dagbók: breytingarnar eru geymdar í ui.editSes þar til ýtt er á „Vista breytingar“.
+function sesEditForm(E) {
+  const f = (attr, v, unit, mode) => `<label class="field"><input inputmode="${mode || 'decimal'}" ${attr} value="${esc(fmt(v))}" aria-label="${unit}"><span>${unit}</span></label>`;
+  return `<div class="sesedit">
+    <label class="row" style="gap:10px"><span class="sub">Dagsetning</span>
+      <input class="text grow" type="date" data-ed="date" value="${esc(E.date)}" max="${iso(new Date())}" style="height:44px;padding:0 12px"></label>
+    ${E.entries.map((e, i) => `<div class="ex">
+      <input class="text" data-ed="name" data-i="${i}" value="${esc(e.name)}" aria-label="Heiti lyftu" style="width:100%;height:44px">
+      ${e.txt || !e.sets.length ? `<input class="text" data-ed="txt" data-i="${i}" value="${esc(e.txt || '')}" aria-label="Það sem var gert" style="width:100%;height:44px;margin-top:6px">`
+      : uniform(e.sets) ? `<div class="edrow">${f(`data-ed="n" data-i="${i}"`, e.sets.length, 'sett', 'numeric')}${f(`data-ed="reps" data-i="${i}"`, e.sets[0].reps, 'endurt.', 'numeric')}${f(`data-ed="kg" data-i="${i}"`, e.sets[0].kg, 'kg')}</div>`
+      : e.sets.map((x, k) => `<div class="edrow"><span class="sub">Sett ${k + 1}</span>${f(`data-ed="reps" data-i="${i}" data-k="${k}"`, x.reps, 'endurt.', 'numeric')}${f(`data-ed="kg" data-i="${i}" data-k="${k}"`, x.kg, 'kg')}</div>`).join('')}
+      <button class="linkbtn" data-act="sesrm" data-i="${i}" style="font-weight:600">Fjarlægja lyftuna</button></div>`).join('')}
+    <label class="sub" for="ednote" style="display:block;margin-top:12px">Athugasemd til þjálfara</label>
+    <textarea id="ednote" data-ed="note">${esc(E.note || '')}</textarea>
+    <div class="sub" style="margin-top:8px">Þjálfarinn fær að vita að æfingunni var breytt eftir á.</div>
+    <div class="row between" style="margin-top:12px"><button class="btn small ghost" data-act="sescancel">Hætta við</button>
+      <button class="btn small primary" data-act="sessave">Vista breytingar</button></div>
+  </div>`;
 }
 function viewLog() {
   const gl = bjjLog();
@@ -788,7 +809,7 @@ function viewAthlete(a) {
 function coachSession(a, x, feed) {
   const isNew = x.seen === false;
   return `<li><details ${feed && isNew ? 'open' : ''}>
-    <summary class="row between"><span class="grow"><b>${esc(feed ? a.name : x.title)}</b> ${isNew ? '<span class="tag pr">Nýtt</span>' : ''}<br>
+    <summary class="row between"><span class="grow"><b>${esc(feed ? a.name : x.title)}</b> ${isNew ? '<span class="tag pr">Nýtt</span>' : ''}${x.edited ? ' <span class="tag">Breytt eftir á</span>' : ''}<br>
       <span class="sub">${esc((feed ? x.title + ' · ' : '') + (x.entries.map(e => e.name).join(' · ') || 'Mynd send'))}${x.media?.length ? ` · 📎 ${x.media.length}` : ''}</span></span>
       <span class="sub">${dstr(x.date, true)}</span></summary>
     <table class="plan">${x.entries.map(e => `<tr><td>${esc(e.name)}</td><td>${esCell(e)}</td></tr>`).join('')}</table>
@@ -800,13 +821,33 @@ function coachSession(a, x, feed) {
     ${isNew ? `<button class="linkbtn" data-act="seen" data-aid="${esc(a.id)}" data-sid="${esc(x.id)}">Merkja skoðað</button>` : ''}
   </details></li>`;
 }
+function changeRow(c) {              // æfing sem iðkandi breytti eða eyddi eftir á
+  const del = c.adgerd === 'DELETE', g = c.gogn || {}, f = c.fyrir || {}, d = new Date(c.timi);
+  const when = `${dstr(iso(d))} kl. ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const names = [...new Set([...(f.entries || []), ...(g.entries || [])].map(e => e.name))];
+  const of = (list, n) => { const e = (list || []).find(q => q.name === n); return e ? es(e) : null; };
+  const rows = del ? (g.entries || []).map(e => `<tr><td>${esc(e.name)}</td><td>${esc(es(e))}</td></tr>`)
+    : names.filter(n => of(f.entries, n) !== of(g.entries, n)).map(n => `<tr><td>${esc(n)}</td><td>${esc(of(f.entries, n) ?? 'ekki skráð')} → <b>${esc(of(g.entries, n) ?? 'fjarlægt')}</b></td></tr>`);
+  return `<li><details ${c.nytt ? 'open' : ''}>
+    <summary class="row between"><span class="grow"><b>${esc(c.nafn)}</b> <span class="tag ${del ? 'warn' : ''}">${del ? 'Eyddi æfingu' : 'Breytti æfingu'}</span>${c.nytt ? ' <span class="tag pr">Nýtt</span>' : ''}<br>
+      <span class="sub">${esc(g.title || 'Æfing')} · æfing frá ${dstr(c.dags, true)}</span></span><span class="sub">${when}</span></summary>
+    ${!del && c.fyrir_dags && c.fyrir_dags !== c.dags ? `<div class="note">Dagsetningu breytt: ${dstr(c.fyrir_dags, true)} → <b>${dstr(c.dags, true)}</b></div>` : ''}
+    ${rows.length ? `<div class="sub" style="margin-top:8px">${del ? 'Þetta var skráð í æfinguna:' : 'Var → er núna:'}</div><table class="plan">${rows.join('')}</table>` : ''}
+    ${del && g.note ? `<div class="note"><b>${esc(c.nafn)}:</b> ${esc(g.note)}</div>` : ''}
+  </details></li>`;
+}
 function viewFeed() {
   const all = athletes().flatMap(a => a.sessions.map(x => [a, x])).sort((p, q) => q[1].date.localeCompare(p[1].date));
   const fresh = all.filter(([, x]) => x.seen === false), onlyNew = ui.feed !== 'allt';
   const show = (onlyNew ? fresh : all).slice(0, 30);
-  return head('Innsent', fresh.length ? `${fresh.length} óskoðaðar færslur` : 'Allt skoðað') + `
+  const ch = ui.changes || [], chNew = ch.filter(c => c.nytt), chShow = onlyNew ? chNew : ch;
+  return head('Innsent', fresh.length + chNew.length ? [fresh.length ? `${fresh.length} óskoðaðar færslur` : '', chNew.length ? `${chNew.length} ${chNew.length === 1 ? 'breyting' : 'breytingar'} eftir á` : ''].filter(Boolean).join(' · ') : 'Allt skoðað') + `
     <div class="chips" role="group" aria-label="Sía"><button class="chip" data-act="feed" data-v="nytt" aria-pressed="${onlyNew}">Óskoðað</button>
       <button class="chip" data-act="feed" data-v="allt" aria-pressed="${!onlyNew}">Allt</button></div>
+    ${chShow.length ? `<h2 class="h">Breytt eða eytt eftir á <span class="hn">${chShow.length}</span></h2>
+    <div class="card"><div class="sub">Æfingar sem iðkendur breyttu eða eyddu eftir að þær voru skráðar.</div><ul class="list">${chShow.map(changeRow).join('')}</ul>
+      ${chNew.length ? '<button class="linkbtn" data-act="chseen">Merkja breytingarnar skoðaðar</button>' : ''}</div>
+    <h2 class="h">Æfingar</h2>` : ''}
     <div class="card">${show.length ? `<ul class="list">${show.map(([a, x]) => coachSession(a, x, true)).join('')}</ul>` : '<span class="sub">Engar óskoðaðar færslur. Vel gert.</span>'}</div>`;
 }
 const TABS_COACH = [
@@ -826,7 +867,8 @@ function render() {
   }
   if (!tabs.some(t => t[0] === tab)) tab = coach ? 'hopur' : 'program';
   $('#view').innerHTML = (acting() ? `<div class="note coach" style="margin:0 0 12px">Þú sérð appið eins og <b>${esc(cur().profile.name)}</b> sér það. Það sem þú skráir vistast á þann iðkanda. Ýttu á „Hætta“ neðst til að fara til baka.</div>` : '') + VIEWS[tab]();
-  const badge = coach ? unseenCount() : 0;
+  if (coach && ST.cloud && ui.changes === undefined) { ui.changes = null; sky.changes().then(x => { ui.changes = x; if (S.mode === 'coach') render(); }).catch(() => { ui.changes = []; }); }
+  const badge = coach ? unseenCount() + (ui.changes || []).filter(c => c.nytt).length : 0;
   $('#tabs').innerHTML = tabs.map(([id, label, icon]) =>
     `<button ${id === 'skipta' ? 'data-act="mode"' : id === 'haetta' ? 'data-act="actstop"' : `data-tab="${id}"`} ${id === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>${label}${id === 'innsent' && badge ? `<i class="badge">${badge}</i>` : ''}</button>`).join('');
   hydrateMedia();
@@ -900,7 +942,9 @@ sky.setErrorHandler(() => toast('Tókst ekki að vista á netið'));
 document.addEventListener('click', async ev => {
   if (ST.gate) return gateClick(ev);
   const t = ev.target.closest('[data-tab],[data-act]'); if (!t) return;
-  if (t.dataset.tab) { tab = t.dataset.tab; ui.athlete = null; history.replaceState(null, '', '#' + tab); window.scrollTo(0, 0); return render(); }
+  if (t.dataset.tab) { tab = t.dataset.tab; ui.athlete = null;
+    if (tab === 'innsent' && ST.cloud && ui.changes) sky.changes().then(x => { ui.changes = x; render(); }).catch(() => {});   // sækja nýjustu breytingar iðkenda
+    history.replaceState(null, '', '#' + tab); window.scrollTo(0, 0); return render(); }
   const d = S.draft, e = d?.entries[+t.dataset.e], act = t.dataset.act;
   if (d && ['check', 'exdone', 'addset', 'delset', 'addex', 'exreset', 'exrestore', 'delex'].includes(act)) d.edited = true;
   if (act === 'check') {
@@ -986,13 +1030,29 @@ document.addEventListener('click', async ev => {
     who.profile.group = t.dataset.v; toast(`${who.profile.name} er nú í „${t.dataset.v}“`);
   }
   if (act === 'feed') ui.feed = t.dataset.v;
+  if (act === 'chseen') {
+    try { await sky.changesSeen(Math.max(...ui.changes.map(c => c.nr))); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
+    ui.changes.forEach(c => { c.nytt = false; });
+  }
   if (act === 'seen' || act === 'comment') {
     const x = athletes().find(a => a.id === t.dataset.aid)?.sessions.find(s => s.id === t.dataset.sid); if (!x) return;
     if (act === 'comment') { const text = t.closest('.reply').querySelector('[data-reply]').value.trim(); if (!text) return toast('Skrifaðu athugasemd fyrst');
       x.coach = { text, date: iso(new Date()) }; toast('Athugasemd send'); }
     x.seen = true;
   }
-  if (act === 'del') { if (!confirm('Eyða þessari æfingu úr dagbókinni?')) return; S.sessions.find(s => s.id === t.dataset.id)?.media?.forEach(m => mediaDel(m.id));
+  if (act === 'sesedit') { const x = S.sessions.find(q => q.id === t.dataset.id); ui.editSes = JSON.parse(JSON.stringify({ id: x.id, date: x.date, note: x.note || '', entries: x.entries })); }
+  if (act === 'sescancel') ui.editSes = null;
+  if (act === 'sesrm') { ui.editSes.entries.splice(+t.dataset.i, 1); }
+  if (act === 'sessave') {
+    const E = ui.editSes, x = S.sessions.find(q => q.id === E.id);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(E.date) || E.date > iso(new Date())) return toast('Veldu gilda dagsetningu');
+    const entries = E.entries.filter(e => e.name.trim()).map(e => ({ ...e, name: e.name.trim() }));
+    if (!entries.length && !x.media?.length) return toast('Æfingin þarf að hafa minnst eina lyftu');
+    const was = JSON.stringify([x.date, x.note || '', x.entries]), now = JSON.stringify([E.date, E.note, entries]);
+    if (was !== now) { x.date = E.date; x.note = E.note; x.entries = entries; x.edited = new Date().toISOString(); toast('Breytingar vistaðar'); }
+    ui.editSes = null;
+  }
+  if (act === 'del') { if (!confirm('Eyða þessari æfingu úr dagbókinni?\n\nEkki er hægt að taka það til baka. Þjálfarinn fær að vita að æfingunni var eytt.')) return; if (ui.editSes?.id === t.dataset.id) ui.editSes = null; S.sessions.find(s => s.id === t.dataset.id)?.media?.forEach(m => mediaDel(m.id));
     S.sessions = S.sessions.filter(s => s.id !== t.dataset.id); }
   if (act === 'delmedia') { d.media = d.media.filter(m => m.id !== t.dataset.id); mediaDel(t.dataset.id); }
   if (act === 'export') {
@@ -1100,6 +1160,15 @@ document.addEventListener('click', async ev => {
 });
 document.addEventListener('input', ev => {
   const t = ev.target; if (ST.gate) return;
+  if (t.dataset.ed) {                      // reitur í „Breyta æfingu“ í dagbók; vistast ekki fyrr en ýtt er á „Vista breytingar“
+    const E = ui.editSes, f = t.dataset.ed, e = E.entries[+t.dataset.i];
+    if (f === 'date' || f === 'note') E[f] = t.value;
+    else if (f === 'name' || f === 'txt') e[f] = t.value;
+    else if (f === 'n') { const n = Math.round(num(t.value) || 0); if (n >= 1 && n <= 30) e.sets = Array.from({ length: n }, () => ({ ...e.sets[0] })); }
+    else if (t.dataset.k != null) e.sets[+t.dataset.k][f] = num(t.value);
+    else e.sets.forEach(x => { x[f] = num(t.value); });
+    return;
+  }
   if (t.dataset.pf) {                      // reitur í „Breyta prógrammi“
     const [wi, di, ii] = t.closest('[data-pe]').dataset.pe.split(',').map(Number), it = ui.planEdit.weeks[wi].days[di].items[ii], f = t.dataset.pf;
     if (f === 'name') it.name = t.value;
