@@ -104,22 +104,23 @@ function viewLiftWeeks() {
         <button class="btn primary block" style="margin-top:10px" data-act="liftgo">Halda áfram með æfinguna</button>`
       : `<div class="sub" style="margin-top:6px">Engin æfing valin. Veldu dag hér fyrir neðan og bættu æfingunni við daginn í dag.</div>`}</div>
     <h2 class="h">Prógrammið</h2>
-    <div class="weeks">${S.plan.weeks.map(w => `<div class="wk ${w.days.some(x => x.id === next) ? 'now' : ''}"><b>V${esc(w.n)}</b>
-      <span class="wkdays">${w.days.map((x, i) => `<button class="dayb ${done.has(x.id) ? 'done' : x.id === next ? 'next' : ''}" data-act="liftday" data-id="${esc(x.id)}" aria-label="Vika ${esc(w.n)}, dagur ${i + 1}${done.has(x.id) ? ', búin' : x.id === next ? ', næsta æfing' : ''}">${i + 1}</button>`).join('')}</span></div>`).join('')}</div>
-    <div class="wklegend sub"><span><i class="dayb next"></i>Næsta æfing</span><span><i class="dayb done"></i>Búin</span><span><i class="dayb"></i>Eftir</span></div>
+    <div class="weeks">${S.plan.weeks.map(w => { const open = w.days.some(x => x.id === ui.liftDay);
+      return `<div class="wk ${w.days.some(x => x.id === next) ? 'now' : ''} ${open ? 'open' : ''}"><div class="wkrow"><b>V${esc(w.n)}</b>
+      <span class="wkdays">${w.days.map((x, i) => `<button class="dayb ${done.has(x.id) ? 'done' : x.id === next ? 'next' : ''} ${x.id === ui.liftDay ? 'sel' : ''}" data-act="liftday" data-id="${esc(x.id)}" aria-expanded="${x.id === ui.liftDay}" aria-label="Vika ${esc(w.n)}, dagur ${i + 1}${done.has(x.id) ? ', búin' : x.id === next ? ', næsta æfing' : ''}">${i + 1}</button>`).join('')}</span></div>
+      ${open ? liftPanel(ui.liftDay) : ''}</div>`; }).join('')}</div>
+    <div class="wklegend sub"><span><i class="dayb sel"></i>Valin</span><span><i class="dayb next"></i>Næsta æfing</span><span><i class="dayb done"></i>Búin</span><span><i class="dayb"></i>Eftir</span></div>
     <button class="btn block ghost" style="margin-top:14px" data-act="liftfree">Frjáls æfing (utan prógramms)</button>`;
 }
-function viewLiftDay(id) {
-  const days = allDays(), day = days.find(x => x.id === id), w = day.week, nr = w.days.findIndex(x => x.id === id) + 1;
+function liftPanel(id) {             // felligluggi undir vikunni: æfingin sem var valin
+  const day = allDays().find(x => x.id === id), w = day.week, nr = w.days.findIndex(x => x.id === id) + 1;
   const was = [...S.sessions].sort((a, b) => b.date.localeCompare(a.date)).find(x => x.dayId === id);
-  const other = S.draft && S.draft.key !== id && !(!S.draft.note && !S.draft.media?.length && !S.draft.entries.some(e => e.sets.some(x => x.done)));
-  return head('Lyftingar', esc(S.plan.title)) + `
-    <button class="linkbtn" data-act="liftback" style="padding:0 0 10px">‹ Allar vikur</button>
-    <div class="card">
-      <div class="row between"><h2>${esc(day.title)}</h2><span class="tag">V${esc(w.n)} · dagur ${nr}</span></div>
+  const other = S.draft && S.draft.key !== id && (S.draft.note || S.draft.media?.length || S.draft.entries.some(e => e.sets.some(x => x.done)));
+  return `<div class="wkpanel" id="liftpanel">
+      <div class="row between"><h3>${esc(day.title)}</h3><button class="linkbtn" data-act="liftday" data-id="${esc(id)}" aria-label="Loka æfingunni" style="padding:0">Loka</button></div>
+      <div class="sub">Vika ${esc(w.n)} · dagur ${nr}</div>
       ${w.note ? `<div class="note">${esc(w.note)}</div>` : ''}
-      ${was ? `<div class="note">Þú kláraðir þessa æfingu ${dstr(was.date, true)}.</div>` : ''}
-      <table class="plan" style="margin-top:10px">${day.items.map(it => `<tr><td>${esc(it.name)}${hint(it) ? `<br><span class="sub">${esc(hint(it))}</span>` : ''}</td><td>${esc(targetText(it))}</td></tr>`).join('')}</table>
+      ${was ? `<div class="note">Þú kláraðir þessa æfingu ${dstr(was.date, true).replace(/\.$/, '')}.</div>` : ''}
+      <table class="plan" style="margin-top:8px">${day.items.map(it => `<tr><td>${esc(it.name)}${hint(it) ? `<br><span class="sub">${esc(hint(it))}</span>` : ''}</td><td>${esc(targetText(it))}</td></tr>`).join('')}</table>
       ${other ? `<div class="note orig">Þú ert með aðra æfingu í gangi í dag (${esc(S.draft.title)}). Ef þú bætir þessari við kemur hún í staðinn.</div>` : ''}
       <button class="btn primary block" style="margin-top:12px" data-act="liftadd" data-id="${esc(id)}">Bæta æfingunni við daginn í dag</button>
     </div>`;
@@ -132,7 +133,7 @@ function viewToday() {
       ${P.note ? `<div class="note">${esc(P.note)}</div>` : ''}
       <div class="sub" style="margin-top:10px">Planið heldur áfram þar sem frá var horfið þegar hléinu lýkur. Glímuprógrammið þitt er undir „Glíma“.</div>
       <button class="btn block ghost" style="margin-top:12px" data-act="pauseskip">Skrá lyftingaæfingu samt</button></div>`;
-  if (ui.lift !== 'skra') return ui.liftDay && allDays().some(x => x.id === ui.liftDay) ? viewLiftDay(ui.liftDay) : viewLiftWeeks();
+  if (ui.lift !== 'skra') return viewLiftWeeks();
   const d = currentDraft();
   const day = allDays().find(x => x.id === d.dayId);
   const chips = `<button class="linkbtn" data-act="liftback" style="padding:0 0 10px">‹ Allar vikur</button>`;
@@ -917,7 +918,7 @@ document.addEventListener('click', async ev => {
   if (act === 'addex') { const name = $('#newex').value.trim(); if (!name) return toast('Skrifaðu nafn æfingar');
     const l = lastFor(name)?.sets[0]; d.entries.push({ name, target: null, sets: [{ kg: l?.kg ?? null, reps: l?.reps ?? null, done: false }] }); ui.openEx = d.entries.length - 1; ui.perSet = false; }
   if (act === 'pick') { ui.pickDay = t.dataset.id; ui.openEx = null; ui.perSet = false; }
-  if (act === 'liftday') { ui.liftDay = t.dataset.id; window.scrollTo(0, 0); }
+  if (act === 'liftday') { ui.liftDay = ui.liftDay === t.dataset.id ? null : t.dataset.id; render(); $('#liftpanel')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
   if (act === 'liftback') { ui.liftDay = null; ui.lift = null; window.scrollTo(0, 0); }
   if (act === 'liftgo') { ui.pickDay = S.draft?.key || null; ui.lift = 'skra'; window.scrollTo(0, 0); }
   if (act === 'liftadd' || act === 'liftfree') {

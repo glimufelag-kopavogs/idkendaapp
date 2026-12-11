@@ -248,9 +248,12 @@ ul.watch li:first-child { border-top: 0; }
 
 /* Lyftingar: vikuyfirlit með dögum */
 .weeks { display: grid; gap: 8px; }
-.wk { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 14px; background: var(--card); border: 2px solid var(--hair); border-radius: 16px; }
+.wk { padding: 8px 14px; background: var(--card); border: 2px solid var(--hair); border-radius: 16px; }
+.wkrow { display: flex; align-items: center; gap: 14px; min-height: 44px; }
+.wk.open { border-color: var(--bjj-sel, #c2410c); }
+.wkpanel { margin-top: 10px; padding-top: 12px; border-top: 2px solid var(--hair); }
 .wk.now { border-color: var(--ink); }
-.wk > b { width: 42px; font-size: 1.05rem; }
+.wkrow > b { width: 42px; font-size: 1.05rem; }
 .wkdays { display: flex; flex-wrap: wrap; gap: 8px; }
 .dayb { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--hair); background: var(--paper-2); color: var(--ink-2); font: inherit; font-weight: 800; cursor: pointer; padding: 0; }
 .dayb.next { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
@@ -258,3 +261,4 @@ ul.watch li:first-child { border-top: 0; }
 .wklegend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; }
 .wklegend span { display: inline-flex; align-items: center; gap: 6px; }
 .wklegend .dayb { width: 16px; height: 16px; cursor: default; }
+.dayb.sel { background: #c2410c; border-color: #c2410c; color: #fff; }
