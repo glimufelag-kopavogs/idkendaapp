@@ -108,7 +108,7 @@ function condPanel(C, id) {          // felligluggi: æfingin sem var valin og s
     ${d.tip ? `<div class="note">${esc(d.tip)}</div>` : ''}
     <h3 style="margin-top:16px">Skrá æfinguna</h3>
     <label class="row" style="margin-top:8px;gap:10px"><span class="sub">Dagsetning</span>
-      <input class="text grow" type="date" id="conddate" value="${iso(new Date())}" max="${iso(new Date())}" style="height:44px;padding:0 12px"></label>
+      ${dateField('id="conddate"', iso(new Date()))}</label>
     <div class="condgrid">${COND_F.map(([k, l, u, m]) => `<label><span class="sub">${l}</span><span class="field"><input inputmode="${m}" data-cond="${k}" aria-label="${l}"><span>${u}</span></span></label>`).join('')}</div>
     <label class="sub" for="condnote" style="display:block;margin-top:12px">Athugasemd til þjálfara</label>
     <textarea id="condnote" placeholder="T.d. hvernig loturnar gengu"></textarea>
@@ -190,7 +190,7 @@ function viewToday() {
       <div class="row between"><h2>${esc(d.title)}</h2><span class="sub" id="prog">${checked}/${total} æfingar</span></div>
       ${day?.week.note ? `<div class="note">${esc(day.week.note)}</div>` : ''}
       <label class="row" style="margin-top:10px;gap:10px"><span class="sub">Dagsetning</span>
-        <input class="text grow" type="date" data-date value="${esc(d.date)}" max="${iso(new Date())}" style="height:44px;padding:0 12px"></label>
+        ${dateField('data-date', d.date)}</label>
       ${(() => { const o = day && origDay(day.id); if (!o || itemsKey(o) === itemsKey(day)) return '';
         return `<details class="note orig"><summary><b>Þessari æfingu var breytt í prógramminu${S.plan.edited ? ' ' + dstr(S.plan.edited).replace(/\.$/, '') : ''}.</b> <span class="linkbtn" style="padding:0">Sjá upprunalegu</span></summary>
           <table class="plan">${o.items.map(it => `<tr><td>${esc(it.name)}</td><td>${esc(targetText(it))}</td></tr>`).join('')}</table></details>`; })()}
@@ -308,6 +308,37 @@ function lineChart(points) {
     <text x="${px}" y="${H - 2}" font-size="11" fill="var(--muted)">${dstr(points[0].date)}</text>
     <text x="${W - 8}" y="${H - 2}" font-size="11" fill="var(--muted)" text-anchor="end">${dstr(points[last].date)}</text></svg>`;
 }
+/* Dagatal: sýnir hvaða daga æfing er skráð. Litur eftir gerð: lyftingar, þol, glíma. */
+const CAL_KINDS = [['lift', 'Lyftingar'], ['cond', 'Þol'], ['bjj', 'Glíma'], ['miss', 'Komst ekki']];
+function calMarks() {
+  const m = {}, add = (d, k) => (m[d] ||= new Set()).add(k);
+  S.sessions.forEach(x => add(x.date, x.skipped ? 'miss' : x.cond ? 'cond' : 'lift'));
+  bjjLog().forEach(x => add(x.date, 'bjj'));
+  return m;
+}
+function calHtml(ym, sel, pick) {     // pick: dagar eru valhnappar í dagsetningarreit (ekki fram í tímann)
+  const [y, mo] = ym.split('-').map(Number), first = new Date(y, mo - 1, 1), n = new Date(y, mo, 0).getDate(), lead = (first.getDay() + 6) % 7;
+  const today = iso(new Date()), marks = calMarks(), cells = [];
+  for (let i = 0; i < lead; i++) cells.push('<span></span>');
+  for (let d = 1; d <= n; d++) { const ds = ym + '-' + String(d).padStart(2, '0'), k = marks[ds], fut = ds > today;
+    const names = k ? CAL_KINDS.filter(c => k.has(c[0])).map(c => c[1]).join(', ') : '';
+    cells.push(`<button type="button" class="cd${ds === sel ? ' sel' : ''}${ds === today ? ' today' : ''}" data-act="${pick ? 'calpick' : 'calday'}" data-d="${ds}" ${pick && fut ? 'disabled' : ''} aria-label="${d}. ${MONTHS[mo - 1]}${names ? ': ' + names : ''}"><b>${d}</b><i>${k ? CAL_KINDS.filter(c => k.has(c[0])).map(c => `<u class="k-${c[0]}"></u>`).join('') : ''}</i></button>`); }
+  const nextYm = iso(new Date(y, mo, 1, 12)).slice(0, 7), prevYm = iso(new Date(y, mo - 2, 1, 12)).slice(0, 7);
+  return `<div class="calhead row between"><b>${LMON[mo - 1]} ${y}</b><span class="row" style="gap:6px">
+      <button type="button" class="calnav" data-act="calnav" data-ym="${prevYm}" aria-label="Fyrri mánuður">‹</button>
+      <button type="button" class="calnav" data-act="calnav" data-ym="${nextYm}" ${pick && nextYm > today.slice(0, 7) ? 'disabled' : ''} aria-label="Næsti mánuður">›</button></span></div>
+    <div class="calgrid calwd">${['mán', 'þri', 'mið', 'fim', 'fös', 'lau', 'sun'].map(x => `<span>${x}</span>`).join('')}</div>
+    <div class="calgrid">${cells.join('')}</div>
+    <div class="callegend">${CAL_KINDS.map(c => `<span><u class="k-${c[0]}"></u>${c[1]}</span>`).join('')}</div>`;
+}
+const dateTxt = v => dstr(v, true) + ' ' + v.slice(0, 4);
+const dateField = (attrs, v) => `<input type="hidden" ${attrs} value="${esc(v)}"><button type="button" class="datebtn grow" data-act="calopen" aria-label="Velja dagsetningu">${dateTxt(v)}<span aria-hidden="true">▾</span></button>`;
+function calCard() {                 // dagatalið efst í dagbókinni
+  const ym = ui.calYm || iso(new Date()).slice(0, 7), day = ui.calDay;
+  const on = day ? [...S.sessions, ...bjjLog()].filter(x => x.date === day) : [];
+  return `<div class="card cal" id="logcal" data-ym="${ym}">${calHtml(ym, day, false)}
+    ${day ? `<div class="calsel"><b>${dateTxt(day)}</b>${on.length ? `<ul class="list">${on.map(x => `<li class="row" style="gap:8px"><u class="k-${x.glima ? 'bjj' : x.skipped ? 'miss' : x.cond ? 'cond' : 'lift'}"></u><span>${esc(x.glima ? 'Glíma' : x.skipped ? 'Komst ekki' : x.cond ? 'Þol' : 'Lyftingar')} · ${esc(x.skipped ? (x.kind || '') + (x.reason ? ': ' + x.reason : '') : x.title || '')}</span></li>`).join('')}</ul>` : '<div class="sub">Engin æfing skráð þennan dag.</div>'}</div>` : ''}</div>`;
+}
 const LMON = ['Janúar', 'Febrúar', 'Mars', 'Apríl', 'Maí', 'Júní', 'Júlí', 'Ágúst', 'September', 'Október', 'Nóvember', 'Desember'];
 function logRow(s) {
   const x = new Date(s.date + 'T12:00');
@@ -366,7 +397,7 @@ function sesEditForm(E) {
   const f = (attr, v, unit, mode) => `<label class="field"><input inputmode="${mode || 'decimal'}" ${attr} value="${esc(fmt(v))}" aria-label="${unit}"><span>${unit}</span></label>`;
   return `<div class="sesedit">
     <label class="row" style="gap:10px"><span class="sub">Dagsetning</span>
-      <input class="text grow" type="date" data-ed="date" value="${esc(E.date)}" max="${iso(new Date())}" style="height:44px;padding:0 12px"></label>
+      ${dateField('data-ed="date"', E.date)}</label>
     ${E.entries.map((e, i) => `<div class="ex">
       <input class="text" data-ed="name" data-i="${i}" value="${esc(e.name)}" aria-label="Heiti lyftu" style="width:100%;height:44px">
       ${e.txt || !e.sets.length ? `<input class="text" data-ed="txt" data-i="${i}" value="${esc(e.txt || '')}" aria-label="Það sem var gert" style="width:100%;height:44px;margin-top:6px">`
@@ -385,7 +416,7 @@ function missCard() {               // iðkandinn skráir að hann komst ekki á
   if (!ui.miss) return `<button class="btn block ghost" style="margin-bottom:14px" data-act="missopen">Ég komst ekki á æfingu</button>`;
   return `<div class="card" id="misscard"><h2>Ég komst ekki á æfingu</h2>
     <label class="row" style="margin-top:10px;gap:10px"><span class="sub">Dagsetning</span>
-      <input class="text grow" type="date" id="missdate" value="${iso(new Date())}" max="${iso(new Date())}" style="height:44px;padding:0 12px"></label>
+      ${dateField('id="missdate"', iso(new Date()))}</label>
     <label class="sub" for="misskind" style="display:block;margin-top:12px">Hvaða æfing</label>
     <select id="misskind" style="margin-top:6px">${MISS_KINDS.map(k => `<option>${k}</option>`).join('')}</select>
     <label class="sub" for="misswhy" style="display:block;margin-top:12px">Af hverju komstu ekki?</label>
@@ -448,6 +479,7 @@ function viewLog() {
       <div class="stat"><b>${names.length}</b><span>ólíkar lyftur</span></div>
     </div>
     ${names.length ? `<div class="seg" role="group" aria-label="Velja sýn"><button data-act="logtab" data-v="aefingar" aria-pressed="${!prog}">Æfingar</button><button data-act="logtab" data-v="framfarir" aria-pressed="${!!prog}">Framfarir</button></div>` : ''}
+    ${prog ? '' : calCard()}
     ${body}`;
 }
 function summ(sets) {
@@ -738,7 +770,7 @@ function viewBatch(everyone) {
   return head('Æfing hópsins', 'Farðu yfir áður en þú vistar') + `
     <div class="card">
       <label class="row" style="gap:10px"><span class="sub">Dagsetning</span>
-        <input class="text grow" type="date" data-bdate value="${esc(b.date)}" max="${iso(new Date())}" style="height:44px;padding:0 12px"></label>
+        ${dateField('data-bdate', b.date)}</label>
       ${b.note ? `<div class="note">${esc(b.note)}</div>` : ''}
     </div>
     ${b.rows.map((r, i) => `<div class="card">
@@ -1026,6 +1058,21 @@ document.addEventListener('click', async ev => {
     if (tab === 'innsent' && ST.cloud && ui.changes) sky.changes().then(x => { ui.changes = x; render(); }).catch(() => {});   // sækja nýjustu breytingar iðkenda
     history.replaceState(null, '', '#' + tab); window.scrollTo(0, 0); return render(); }
   const d = S.draft, e = d?.entries[+t.dataset.e], act = t.dataset.act;
+  if (act === 'calopen') {             // dagsetningarreitur: opna eða loka dagatalinu undir reitnum (án endurteikningar svo innsláttur haldist)
+    ev.preventDefault();
+    const row = t.closest('label') || t.parentElement, inp = t.previousElementSibling, open = row.nextElementSibling;
+    if (open?.classList.contains('calpop')) return open.remove();
+    document.querySelectorAll('.calpop').forEach(x => x.remove());
+    const pop = document.createElement('div'); pop.className = 'calpop cal'; pop.innerHTML = calHtml(inp.value.slice(0, 7), inp.value, true);
+    return row.after(pop);
+  }
+  if (act === 'calnav') { const pop = t.closest('.calpop');
+    if (pop) { pop.innerHTML = calHtml(t.dataset.ym, pop.previousElementSibling.querySelector('input[type=hidden]').value, true); return; }
+    ui.calYm = t.dataset.ym; return render(); }
+  if (act === 'calpick') { const pop = t.closest('.calpop'), row = pop.previousElementSibling, inp = row.querySelector('input[type=hidden]');
+    inp.value = t.dataset.d; row.querySelector('.datebtn').firstChild.textContent = dateTxt(inp.value); pop.remove();
+    inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); return; }
+  if (act === 'calday') { ui.calDay = ui.calDay === t.dataset.d ? null : t.dataset.d; return render(); }
   if (d && ['check', 'exdone', 'addset', 'delset', 'addex', 'exreset', 'exrestore', 'delex'].includes(act)) d.edited = true;
   if (act === 'check') {
     const s = e.sets[+t.dataset.s]; s.done = !s.done; persist(); return render();

@@ -280,3 +280,25 @@ ul.watch li:first-child { border-top: 0; }
 table.cinfo th { text-align: left; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); padding: 6px 8px 6px 0; }
 table.cinfo td { vertical-align: top; padding-right: 8px; font-size: .86rem; }
 .clist { margin: 8px 0 4px; padding-left: 18px; font-size: .9rem; } .clist li { margin: 6px 0; }
+
+/* Dagatal */
+.cal u, .callegend u, .calsel u { display: inline-block; width: 8px; height: 8px; border-radius: 50%; text-decoration: none; flex: none; }
+u.k-lift { background: var(--lift); } u.k-cond { background: var(--cond); } u.k-bjj { background: var(--bjj); }
+u.k-miss { background: none; border: 1.5px dashed var(--ink-2); }
+.calhead b { font-size: 1.05rem; font-weight: 800; }
+.calnav { width: 44px; height: 44px; border-radius: 12px; border: 1.5px solid var(--ink); background: var(--paper); color: var(--ink); font-size: 1.3rem; font-weight: 800; line-height: 1; }
+.calnav:disabled { opacity: .3; }
+.calgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-top: 6px; }
+.calwd span { text-align: center; font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); padding: 6px 0 2px; }
+.cd { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 46px; padding: 0; border: 2px solid transparent; border-radius: 12px; background: none; color: var(--ink); font: inherit; }
+.cd b { font-size: .95rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.cd i { display: flex; gap: 3px; height: 8px; }
+.cd.today { border-color: var(--hair); }
+.cd.sel { background: var(--paper-2); border-color: var(--ink); }
+.cd:disabled { opacity: .3; }
+.callegend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--hair); font-size: .8rem; color: var(--ink-2); }
+.callegend span { display: inline-flex; align-items: center; gap: 6px; }
+.calsel { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--hair); }
+.calsel .list li { padding: 6px 0; }
+.calpop { margin-top: 10px; padding: 12px; border: 1.5px solid var(--ink); border-radius: 14px; background: var(--card); }
+.datebtn { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 44px; padding: 0 12px; border-radius: 12px; border: 1.5px solid var(--ink); background: var(--paper); color: var(--ink); font: inherit; font-weight: 700; text-align: left; }
