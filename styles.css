@@ -242,3 +242,6 @@ ul.watch li { display: flex; align-items: center; justify-content: space-between
 ul.watch li:first-child { border-top: 0; }
 .chip.seen { flex: none; font-size: .78rem; padding: 6px 10px; }
 .chip.seen[aria-pressed="true"], .btn.done[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); color: #fff; }
+
+/* Prógröm: val milli lyftinga, conditioning og glímu */
+.progseg { grid-template-columns: repeat(3, 1fr); margin: 0 0 14px; }
