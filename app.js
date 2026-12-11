@@ -157,17 +157,17 @@ function viewToday() {
         <div class="row"><input class="text grow" id="newex" placeholder="Bæta við æfingu, t.d. Dýfur" aria-label="Nafn æfingar">
         <button class="btn small" data-act="addex">Bæta við</button></div>
       </div>
-      ${ST.cloud ? `<label class="btn block" style="margin-top:10px" aria-busy="${!!ui.scanning}">${ui.scanning ? 'Les myndina…' : 'Lesa æfingu af mynd'}
+      ${ST.cloud && !day ? `<label class="btn block" style="margin-top:10px" aria-busy="${!!ui.scanning}">${ui.scanning ? 'Les myndina…' : 'Lesa æfingu af mynd'}
         <input type="file" accept="image/*" data-scan hidden ${ui.scanning ? 'disabled' : ''}></label>
       <div class="sub" style="margin-top:6px">${ui.scanNote ? esc(ui.scanNote) : 'Taktu mynd af blaðinu eða töflunni. Farðu svo yfir tölurnar áður en þú lýkur æfingunni.'}</div>` : ''}
     </div>
-    <div class="card">
+    ${!day || (d.media || []).some(m => !m.ex) ? `<div class="card">
       <h2>Mynd eða myndband</h2>
       <div class="sub">Mynd af töflunni eða myndband sem á við alla æfinguna. Myndband af einni lyftu seturðu á æfinguna sjálfa: ýttu á hana og veldu „Bæta við mynd eða myndbandi“. Þú getur skrifað texta með hverju.</div>
       ${mediaGrid((d.media || []).filter(m => !m.ex), true)}
       <label class="btn block" style="margin-top:10px">Bæta við mynd eða myndbandi
         <input type="file" accept="image/*,video/*" multiple data-media hidden></label>
-    </div>
+    </div>` : ''}
     <div class="card">
       <label class="sub" for="note">Athugasemd til þjálfara</label>
       <textarea id="note" data-note placeholder="Hvernig gekk? Eitthvað sem þjálfarinn á að vita?">${esc(d.note)}</textarea>
