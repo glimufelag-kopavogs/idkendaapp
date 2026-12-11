@@ -1,4 +1,4 @@
-import { load, save, reset, targetKg, iso, addDays, monday, mediaPut, mediaGet, mediaDel, mediaClear } from './data.js';
+import { load, save, reset, targetKg, iso, addDays, monday, mediaPut, mediaGet, mediaDel, mediaClear, DEMO_COND } from './data.js';
 import * as sky from './sky.js';
 
 let ST = await load();
@@ -89,8 +89,53 @@ function viewProgram() {
   const body = p === 'glima' ? viewBjj() : p === 'conditioning' ? viewCond() : viewToday();
   return `<div class="seg progseg" role="group" aria-label="Velja prógram">${PROGS.map(([id, l]) => `<button data-act="prog" data-v="${id}" aria-pressed="${id === p}">${l}</button>`).join('')}</div>` + body;
 }
+const condOf = () => cur().cond || (!ST.cloud ? DEMO_COND : null);   // utan skýsins (forskoðun) er sýnt sýnidæmi
+const condDays = C => C.weeks.flatMap(w => w.days.map(d => ({ ...d, week: w })));
+const condDone = () => new Set(S.sessions.filter(x => x.cond).map(x => x.condId));
+const COND_F = [['time', 'Tími', 'mín:sek', 'text'], ['kal', 'Kaloríur', 'kal', 'decimal'], ['watts', 'Meðalvött', 'W', 'decimal'], ['hr', 'Púls í lok', 'slög', 'numeric'], ['rpe', 'Hversu erfitt', '1–10', 'numeric']];
+const condRes = r => COND_F.filter(([k]) => r?.[k] != null && r[k] !== '').map(([k, l, u]) => k === 'time' ? `${r[k]}` : k === 'rpe' ? `erfiðleiki ${fmt(r[k])}/10` : k === 'hr' ? `púls ${fmt(r[k])}` : `${fmt(r[k])} ${u}`).join(' · ');
+function condPanel(C, id) {          // felligluggi: æfingin sem var valin og skráning á henni
+  const d = condDays(C).find(x => x.id === id);
+  const was = [...S.sessions].sort((a, b) => b.date.localeCompare(a.date)).find(x => x.cond && x.condId === id);
+  return `<div class="wkpanel" id="condpanel">
+    <div class="row between"><h3>Æfing ${esc(d.code)} · ${esc(d.name)}</h3><button class="linkbtn" data-act="condday" data-id="${esc(id)}" aria-label="Loka æfingunni" style="padding:0">Loka</button></div>
+    <div class="sub">${esc(d.week.label)}</div>
+    ${was ? `<div class="note">Þú kláraðir þessa æfingu ${dstr(was.date, true).replace(/\.$/, '')}${condRes(was.res) ? ': ' + esc(condRes(was.res)) : ''}.</div>` : ''}
+    <table class="plan" style="margin-top:8px">
+      <tr><td>Aðalhluti</td><td><b>${esc(d.main)}</b></td></tr>
+      <tr><td>Álag í vinnu</td><td>RPE ${esc(d.rpe)}</td></tr>
+      <tr><td>Tími</td><td>${esc(d.mainTime)} · ${esc(d.total)} með upphitun og lokum</td></tr></table>
+    ${d.tip ? `<div class="note">${esc(d.tip)}</div>` : ''}
+    <h3 style="margin-top:16px">Skrá æfinguna</h3>
+    <label class="row" style="margin-top:8px;gap:10px"><span class="sub">Dagsetning</span>
+      <input class="text grow" type="date" id="conddate" value="${iso(new Date())}" max="${iso(new Date())}" style="height:44px;padding:0 12px"></label>
+    <div class="condgrid">${COND_F.map(([k, l, u, m]) => `<label><span class="sub">${l}</span><span class="field"><input inputmode="${m}" data-cond="${k}" aria-label="${l}"><span>${u}</span></span></label>`).join('')}</div>
+    <label class="sub" for="condnote" style="display:block;margin-top:12px">Athugasemd til þjálfara</label>
+    <textarea id="condnote" placeholder="T.d. hvernig loturnar gengu"></textarea>
+    <div class="sub" style="margin-top:6px">Tölurnar eru valfrjálsar. Skráðu það sem skjárinn á hjólinu sýnir.</div>
+    <button class="btn primary block" style="margin-top:12px" data-act="condsave" data-id="${esc(id)}">Ljúka æfingu</button>
+  </div>`;
+}
 function viewCond() {
-  return head('Conditioning', '') + `<div class="card"><h2>Ekkert conditioning-prógram enn</h2><div class="sub">Þjálfarinn á eftir að setja það inn. Það birtist hér þegar það er tilbúið.</div></div>`;
+  const C = condOf();
+  if (!C?.weeks?.length) return head('Conditioning', '') + `<div class="card"><h2>Ekkert conditioning-prógram enn</h2><div class="sub">Þjálfarinn á eftir að setja það inn. Það birtist hér þegar það er tilbúið.</div></div>`;
+  const done = condDone(), days = condDays(C), next = days.find(x => !done.has(x.id));
+  return head('Conditioning', esc(C.title)) + `
+    <div class="card"><div class="row between"><h2>Næsta æfing</h2><span class="sub">${days.filter(x => done.has(x.id)).length}/${days.length} búnar</span></div>
+      ${next ? `<p style="margin:8px 0 0"><b>${esc(next.week.label)} · Æfing ${esc(next.code)}</b> · ${esc(next.name)}</p><div class="sub">${esc(next.main)} · RPE ${esc(next.rpe)} · ${esc(next.total)} í heild</div>
+        <button class="btn primary block" style="margin-top:10px" data-act="condday" data-id="${esc(next.id)}" data-open="1">Opna æfinguna</button>`
+      : '<div class="sub" style="margin-top:6px">Prógrammið er búið. Vel gert.</div>'}
+      ${C.sub ? `<div class="sub" style="margin-top:10px">${esc(C.sub)}</div>` : ''}</div>
+    <h2 class="h">Prógrammið</h2>
+    <div class="weeks">${C.weeks.map(w => { const open = w.days.some(x => x.id === ui.condDay);
+      return `<div class="wk ${w.days.some(x => x.id === next?.id) ? 'now' : ''} ${open ? 'open' : ''}"><div class="wkrow"><b>V${esc(w.n)}</b>
+      <span class="wkdays">${w.days.map(x => `<button class="dayb ${done.has(x.id) ? 'done' : x.id === next?.id ? 'next' : ''} ${x.id === ui.condDay ? 'sel' : ''}" data-act="condday" data-id="${esc(x.id)}" aria-expanded="${x.id === ui.condDay}" aria-label="Vika ${esc(w.n)}, æfing ${esc(x.code)}${done.has(x.id) ? ', búin' : x.id === next?.id ? ', næsta æfing' : ''}">${esc(x.code)}</button>`).join('')}</span></div>
+      ${open ? condPanel(C, ui.condDay) : ''}</div>`; }).join('')}</div>
+    <div class="wklegend sub"><span><i class="dayb sel"></i>Valin</span><span><i class="dayb next"></i>Næsta æfing</span><span><i class="dayb done"></i>Búin</span><span><i class="dayb"></i>Eftir</span></div>
+    ${(C.info || []).length ? `<h2 class="h">Gott að vita</h2><div class="card">${C.info.map(x => `<details class="ex"><summary><h3>${esc(x.title)}</h3></summary>
+      ${x.note ? `<div class="sub" style="margin:6px 0">${esc(x.note)}</div>` : ''}
+      ${x.rows ? `<div class="tblwrap"><table class="plan cinfo"><tr>${x.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr>${x.rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table></div>` : ''}
+      ${x.list ? `<ul class="clist">${x.list.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}</details>`).join('')}</div>` : ''}`;
 }
 // Lyftingar: yfirlit yfir allar vikur. Iðkandinn velur dag, skoðar æfinguna og bætir henni við daginn í dag.
 function viewLiftWeeks() {
@@ -271,6 +316,16 @@ function logRow(s) {
       <span class="lgmain"><b>${esc(s.title)}</b><span class="sub">${esc(s.label)}</span></span>
       <span class="tag">Glíma</span><span class="lgarrow" aria-hidden="true">›</span></summary>
     <div class="lgbody"><div class="sub">${esc(s.prog)}. Merkt kláruð í glímuprógramminu.</div></div>
+  </details></li>`;
+  if (s.cond) return `<li><details class="lg">
+    <summary><span class="lgdate"><b>${x.getDate()}</b><span>${DAY[x.getDay()].replace('.', '')}</span></span>
+      <span class="lgmain"><b>${esc(s.title)}</b><span class="sub">${esc(condRes(s.res) || s.plan || '')}</span></span>
+      <span class="tag">Þol</span>${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
+    <div class="lgbody"><table class="plan"><tr><td>Samkvæmt prógrammi</td><td>${esc(s.plan || '')}</td></tr>
+      ${COND_F.filter(([k]) => s.res?.[k] != null && s.res[k] !== '').map(([k, l, u]) => `<tr><td>${l}</td><td>${esc(k === 'time' ? s.res[k] : fmt(s.res[k]) + (k === 'rpe' ? '/10' : ' ' + u))}</td></tr>`).join('')}</table>
+      ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
+      ${s.coach ? `<div class="note coach"><b>Þjálfari:</b> ${esc(s.coach.text)}</div>` : ''}
+      <div class="row between lgacts"><span></span><button class="linkbtn danger" data-act="del" data-id="${esc(s.id)}">Eyða æfingu</button></div></div>
   </details></li>`;
   if (s.skipped) return `<li><details class="lg">
     <summary><span class="lgdate skip"><b>${x.getDate()}</b><span>${DAY[x.getDay()].replace('.', '')}</span></span>
@@ -661,9 +716,9 @@ const agoTxt = n => n <= 0 ? 'í dag' : n === 1 ? 'í gær' : `fyrir ${n} dögum
 const unseenCount = () => athletes().reduce((n, a) => n + a.sessions.filter(s => s.seen === false).length, 0);
 function athleteSummary(a) {
   const wk = iso(monday(new Date()));
-  const last = a.sessions.reduce((m, s) => s.date > m ? s.date : m, '');
+  const last = a.sessions.reduce((m, s) => !s.cond && !s.skipped && s.date > m ? s.date : m, '');
   return { last, since: last ? daysAgo(last) : null,
-    liftsWeek: a.sessions.filter(s => !s.skipped && s.date >= wk).length,
+    liftsWeek: a.sessions.filter(s => !s.skipped && !s.cond && s.date >= wk).length,
     attWeek: a.attendance.synced ? a.attendance.items.filter(x => x.date >= wk).length : null,
     done: new Set(a.sessions.filter(s => !s.skipped).map(s => s.dayId).filter(Boolean)).size,
     unseen: a.sessions.filter(s => s.seen === false).length };
@@ -831,11 +886,12 @@ function viewAthlete(a) {
 function coachSession(a, x, feed) {
   const isNew = x.seen === false;
   return `<li><details ${feed && isNew ? 'open' : ''}>
-    <summary class="row between"><span class="grow"><b>${esc(feed ? a.name : x.title)}</b> ${x.skipped ? '<span class="tag warn">Komst ekki</span> ' : ''}${isNew ? '<span class="tag pr">Nýtt</span>' : ''}${x.edited ? ' <span class="tag">Breytt eftir á</span>' : ''}<br>
-      <span class="sub">${esc((feed ? x.title + ' · ' : '') + (x.skipped ? (x.kind ? x.kind + ' · ' : '') + 'Ástæða: ' + x.reason : x.entries.map(e => e.name).join(' · ') || 'Mynd send'))}${x.media?.length ? ` · 📎 ${x.media.length}` : ''}</span></span>
+    <summary class="row between"><span class="grow"><b>${esc(feed ? a.name : x.title)}</b> ${x.cond ? '<span class="tag">Þol</span> ' : ''}${x.skipped ? '<span class="tag warn">Komst ekki</span> ' : ''}${isNew ? '<span class="tag pr">Nýtt</span>' : ''}${x.edited ? ' <span class="tag">Breytt eftir á</span>' : ''}<br>
+      <span class="sub">${esc((feed ? x.title + ' · ' : '') + (x.cond ? [x.plan, condRes(x.res)].filter(Boolean).join(' · ') : x.skipped ? (x.kind ? x.kind + ' · ' : '') + 'Ástæða: ' + x.reason : x.entries.map(e => e.name).join(' · ') || 'Mynd send'))}${x.media?.length ? ` · 📎 ${x.media.length}` : ''}</span></span>
       <span class="sub">${dstr(x.date, true)}</span></summary>
     <table class="plan">${x.entries.map(e => `<tr><td>${esc(e.name)}</td><td>${esCell(e)}</td></tr>`).join('')}</table>
     ${mediaGrid(x.media, false)}
+    ${x.cond ? `<table class="plan"><tr><td>Samkvæmt prógrammi</td><td>${esc(x.plan || '')}</td></tr><tr><td>Skráð</td><td>${esc(condRes(x.res) || 'Engar tölur')}</td></tr></table>` : ''}
     ${x.skipped ? `<div class="note"><b>${esc(a.name)} komst ekki á æfingu${x.kind ? ' (' + esc(x.kind.toLowerCase()) + ')' : ''}.</b> Ástæða: ${esc(x.reason)}</div>` : ''}
     ${x.note ? `<div class="note"><b>${esc(a.name)}:</b> ${esc(x.note)}</div>` : ''}
     ${x.coach ? `<div class="note coach"><b>Þú:</b> ${esc(x.coach.text)}</div>` : ''}
@@ -987,6 +1043,15 @@ document.addEventListener('click', async ev => {
   if (act === 'addex') { const name = $('#newex').value.trim(); if (!name) return toast('Skrifaðu nafn æfingar');
     const l = lastFor(name)?.sets[0]; d.entries.push({ name, target: null, sets: [{ kg: l?.kg ?? null, reps: l?.reps ?? null, done: true }] }); ui.openEx = d.entries.length - 1; ui.perSet = false; }
   if (act === 'pick') { ui.pickDay = t.dataset.id; ui.openEx = null; ui.perSet = false; }
+  if (act === 'condday') { ui.condDay = ui.condDay === t.dataset.id && !t.dataset.open ? null : t.dataset.id; render(); $('#condpanel')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+  if (act === 'condsave') {
+    const C = condOf(), day = condDays(C).find(x => x.id === t.dataset.id), date = $('#conddate').value, res = {};
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > iso(new Date())) return toast('Veldu gilda dagsetningu');
+    document.querySelectorAll('[data-cond]').forEach(el => { const v = el.value.trim(); if (v) res[el.dataset.cond] = el.dataset.cond === 'time' ? v : num(v); });
+    if (res.rpe != null && (res.rpe < 1 || res.rpe > 10)) return toast('Hversu erfitt á að vera á bilinu 1–10');
+    S.sessions.push({ id: 's-' + Date.now(), date, cond: true, condId: day.id, title: `${day.week.label} · Æfing ${day.code} – ${day.name}`, plan: `${day.main} · RPE ${day.rpe}`, res, note: $('#condnote').value.trim(), entries: [], media: [], seen: acting() });
+    ui.condDay = null; persist(); toast('Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0);
+  }
   if (act === 'missopen') { ui.miss = true; render(); $('#misswhy')?.focus(); return; }
   if (act === 'misscancel') ui.miss = false;
   if (act === 'misssave') {

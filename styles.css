@@ -272,3 +272,11 @@ ul.watch li:first-child { border-top: 0; }
 /* Dagbók: komst ekki á æfingu */
 .skiplink { display: block; margin: 14px auto 0; color: var(--ink-2); font-weight: 600; }
 .lgdate.skip { background: none; border: 2px dashed var(--cond); color: var(--cond); }
+
+/* Conditioning */
+.condgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.condgrid label { display: block; } .condgrid .field { display: block; margin-top: 4px; }
+.tblwrap { overflow-x: auto; }
+table.cinfo th { text-align: left; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); padding: 6px 8px 6px 0; }
+table.cinfo td { vertical-align: top; padding-right: 8px; font-size: .86rem; }
+.clist { margin: 8px 0 4px; padding-left: 18px; font-size: .9rem; } .clist li { margin: 6px 0; }
