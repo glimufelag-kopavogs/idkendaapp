@@ -420,10 +420,17 @@ function viewBjj() {
   if (!B.sessions) return viewBjjDemo(B);
   const today = iso(new Date()), nextDate = B.sessions.find(x => x.date >= today)?.date;
   const next = B.sessions.filter(x => x.date === nextDate);
-  const months = {};
-  B.sessions.forEach(x => (months[x.date.slice(0, 7)] ||= []).push(x));
   bjjSet = ticks(B);
   const tbox = (code, label) => `<button class="check tick" data-act="bjjtick" data-code="${esc(code)}" aria-pressed="${bjjSet.has(code)}" aria-label="${esc(label)}">✓</button>`;
+  // Tvær leiðir til að skoða prógrammið: eftir þrepum eða eftir dagsetningum. Þrepasýnin er aðeins í boði þegar æfingarnar tilheyra þrepum.
+  const inStep = st => B.sessions.filter(x => x.block === st.title);
+  const canSteps = !!B.steps?.length && B.steps.every(st => inStep(st).length);
+  const bySteps = canSteps && ui.bjjView !== 'dags';
+  const rest = bySteps ? B.sessions.filter(x => !B.steps.some(st => st.title === x.block)) : B.sessions;
+  const months = {};
+  rest.forEach(x => (months[x.date.slice(0, 7)] ||= []).push(x));
+  const dated = list => list.map((x, i) => `${i === 0 || list[i - 1].date !== x.date ? `<div class="bjjdate ${x.date < today ? 'past' : ''}">${dstr(x.date, true)}${x.date === nextDate ? ' · næst' : ''}</div>` : ''}${bjjSession(x, false)}`).join('');
+  const viewPick = canSteps ? `<div class="chips" role="group" aria-label="Raða prógramminu"><button class="chip" data-act="bjjview" data-v="threp" aria-pressed="${bySteps}">Þrep</button><button class="chip" data-act="bjjview" data-v="dags" aria-pressed="${!bySteps}">Dagsetningar</button></div>` : '';
   return head('Glíma', esc(B.title)) + pick + (B.sessions.length ? bjjBar(B, bjjSet) : '') + `
     ${next.length ? `<div class="card"><div class="row between"><h2>${nextDate === today ? 'Æfing í dag' : 'Næsta æfing'}</h2><span class="sub">${dstr(nextDate, true)}</span></div>
       ${next.map(x => bjjSession(x, true)).join('')}</div>` : `<div class="card"><h2>${B.sessions.length ? 'Prógrammið er búið' : 'Ekkert glímuprógram enn'}</h2><div class="sub">${B.sessions.length ? 'Allar lotur eru að baki.' : 'Þjálfarinn á eftir að setja það inn.'}</div></div>`}
@@ -433,13 +440,20 @@ function viewBjj() {
     ${(B.info || []).map(c => `<div class="card bjj"><details><summary class="row between"><h2>${esc(c.title)}</h2><span class="sub">›</span></summary>
       ${c.lead ? `<p>${esc(c.lead)}</p>` : ''}${c.items.length ? `<ul>${c.items.map(k => `<li>${esc(k)}</li>`).join('')}</ul>` : ''}
       ${c.links.length ? `<ul>${c.links.map(v => `<li><a href="${esc(v.url)}" target="_blank" rel="noopener">${esc(v.title)}</a></li>`).join('')}</ul>` : ''}</details></div>`).join('')}
-    ${B.steps?.length ? `<div class="card bjj"><details><summary class="row between"><span><h2>${esc(B.stepsTitle || 'Þrepin')}</h2><span class="sub">Hakaðu við þegar viðmiðið næst.</span></span><span class="tag" id="bjjsteps">${B.steps.filter(st => bjjSet.has('t|' + st.code)).length}/${B.steps.length}</span></summary>
+    ${viewPick}
+    ${bySteps ? `<h2 class="h">${esc(B.stepsTitle || 'Þrepin')}</h2>
+    ${B.steps.map(st => { const list = inStep(st); return `<div class="card bjj"><details ${list.some(x => x.date === nextDate) ? 'open' : ''}>
+      <summary class="row between"><span class="grow"><h2>${esc(st.code)} · ${esc(st.title)}</h2><span class="sub">${esc(st.range)}</span></span><span class="tag">${list.length} æfingar</span></summary>
+      <p>${esc(st.focus)}</p>
+      <div class="note row between"><span class="grow"><b>Viðmið:</b> ${esc(st.goal)}</span>${tbox('t|' + st.code, 'Viðmið ' + st.code + ' náð')}</div>
+      ${dated(list)}</details></div>`; }).join('')}
+    ${rest.length ? '<h2 class="h">Aðrar æfingar</h2>' : ''}` : B.steps?.length ? `<div class="card bjj"><details><summary class="row between"><span><h2>${esc(B.stepsTitle || 'Þrepin')}</h2><span class="sub">Hakaðu við þegar viðmiðið næst.</span></span><span class="tag" id="bjjsteps">${B.steps.filter(st => bjjSet.has('t|' + st.code)).length}/${B.steps.length}</span></summary>
       ${B.steps.map(st => `<div class="ex bjj"><div class="row between"><span class="grow"><h3>${esc(st.code)} · ${esc(st.title)}</h3><span class="sub">${esc(st.range)}</span></span>${tbox('t|' + st.code, 'Viðmið ' + st.code + ' náð')}</div>
         <p>${esc(st.focus)}</p><div class="note"><b>Viðmið:</b> ${esc(st.goal)}</div></div>`).join('')}</details></div>
     ${B.periods.length ? '' : '<h2 class="h">Allt prógrammið</h2>'}` : ''}
-    ${Object.entries(months).map(([m, list]) => `<div class="card"><details ${m === (nextDate || '').slice(0, 7) ? 'open' : ''}>
-      <summary class="row between"><h2 class="cap">${MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}</h2><span class="tag">${list.length} lotur</span></summary>
-      ${list.map((x, i) => `${i === 0 || list[i - 1].date !== x.date ? `<div class="bjjdate ${x.date < today ? 'past' : ''}">${dstr(x.date, true)}${x.date === nextDate ? ' · næst' : ''}</div>` : ''}${bjjSession(x, false)}`).join('')}
+    ${Object.entries(months).map(([m, list]) => `<div class="card"><details ${m === (nextDate || '').slice(0, 7) && !bySteps ? 'open' : ''}>
+      <summary class="row between"><h2 class="cap">${MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}</h2><span class="tag">${list.length} ${list.every(x => x.lite) ? 'æfingar' : 'lotur'}</span></summary>
+      ${dated(list)}
     </details></div>`).join('')}
     <div class="sub">Þjálfarinn setur glímuprógrammið. Því er ekki hægt að breyta hér.</div>
     ${LOCAL?.bjj && !showOwn ? `<div class="card"><h2>Glímuprógram af tölvunni</h2><div class="sub">${esc(LOCAL.bjj.title)} · ${LOCAL.bjj.sessions.length} lotur. ${B.sessions.length ? 'Yfirskrifar það sem er í skýinu.' : 'Ekkert er komið í skýið.'}</div>
@@ -949,6 +963,7 @@ document.addEventListener('click', async ev => {
     return;
   }
   if (act === 'bjjtab') { ui.bjj = t.dataset.v; return render(); }
+  if (act === 'bjjview') { ui.bjjView = t.dataset.v; return render(); }
   if (act === 'setownbjj' || act === 'delownbjj') {
     const id = t.dataset.id, who = ST.athletes.find(x => x.id === id), src = act === 'setownbjj' ? LOCAL.bjjExtra.find(x => x.id === document.querySelector(`[data-impbjj="${id}"]`).value) : null;
     if (act === 'setownbjj' && !src) return toast('Veldu prógram fyrst');
