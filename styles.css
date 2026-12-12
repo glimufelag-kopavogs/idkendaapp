@@ -271,7 +271,7 @@ ul.watch li:first-child { border-top: 0; }
 
 /* Dagbók: komst ekki á æfingu */
 .skiplink { display: block; margin: 14px auto 0; color: var(--ink-2); font-weight: 600; }
-.lgdate.skip { background: none; border: 2px dashed var(--cond); color: var(--cond); }
+.lgdate.skip { background: none; border: 2px dashed var(--ink-2); color: var(--ink-2); }
 
 /* Conditioning */
 .condgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
@@ -304,3 +304,15 @@ u.k-miss { background: none; border: 1.5px dashed var(--ink-2); }
 .datebtn { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 44px; padding: 0 12px; border-radius: 12px; border: 1.5px solid var(--ink); background: var(--paper); color: var(--ink); font: inherit; font-weight: 700; text-align: left; }
 
 .exsum b .chg, .chg { color: var(--cond); }
+
+/* Litakóðun eftir gerð æfingar: lyftingar, þol, glíma (sömu litir og í dagatalinu) */
+details.lg.k-lift .lgdate, details.lg.k-cond .lgdate, details.lg.k-bjj .lgdate { color: #fff; }
+details.lg.k-lift .lgdate { background: var(--lift); } details.lg.k-cond .lgdate { background: var(--cond); } details.lg.k-bjj .lgdate { background: var(--bjj); }
+details.lg.k-lift .lgdate span, details.lg.k-cond .lgdate span, details.lg.k-bjj .lgdate span { color: rgba(255, 255, 255, .82); }
+.tag.k-cond { color: var(--cond); border-color: currentColor; } .tag.k-bjj { color: var(--bjj); border-color: currentColor; }
+.loglegend { border-top: 0; padding-top: 0; margin: 12px 2px 0; }
+.loglegend u { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.progseg button[data-v="conditioning"] { color: var(--cond); } .progseg button[data-v="glima"] { color: var(--bjj); }
+.progseg button[data-v="lyftingar"][aria-pressed="true"] { background: var(--lift); color: #fff; }
+.progseg button[data-v="conditioning"][aria-pressed="true"] { background: var(--cond); color: #fff; }
+.progseg button[data-v="glima"][aria-pressed="true"] { background: var(--bjj); color: #fff; }

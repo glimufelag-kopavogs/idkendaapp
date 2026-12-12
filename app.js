@@ -355,16 +355,16 @@ function calCard() {                 // dagatalið efst í dagbókinni
 const LMON = ['Janúar', 'Febrúar', 'Mars', 'Apríl', 'Maí', 'Júní', 'Júlí', 'Ágúst', 'September', 'Október', 'Nóvember', 'Desember'];
 function logRow(s) {
   const x = new Date(s.date + 'T12:00');
-  if (s.glima) return `<li><details class="lg">
+  if (s.glima) return `<li><details class="lg k-bjj">
     <summary><span class="lgdate"><b>${x.getDate()}</b><span>${DAY[x.getDay()].replace('.', '')}</span></span>
       <span class="lgmain"><b>${esc(s.title)}</b><span class="sub">${esc(s.label)}</span></span>
-      <span class="tag">Glíma</span><span class="lgarrow" aria-hidden="true">›</span></summary>
+      <span class="tag k-bjj">Glíma</span><span class="lgarrow" aria-hidden="true">›</span></summary>
     <div class="lgbody"><div class="sub">${esc(s.prog)}. Merkt kláruð í glímuprógramminu.</div></div>
   </details></li>`;
-  if (s.cond) return `<li><details class="lg">
+  if (s.cond) return `<li><details class="lg k-cond">
     <summary><span class="lgdate"><b>${x.getDate()}</b><span>${DAY[x.getDay()].replace('.', '')}</span></span>
       <span class="lgmain"><b>${esc(s.title)}</b><span class="sub">${esc(condRes(s.res) || s.plan || '')}</span></span>
-      <span class="tag">Þol</span>${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
+      <span class="tag k-cond">Þol</span>${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
     <div class="lgbody"><table class="plan"><tr><td>Samkvæmt prógrammi</td><td>${esc(s.plan || '')}</td></tr>
       ${COND_F.filter(([k]) => s.res?.[k] != null && s.res[k] !== '').map(([k, l, u]) => `<tr><td>${l}</td><td>${esc(k === 'time' ? s.res[k] : fmt(s.res[k]) + (k === 'rpe' ? '/10' : ' ' + u))}</td></tr>`).join('')}</table>
       ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
@@ -374,14 +374,14 @@ function logRow(s) {
   if (s.skipped) return `<li><details class="lg">
     <summary><span class="lgdate skip"><b>${x.getDate()}</b><span>${DAY[x.getDay()].replace('.', '')}</span></span>
       <span class="lgmain"><b>Komst ekki á æfingu</b><span class="sub">${esc(s.kind || s.title)}</span></span>
-      <span class="tag warn">Fjarvera</span>${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
+      <span class="tag">Fjarvera</span>${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
     <div class="lgbody"><div class="note"><b>Ástæða:</b> ${esc(s.reason)}</div>
       ${s.coach ? `<div class="note coach"><b>Þjálfari:</b> ${esc(s.coach.text)}</div>` : ''}
       <div class="row between lgacts"><span></span><button class="linkbtn danger" data-act="del" data-id="${esc(s.id)}">Eyða færslu</button></div></div>
   </details></li>`;
   const n = s.entries.length, ed = ui.editSes?.id === s.id ? ui.editSes : null;
   const meta = [n ? `${n} ${n === 1 ? 'lyfta' : 'lyftur'}` : 'Aðeins mynd', s.media?.length ? `📎 ${s.media.length}` : '', s.note ? 'athugasemd' : ''].filter(Boolean).join(' · ');
-  return `<li><details class="lg" ${ed ? 'open' : ''}>
+  return `<li><details class="lg k-lift" ${ed ? 'open' : ''}>
     <summary><span class="lgdate"><b>${x.getDate()}</b><span>${DAY[x.getDay()].replace('.', '')}</span></span>
       <span class="lgmain"><b>${esc(s.title)}</b><span class="sub">${esc(meta)}</span></span>
       ${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
@@ -482,7 +482,7 @@ function viewLog() {
   } else {
     const max = ui.logMore || 20, shown = sessions.slice(0, max), groups = [];
     for (const x of shown) { const k = x.date.slice(0, 7); if (groups[groups.length - 1]?.k !== k) groups.push({ k, items: [] }); groups[groups.length - 1].items.push(x); }
-    body = groups.map(g => `<h2 class="h">${LMON[+g.k.slice(5) - 1]} ${g.k.slice(0, 4)} <span class="hn">${sessions.filter(x => x.date.startsWith(g.k)).length}</span></h2>
+    body = `<div class="callegend loglegend">${CAL_KINDS.map(c => `<span><u class="k-${c[0]}"></u>${c[1]}</span>`).join('')}</div>` + groups.map(g => `<h2 class="h">${LMON[+g.k.slice(5) - 1]} ${g.k.slice(0, 4)} <span class="hn">${sessions.filter(x => x.date.startsWith(g.k)).length}</span></h2>
       <div class="card"><ul class="list">${g.items.map(logRow).join('')}</ul></div>`).join('') +
       (sessions.length > max ? `<button class="btn block" data-act="logmore">Sýna eldri æfingar (${sessions.length - max})</button>` : '');
   }
