@@ -88,8 +88,8 @@ const itemsKey = d => JSON.stringify(d.items.map(it => [it.name, it.sets, it.sr 
 // ---------- Skjáir ----------
 const pauseOf = plan => plan?.pause && plan.pause.until >= iso(new Date()) ? plan.pause : null;   // þjálfari setti lyftingaplanið í hlé
 const longDate = d => { const x = new Date(d + 'T12:00'); return `${x.getDate()}. ${LMON[x.getMonth()].toLowerCase()} ${x.getFullYear()}`; };
-// Prógröm: lyftingar, conditioning og glíma undir einum flipa.
-const PROGS = [['lyftingar', 'Lyftingar'], ['conditioning', 'Conditioning'], ['glima', 'Glíma']];
+// Prógröm: lyftingar, þolæfingar og glíma undir einum flipa.
+const PROGS = [['lyftingar', 'Lyftingar'], ['conditioning', 'Þolæfingar'], ['glima', 'Glíma']];
 function viewProgram() {
   const p = PROGS.some(x => x[0] === ui.prog) ? ui.prog : 'lyftingar';
   const body = p === 'glima' ? viewBjj() : p === 'conditioning' ? viewCond() : viewToday();
@@ -124,35 +124,40 @@ function condPanel(C, id) {          // felligluggi: æfingin sem var valin og s
 }
 function viewCond() {
   const C = condOf();
-  if (!C?.weeks?.length) return head('Conditioning', '') + `<div class="card"><h2>Ekkert conditioning-prógram enn</h2><div class="sub">Þjálfarinn á eftir að setja það inn. Það birtist hér þegar það er tilbúið.</div></div>`;
+  if (!C?.weeks?.length) return head('Þolæfingar', '') + `<div class="card"><h2>Ekkert þolprógram enn</h2><div class="sub">Þjálfarinn á eftir að setja það inn. Það birtist hér þegar það er tilbúið.</div></div>`;
   const done = condDone(), days = condDays(C), next = days.find(x => !done.has(x.id));
-  return head('Conditioning', esc(C.title)) + `
+  const comp = C.comp?.date ? C.comp : S.plan?.comp, hasCd = !!(C.start && comp?.date);   // mótið er það sama og í lyftingaplaninu nema þolprógrammið tilgreini annað
+  const left = i => weeksLeft(C.start, i, comp.date);
+  return head('Þolæfingar', esc(C.title)) + `
     <div class="card"><div class="row between"><h2>Næsta æfing</h2><span class="sub">${days.filter(x => done.has(x.id)).length}/${days.length} búnar</span></div>
       ${next ? `<p style="margin:8px 0 0"><b>${esc(next.week.label)} · Æfing ${esc(next.code)}</b> · ${esc(next.name)}</p><div class="sub">${esc(next.main)} · RPE ${esc(next.rpe)} · ${esc(next.total)} í heild</div>
         <button class="btn primary block" style="margin-top:10px" data-act="condday" data-id="${esc(next.id)}" data-open="1">Opna æfinguna</button>`
       : '<div class="sub" style="margin-top:6px">Prógrammið er búið. Vel gert.</div>'}
       ${C.sub ? `<div class="sub" style="margin-top:10px">${esc(C.sub)}</div>` : ''}</div>
     <h2 class="h">Prógrammið</h2>
-    <div class="weeks">${C.weeks.map(w => { const open = w.days.some(x => x.id === ui.condDay);
-      return `<div class="wk ${w.days.some(x => x.id === next?.id) ? 'now' : ''} ${open ? 'open' : ''}"><div class="wkrow"><b>V${esc(w.n)}</b>
+    <div class="weeks">${C.weeks.map((w, wi) => { const open = w.days.some(x => x.id === ui.condDay), n = hasCd ? left(wi) : null, cd = cdText(n, comp);
+      return `<div class="${hasCd ? 'wkline' : ''}">${hasCd ? `<i class="wkcd" title="${esc(cd)}" aria-label="${esc(cd)}">${n >= 0 ? n : ''}</i>` : ''}<div class="wk ${w.days.some(x => x.id === next?.id) ? 'now' : ''} ${open ? 'open' : ''}"><div class="wkrow"><b class="pw">V${esc(w.n)}</b>
       <span class="wkdays">${w.days.map(x => `<button class="dayb ${done.has(x.id) ? 'done' : x.id === next?.id ? 'next' : ''} ${x.id === ui.condDay ? 'sel' : ''}" data-act="condday" data-id="${esc(x.id)}" aria-expanded="${x.id === ui.condDay}" aria-label="Vika ${esc(w.n)}, æfing ${esc(x.code)}${done.has(x.id) ? ', búin' : x.id === next?.id ? ', næsta æfing' : ''}">${esc(x.code)}</button>`).join('')}</span></div>
-      ${open ? condPanel(C, ui.condDay) : ''}</div>`; }).join('')}</div>
-    <div class="wklegend sub"><span><i class="dayb sel"></i>Valin</span><span><i class="dayb next"></i>Næsta æfing</span><span><i class="dayb done"></i>Búin</span><span><i class="dayb"></i>Eftir</span></div>
+      ${open ? condPanel(C, ui.condDay) : ''}</div></div>`; }).join('')}</div>
+    <div class="wklegend sub"><span><i class="dayb sel"></i>Valin</span><span><i class="dayb next"></i>Næsta æfing</span><span><i class="dayb done"></i>Búin</span><span><i class="dayb"></i>Eftir</span>${hasCd ? `<span><i class="wkcd">9</i>Vikur í ${esc(comp.name || 'mót')}</span>` : ''}</div>
     ${(C.info || []).length ? `<h2 class="h">Gott að vita</h2><div class="card">${C.info.map(x => `<details class="ex"><summary><h3>${esc(x.title)}</h3></summary>
       ${x.note ? `<div class="sub" style="margin:6px 0">${esc(x.note)}</div>` : ''}
       ${x.rows ? `<div class="tblwrap"><table class="plan cinfo"><tr>${x.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr>${x.rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table></div>` : ''}
       ${x.list ? `<ul class="clist">${x.list.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}</details>`).join('')}</div>` : ''}`;
 }
+// Vikur frá viku nr. i í prógrammi (start = mánudagur fyrstu viku) fram að mótsviku. 0 = mótsvika.
+const monOf = d => { const x = new Date(d + 'T12:00'); return addDays(x, -((x.getDay() + 6) % 7)); };
+const weeksLeft = (start, i, comp) => Math.round((monOf(comp) - monOf(iso(addDays(new Date(start + 'T12:00'), 7 * i)))) / 6048e5);
 // Vikur lyftingaplansins flokkaðar eftir prógrammi (nafnið er fremst í heiti dags: „Nafn · vika N, dagur M“).
 // pw = vika innan prógrammsins (talningin byrjar upp á nýtt með nýju prógrammi), left = vikur fram að næsta stórmóti.
 function progWeeks() {
   const P = S.plan, W = P.weeks, nm = W.map(w => (w.days[0]?.title.match(/^(.+?) · vika \d+/) || [])[1] || null);
   for (let i = 1; i < nm.length; i++) nm[i] = nm[i] || nm[i - 1];
   for (let i = nm.length - 2; i >= 0; i--) nm[i] = nm[i] || nm[i + 1];
-  const ok = P.start && P.comp?.date, mon = d => { const x = new Date(d + 'T12:00'); return addDays(x, -((x.getDay() + 6) % 7)); };
+  const ok = P.start && P.comp?.date;
   let pw = 0;
   return W.map((w, i) => { const first = i === 0 || nm[i] !== nm[i - 1]; pw = first ? 1 : pw + 1;
-    return { w, name: nm[i], first, pw, left: ok ? Math.round((mon(P.comp.date) - mon(iso(addDays(new Date(P.start + 'T12:00'), 7 * i)))) / 6048e5) : null }; });
+    return { w, name: nm[i], first, pw, left: ok ? weeksLeft(P.start, i, P.comp.date) : null }; });
 }
 const cdText = (n, comp) => n == null || n < 0 ? '' : n === 0 ? `Mótsvika${comp?.name ? ' · ' + comp.name : ''}` : `${n} ${n === 1 ? 'vika' : 'vikur'} í ${comp?.name || 'mót'}`;
 // Lyftingar: yfirlit yfir allar vikur. Iðkandinn velur dag, skoðar æfinguna og bætir henni við daginn í dag.
@@ -393,7 +398,7 @@ function logRow(s) {
   </details></li>`;
   if (s.skipped) return `<li><details class="lg">
     <summary><span class="lgdate skip"><b>${x.getDate()}</b><span>${DAY[x.getDay()].replace('.', '')}</span></span>
-      <span class="lgmain"><b>Komst ekki á æfingu</b><span class="sub">${esc(s.kind || s.title)}</span></span>
+      <span class="lgmain"><b>Komst ekki á æfingu</b><span class="sub">${esc(kindTxt(s.kind) || s.title)}</span></span>
       <span class="tag">Fjarvera</span>${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
     <div class="lgbody"><div class="note"><b>Ástæða:</b> ${esc(s.reason)}</div>
       ${s.coach ? `<div class="note coach"><b>Þjálfari:</b> ${esc(s.coach.text)}</div>` : ''}
@@ -444,7 +449,8 @@ function sesEditForm(E) {
       <button class="btn small primary" data-act="sessave">Vista breytingar</button></div>
   </div>`;
 }
-const MISS_KINDS = ['Lyftingar', 'Conditioning', 'Glíma'];
+const MISS_KINDS = ['Lyftingar', 'Þolæfingar', 'Glíma'];
+const kindTxt = k => k === 'Conditioning' ? 'Þolæfingar' : k;   // eldri fjarvistir voru skráðar með enska heitinu
 function missCard() {               // iðkandinn skráir að hann komst ekki á æfingu tiltekinn dag
   if (!ui.miss) return `<button class="btn block ghost" style="margin-bottom:14px" data-act="missopen">Ég komst ekki á æfingu</button>`;
   return `<div class="card" id="misscard"><h2>Ég komst ekki á æfingu</h2>
@@ -959,12 +965,12 @@ function coachSession(a, x, feed) {
   const isNew = x.seen === false;
   return `<li><details ${feed && isNew ? 'open' : ''}>
     <summary class="row between"><span class="grow"><b>${esc(feed ? a.name : x.title)}</b> ${x.cond ? '<span class="tag">Þol</span> ' : ''}${x.skipped ? '<span class="tag warn">Komst ekki</span> ' : ''}${isNew ? '<span class="tag pr">Nýtt</span>' : ''}${x.edited ? ' <span class="tag">Breytt eftir á</span>' : ''}<br>
-      <span class="sub">${esc((feed ? x.title + ' · ' : '') + (x.cond ? [x.plan, condRes(x.res)].filter(Boolean).join(' · ') : x.skipped ? (x.kind ? x.kind + ' · ' : '') + 'Ástæða: ' + x.reason : x.entries.map(e => e.name).join(' · ') || 'Mynd send'))}${x.media?.length ? ` · 📎 ${x.media.length}` : ''}</span></span>
+      <span class="sub">${esc((feed ? x.title + ' · ' : '') + (x.cond ? [x.plan, condRes(x.res)].filter(Boolean).join(' · ') : x.skipped ? (x.kind ? kindTxt(x.kind) + ' · ' : '') + 'Ástæða: ' + x.reason : x.entries.map(e => e.name).join(' · ') || 'Mynd send'))}${x.media?.length ? ` · 📎 ${x.media.length}` : ''}</span></span>
       <span class="sub">${dstr(x.date, true)}</span></summary>
     <table class="plan">${x.entries.map(e => `<tr><td>${esc(e.name)}</td><td>${esCell(e)}</td></tr>`).join('')}</table>
     ${mediaGrid(x.media, false)}
     ${x.cond ? `<table class="plan"><tr><td>Samkvæmt prógrammi</td><td>${esc(x.plan || '')}</td></tr><tr><td>Skráð</td><td>${esc(condRes(x.res) || 'Engar tölur')}</td></tr></table>` : ''}
-    ${x.skipped ? `<div class="note"><b>${esc(a.name)} komst ekki á æfingu${x.kind ? ' (' + esc(x.kind.toLowerCase()) + ')' : ''}.</b> Ástæða: ${esc(x.reason)}</div>` : ''}
+    ${x.skipped ? `<div class="note"><b>${esc(a.name)} komst ekki á æfingu${x.kind ? ' (' + esc(kindTxt(x.kind).toLowerCase()) + ')' : ''}.</b> Ástæða: ${esc(x.reason)}</div>` : ''}
     ${x.note ? `<div class="note"><b>${esc(a.name)}:</b> ${esc(x.note)}</div>` : ''}
     ${x.coach ? `<div class="note coach"><b>Þú:</b> ${esc(x.coach.text)}</div>` : ''}
     <div class="row reply"><input class="text grow" data-reply placeholder="Athugasemd til iðkanda" aria-label="Athugasemd til ${esc(a.name)}">
