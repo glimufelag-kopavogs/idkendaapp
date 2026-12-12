@@ -143,27 +143,41 @@ function viewCond() {
       ${x.rows ? `<div class="tblwrap"><table class="plan cinfo"><tr>${x.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr>${x.rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table></div>` : ''}
       ${x.list ? `<ul class="clist">${x.list.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}</details>`).join('')}</div>` : ''}`;
 }
+// Vikur lyftingaplansins flokkaðar eftir prógrammi (nafnið er fremst í heiti dags: „Nafn · vika N, dagur M“).
+// pw = vika innan prógrammsins (talningin byrjar upp á nýtt með nýju prógrammi), left = vikur fram að næsta stórmóti.
+function progWeeks() {
+  const P = S.plan, W = P.weeks, nm = W.map(w => (w.days[0]?.title.match(/^(.+?) · vika \d+/) || [])[1] || null);
+  for (let i = 1; i < nm.length; i++) nm[i] = nm[i] || nm[i - 1];
+  for (let i = nm.length - 2; i >= 0; i--) nm[i] = nm[i] || nm[i + 1];
+  const ok = P.start && P.comp?.date, mon = d => { const x = new Date(d + 'T12:00'); return addDays(x, -((x.getDay() + 6) % 7)); };
+  let pw = 0;
+  return W.map((w, i) => { const first = i === 0 || nm[i] !== nm[i - 1]; pw = first ? 1 : pw + 1;
+    return { w, name: nm[i], first, pw, left: ok ? Math.round((mon(P.comp.date) - mon(iso(addDays(new Date(P.start + 'T12:00'), 7 * i)))) / 6048e5) : null }; });
+}
+const cdText = (n, comp) => n == null || n < 0 ? '' : n === 0 ? `Mótsvika${comp?.name ? ' · ' + comp.name : ''}` : `${n} ${n === 1 ? 'vika' : 'vikur'} í ${comp?.name || 'mót'}`;
 // Lyftingar: yfirlit yfir allar vikur. Iðkandinn velur dag, skoðar æfinguna og bætir henni við daginn í dag.
 function viewLiftWeeks() {
   const done = doneIds(), next = nextDay()?.id, dr = S.draft, days = allDays();
   const touched = dr && (dr.added || dr.note || dr.media?.length);   // eldri sjálfvirk drög sem ekkert var gert við teljast ekki
   const live = touched && (dr.key === 'frjals' || days.some(x => x.id === dr.key)) ? dr : null;
+  const PW = progWeeks();
   return head('Lyftingar', esc(S.plan.title)) + `
     ${!live && days.length ? '' : `<div class="card"><div class="row between"><h2>Í dag</h2><span class="sub">${dstr(iso(new Date()), true)}</span></div>
       ${live ? `<p style="margin:8px 0 0"><b>${esc(live.title)}</b></p>
         <div class="sub">${live.entries.length} ${live.entries.length === 1 ? 'æfing' : 'æfingar'} · ekki búið að ljúka</div>
         <button class="btn primary block" style="margin-top:10px" data-act="liftgo">Halda áfram með æfinguna</button>`
       : `<div class="sub" style="margin-top:6px">Engin æfing valin. Veldu dag hér fyrir neðan og bættu æfingunni við daginn í dag.</div>`}</div>`}
-    ${!days.length || (live && live.key === next) ? '' : (() => { const nd = days.find(x => x.id === next), nr = nd ? nd.week.days.findIndex(x => x.id === nd.id) + 1 : 0;
+    ${!days.length || (live && live.key === next) ? '' : (() => { const nd = days.find(x => x.id === next), nr = nd ? nd.week.days.findIndex(x => x.id === nd.id) + 1 : 0, npw = nd ? PW.find(x => x.w.n === nd.week.n)?.pw : 0;
       return `<div class="card"><div class="row between"><h2>Næsta æfing</h2><span class="sub">${days.filter(x => done.has(x.id)).length}/${days.length} búnar</span></div>
       ${nd ? `<p style="margin:8px 0 0"><b>${esc(nd.title)}</b></p>
-        <div class="sub">Vika ${esc(nd.week.n)} · dagur ${nr} · ${nd.items.length} ${nd.items.length === 1 ? 'æfing' : 'æfingar'}: ${esc(nd.items.map(it => it.name).join(' · '))}</div>
+        <div class="sub">Vika ${npw} · dagur ${nr} · ${nd.items.length} ${nd.items.length === 1 ? 'æfing' : 'æfingar'}: ${esc(nd.items.map(it => it.name).join(' · '))}</div>
         <button class="btn primary block" style="margin-top:10px" data-act="liftday" data-id="${esc(nd.id)}" data-open="1">Opna æfinguna</button>`
       : '<div class="sub" style="margin-top:6px">Prógrammið er búið. Vel gert.</div>'}</div>`; })()}
-    <h2 class="h">Prógrammið</h2>
-    <div class="weeks">${S.plan.weeks.map(w => { const open = w.days.some(x => x.id === ui.liftDay);
-      return `<div class="wk ${w.days.some(x => x.id === next) ? 'now' : ''} ${open ? 'open' : ''}"><div class="wkrow"><b>V${esc(w.n)}</b>
-      <span class="wkdays">${w.days.map((x, i) => `<button class="dayb ${done.has(x.id) ? 'done' : x.id === next ? 'next' : ''} ${x.id === ui.liftDay ? 'sel' : ''}" data-act="liftday" data-id="${esc(x.id)}" aria-expanded="${x.id === ui.liftDay}" aria-label="Vika ${esc(w.n)}, dagur ${i + 1}${done.has(x.id) ? ', búin' : x.id === next ? ', næsta æfing' : ''}">${i + 1}</button>`).join('')}</span></div>
+    <h2 class="h">Prógrammið${PW[0]?.name ? ` <span class="hn">${esc(PW[0].name)}</span>` : ''}</h2>
+    <div class="weeks">${PW.map(({ w, name, first, pw, left }, wi) => { const open = w.days.some(x => x.id === ui.liftDay), cd = cdText(left, S.plan.comp);
+      return `${first && wi ? `<h2 class="h newprog">Nýtt prógram${name ? ' – ' + esc(name) : ''}</h2>` : ''}${cd ? `<div class="wkcd">${esc(cd)}</div>` : ''}
+      <div class="wk ${w.days.some(x => x.id === next) ? 'now' : ''} ${open ? 'open' : ''}"><div class="wkrow"><b class="pw">V${pw}</b>
+      <span class="wkdays">${w.days.map((x, i) => `<button class="dayb ${done.has(x.id) ? 'done' : x.id === next ? 'next' : ''} ${x.id === ui.liftDay ? 'sel' : ''}" data-act="liftday" data-id="${esc(x.id)}" aria-expanded="${x.id === ui.liftDay}" aria-label="Vika ${pw}, dagur ${i + 1}${done.has(x.id) ? ', búin' : x.id === next ? ', næsta æfing' : ''}">${i + 1}</button>`).join('')}</span></div>
       ${open ? liftPanel(ui.liftDay) : ''}</div>`; }).join('')}</div>
     <div class="wklegend sub"><span><i class="dayb sel"></i>Valin</span><span><i class="dayb next"></i>Næsta æfing</span><span><i class="dayb done"></i>Búin</span><span><i class="dayb"></i>Eftir</span></div>
     <button class="btn block ghost" style="margin-top:14px" data-act="liftfree">Frjáls æfing (utan prógramms)</button>`;
@@ -174,7 +188,7 @@ function liftPanel(id) {             // felligluggi undir vikunni: æfingin sem 
   const other = S.draft && S.draft.key !== id && (S.draft.added || S.draft.note || S.draft.media?.length);
   return `<div class="wkpanel" id="liftpanel">
       <div class="row between"><h3>${esc(day.title)}</h3><button class="linkbtn" data-act="liftday" data-id="${esc(id)}" aria-label="Loka æfingunni" style="padding:0">Loka</button></div>
-      <div class="sub">Vika ${esc(w.n)} · dagur ${nr}</div>
+      <div class="sub">Vika ${progWeeks().find(x => x.w.n === w.n)?.pw ?? esc(w.n)} · dagur ${nr}</div>
       ${w.note ? `<div class="note">${esc(w.note)}</div>` : ''}
       ${was ? `<div class="note">Þú kláraðir þessa æfingu ${dstr(was.date, true).replace(/\.$/, '')}.</div>` : ''}
       <table class="plan" style="margin-top:8px">${day.items.map(it => `<tr><td>${esc(it.name)}${hint(it) ? `<br><span class="sub">${esc(hint(it))}</span>` : ''}</td><td>${esc(targetText(it))}</td></tr>`).join('')}</table>

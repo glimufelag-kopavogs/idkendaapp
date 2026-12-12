@@ -316,3 +316,8 @@ details.lg.k-lift .lgdate span, details.lg.k-cond .lgdate span, details.lg.k-bjj
 .progseg button[data-v="lyftingar"][aria-pressed="true"] { background: var(--lift); color: #fff; }
 .progseg button[data-v="conditioning"][aria-pressed="true"] { background: var(--cond); color: #fff; }
 .progseg button[data-v="glima"][aria-pressed="true"] { background: var(--bjj); color: #fff; }
+
+/* Lyftingar: niðurtalning að næsta stórmóti (utan kassans) og vika innan prógrammsins (í kassanum) */
+.wkcd { font-family: Georgia, "Times New Roman", serif; font-style: italic; font-weight: 700; font-size: 1.15rem; letter-spacing: -.01em; margin: 8px 4px -2px; }
+.wkrow > b.pw { font-size: .8rem; color: var(--ink-2); letter-spacing: .04em; width: 30px; }
+.h.newprog { margin: 18px 0 0; padding-top: 14px; border-top: 2px solid var(--ink); }
