@@ -98,8 +98,8 @@ function viewProgram() {
 const condOf = () => cur().cond || (!ST.cloud ? DEMO_COND : null);   // utan skýsins (forskoðun) er sýnt sýnidæmi
 const condDays = C => C.weeks.flatMap(w => w.days.map(d => ({ ...d, week: w })));
 const condDone = () => new Set([...(condOf()?.before || []), ...S.sessions.filter(x => x.cond).map(x => x.condId)]);   // before = æfingar sem voru búnar áður en appið tók við
-const COND_F = [['time', 'Tími', 'mín:sek', 'text'], ['kal', 'Kaloríur', 'kal', 'decimal'], ['watts', 'Meðalvött', 'W', 'decimal'], ['hr', 'Púls í lok', 'slög', 'numeric'], ['rpe', 'Hversu erfitt', '1–10', 'numeric']];
-const condRes = r => COND_F.filter(([k]) => r?.[k] != null && r[k] !== '').map(([k, l, u]) => k === 'time' ? `${r[k]}` : k === 'rpe' ? `erfiðleiki ${fmt(r[k])}/10` : k === 'hr' ? `púls ${fmt(r[k])}` : `${fmt(r[k])} ${u}`).join(' · ');
+const COND_F = [['time', 'Tími', 'mín:sek', 'text'], ['kal', 'Kaloríur', 'kal', 'decimal'], ['watts', 'Meðalvött', 'W', 'decimal'], ['maxw', 'Hámarksvött', 'W', 'decimal'], ['hr', 'Púls í lok', 'slög', 'numeric'], ['rpe', 'Hversu erfitt', '1–10', 'numeric']];
+const condRes = r => COND_F.filter(([k]) => r?.[k] != null && r[k] !== '').map(([k, l, u]) => k === 'time' ? `${r[k]}` : k === 'rpe' ? `erfiðleiki ${fmt(r[k])}/10` : k === 'hr' ? `púls ${fmt(r[k])}` : k === 'watts' ? `meðal ${fmt(r[k])} W` : k === 'maxw' ? `hámark ${fmt(r[k])} W` : `${fmt(r[k])} ${u}`).join(' · ');
 function condPanel(C, id) {          // felligluggi: æfingin sem var valin og skráning á henni
   const d = condDays(C).find(x => x.id === id);
   const was = [...S.sessions].sort((a, b) => b.date.localeCompare(a.date)).find(x => x.cond && x.condId === id);
