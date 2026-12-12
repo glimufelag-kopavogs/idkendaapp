@@ -149,11 +149,17 @@ function viewLiftWeeks() {
   const touched = dr && (dr.added || dr.note || dr.media?.length);   // eldri sjálfvirk drög sem ekkert var gert við teljast ekki
   const live = touched && (dr.key === 'frjals' || days.some(x => x.id === dr.key)) ? dr : null;
   return head('Lyftingar', esc(S.plan.title)) + `
-    <div class="card"><div class="row between"><h2>Í dag</h2><span class="sub">${dstr(iso(new Date()), true)}</span></div>
+    ${!live && days.length ? '' : `<div class="card"><div class="row between"><h2>Í dag</h2><span class="sub">${dstr(iso(new Date()), true)}</span></div>
       ${live ? `<p style="margin:8px 0 0"><b>${esc(live.title)}</b></p>
         <div class="sub">${live.entries.length} ${live.entries.length === 1 ? 'æfing' : 'æfingar'} · ekki búið að ljúka</div>
         <button class="btn primary block" style="margin-top:10px" data-act="liftgo">Halda áfram með æfinguna</button>`
-      : `<div class="sub" style="margin-top:6px">Engin æfing valin. Veldu dag hér fyrir neðan og bættu æfingunni við daginn í dag.</div>`}</div>
+      : `<div class="sub" style="margin-top:6px">Engin æfing valin. Veldu dag hér fyrir neðan og bættu æfingunni við daginn í dag.</div>`}</div>`}
+    ${!days.length || (live && live.key === next) ? '' : (() => { const nd = days.find(x => x.id === next), nr = nd ? nd.week.days.findIndex(x => x.id === nd.id) + 1 : 0;
+      return `<div class="card"><div class="row between"><h2>Næsta æfing</h2><span class="sub">${days.filter(x => done.has(x.id)).length}/${days.length} búnar</span></div>
+      ${nd ? `<p style="margin:8px 0 0"><b>${esc(nd.title)}</b></p>
+        <div class="sub">Vika ${esc(nd.week.n)} · dagur ${nr} · ${nd.items.length} ${nd.items.length === 1 ? 'æfing' : 'æfingar'}: ${esc(nd.items.map(it => it.name).join(' · '))}</div>
+        <button class="btn primary block" style="margin-top:10px" data-act="liftday" data-id="${esc(nd.id)}" data-open="1">Opna æfinguna</button>`
+      : '<div class="sub" style="margin-top:6px">Prógrammið er búið. Vel gert.</div>'}</div>`; })()}
     <h2 class="h">Prógrammið</h2>
     <div class="weeks">${S.plan.weeks.map(w => { const open = w.days.some(x => x.id === ui.liftDay);
       return `<div class="wk ${w.days.some(x => x.id === next) ? 'now' : ''} ${open ? 'open' : ''}"><div class="wkrow"><b>V${esc(w.n)}</b>
@@ -1121,7 +1127,7 @@ document.addEventListener('click', async ev => {
     S.sessions.push({ id: 's-' + Date.now(), date, title: 'Komst ekki á æfingu', skipped: true, kind, reason: why, note: '', entries: [], media: [], seen: acting() });
     ui.miss = false; toast('Skráð í dagbókina');
   }
-  if (act === 'liftday') { ui.liftDay = ui.liftDay === t.dataset.id ? null : t.dataset.id; render(); $('#liftpanel')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+  if (act === 'liftday') { ui.liftDay = ui.liftDay === t.dataset.id && !t.dataset.open ? null : t.dataset.id; render(); $('#liftpanel')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
   if (act === 'liftback') { ui.liftDay = null; ui.lift = null; window.scrollTo(0, 0); }
   if (act === 'liftgo') { ui.pickDay = S.draft?.key || null; ui.lift = 'skra'; window.scrollTo(0, 0); }
   if (act === 'liftadd' || act === 'liftfree') {
