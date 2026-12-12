@@ -882,9 +882,11 @@ function viewTeam() {
 }
 function backupCard() {
   const b = ui.backup;
-  if (b === undefined) { ui.backup = null; sky.backupStatus().then(x => { ui.backup = x; if (tab === 'hopur' && !ui.athlete) render(); }).catch(() => { ui.backup = false; }); }
+  if (b === undefined) { ui.backup = null; sky.backupStatus().then(x => { ui.backup = x; if (tab === 'hopur' && !ui.athlete) render(); }).catch(() => { ui.backup = false; });
+    ui.planFeed = null; sky.planFeed().then(x => { ui.planFeed = x; if (tab === 'hopur' && !ui.athlete) render(); }).catch(() => { ui.planFeed = null; }); }
   if (!b) return `<div class="card"><h2>Afrit</h2><div class="sub">${b === false ? 'Náði ekki í stöðu afrita.' : 'Sæki stöðu…'}</div></div>`;
-  const when = b.sidast ? (x => `${x.getDate()}. ${LMON[x.getMonth()].toLowerCase()} kl. ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`)(new Date(b.sidast)) : null;
+  const stamp = t => (x => `${x.getDate()}. ${LMON[x.getMonth()].toLowerCase()} kl. ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`)(new Date(t));
+  const when = b.sidast ? stamp(b.sidast) : null;
   return `<div class="card"><h2>Afrit</h2>
     <div class="sub">Hver skráð, breytt og eydd æfing geymist í breytingasögu sem appið getur ekki eytt úr. ${b.saga} færslur${when ? `, sú síðasta ${esc(when)}` : ''}${b.eytt ? `. ${b.eytt} ${b.eytt === 1 ? 'eydd æfing er' : 'eyddar æfingar eru'} til í sögunni` : ''}.</div>
     <button class="btn block" style="margin-top:10px" data-act="bkdownload">Sækja afrit í skrá</button>
@@ -893,7 +895,12 @@ function backupCard() {
     ${b.drive ? `<div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn small" data-act="bkfull">Senda heildarafrit núna</button><button class="btn small ghost" data-act="bkoff">Slökkva</button></div>`
       : `<input class="text" id="bkurl" type="url" placeholder="https://script.google.com/macros/s/…/exec" aria-label="Slóð Google-skriftu" autocomplete="off" style="margin-top:10px;height:44px">
     <input class="text" id="bkkey" type="password" placeholder="Leyniorð skriftunnar (minnst 12 stafir)" aria-label="Leyniorð skriftunnar" autocomplete="off" style="margin-top:8px;height:44px">
-    <button class="btn small" style="margin-top:10px" data-act="bkset">Kveikja á afriti á Drive</button>`}</div>`;
+    <button class="btn small" style="margin-top:10px" data-act="bkset">Kveikja á afriti á Drive</button>`}
+    <h3 style="margin-top:16px">Lyftingaplön af Drive</h3>
+    <div class="sub">Skrár í möppunni „Iðkendaapp – prógrömm“ á Drive fara sjálfkrafa inn sem lyftingaplan iðkandans. ${b.drive ? '' : 'Virkar þegar afrit á Drive er stillt (sama skrifta og sama leyniorð).'}</div>
+    ${(ui.planFeed || []).length ? `<ul class="list" style="margin-top:8px">${ui.planFeed.map(x => `<li><div class="row between" style="gap:8px"><span><b>${esc(x.nafn || x.skra || '')}</b>${x.utgafa ? ` <span class="sub">· útgáfa ${esc(x.utgafa)}</span>` : ''}</span><span class="tag ${x.stada === 'ok' ? 'pr' : 'warn'}">${x.stada === 'ok' ? 'Komið inn' : 'Hafnað'}</span></div>
+      <div class="sub">${esc(stamp(x.timi))}${x.nafn && x.skra ? ' · ' + esc(x.skra) : ''}</div>${x.villa ? `<div class="note">${esc(x.villa)}</div>` : ''}</li>`).join('')}</ul>`
+      : '<div class="sub" style="margin-top:6px">Ekkert plan hefur komið af Drive enn.</div>'}</div>`;
 }
 function importCard(id) {
   if (!LOCAL) return '';

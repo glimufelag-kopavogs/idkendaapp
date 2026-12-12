@@ -58,6 +58,7 @@ export async function changes() { return ok(await (await client()).rpc('breyting
 export async function changesSeen(nr) { ok(await (await client()).rpc('breytingar_skodadar', { p_nr: nr })); }
 // Afrit: staða breytingasögunnar, stilling á sendingu á Drive og heildarafrit. Aðeins þjálfari.
 export async function backupStatus() { return ok(await (await client()).rpc('afrit_stada')); }
+export async function planFeed() { return ok(await (await client()).rpc('program_stada')) || []; }   // síðustu plön sem komu af Drive
 export async function setBackup(url, key) { ok(await (await client()).rpc('setja_afrit', { p_slod: url, p_lykill: key })); }
 export async function sendFullBackup() { return ok(await (await client()).rpc('senda_heildarafrit')); }
 export async function setOwnBjj(id, bjj) { ok(await (await client()).rpc('setja_glimu', { p_id: id, p_glima: bjj })); }   // sérprógram í glímu á einn iðkanda; null fjarlægir
@@ -83,7 +84,8 @@ async function all(table) {            // Supabase skilar mest 1000 röðum í e
 }
 const strip = s => { const { coach, seen, ...rest } = s; return 'seen' in s ? { ...rest, seen: false } : rest; };   // endurgjöf þjálfara er í sér töflu
 const fbOf = s => JSON.stringify([s.coach?.text || null, s.seen === true]);
-const rowOf = a => JSON.stringify([a.profile.maxes, a.plan, a.planOrig || null, a.draft || null, a.bjjDone || {}]);
+// Hver dálkur sér: aðeins það sem breyttist hér er sent. Annars skrifar opið app með eldra plani yfir plan sem þjálfarinn setti á meðan.
+const rowOf = a => ({ maxes: JSON.stringify(a.profile.maxes), plan: JSON.stringify(a.planOrig ? { ...a.plan, _orig: a.planOrig } : a.plan), drog: JSON.stringify(a.draft || null), glimuhak: JSON.stringify(a.bjjDone || {}) });
 function snapshot(st) {
   const me = st.athletes.find(a => a.id === myId), fb = new Map();
   st.athletes.forEach(a => a.sessions.forEach(s => fb.set(a.id + '|' + s.id, fbOf(s))));
@@ -131,9 +133,9 @@ async function uploadMedia(c, s) {
 async function sync(st) {
   const c = await client(), me = st.athletes.find(a => a.id === myId), now = snapshot(st);
   if (role === 'thjalfari' && myId === selfId) localStorage.setItem(MODE_KEY, st.mode);
-  if (now.row !== synced.row) {
-    ok(await c.from('idkendur').update({ maxes: me.profile.maxes, plan: me.planOrig ? { ...me.plan, _orig: me.planOrig } : me.plan,
-      drog: me.draft || null, glimuhak: me.bjjDone || {}, uppfaert: new Date().toISOString() }).eq('id', myId));
+  const diff = Object.keys(now.row).filter(k => now.row[k] !== synced.row[k]);
+  if (diff.length) {
+    ok(await c.from('idkendur').update({ ...Object.fromEntries(diff.map(k => [k, JSON.parse(now.row[k])])), uppfaert: new Date().toISOString() }).eq('id', myId));
     synced.row = now.row;
   }
   for (const s of me.sessions) {
