@@ -47,12 +47,14 @@ function lastFor(name) {
   }
   return null;
 }
+function baseOf(it) {               // það sem æfingin byrjar með: prógrammið, eða síðasta þyngd ef prógrammið gefur enga
+  const fast = !it.pct && it.w && /kg/.test(it.w) && !it.w.includes('*') ? num(it.w.replace('+', '')) : null;   // föst þyngd, t.d. „60 kg“
+  return { n: it.sets, reps: it.reps ?? null, kg: targetKg(it, S.profile.maxes) ?? fast ?? lastFor(it.name)?.sets[0]?.kg ?? null };
+}
 function makeDraft(day) {
   return { key: day.id, dayId: day.id, title: day.title, date: iso(new Date()), note: '', media: [],
-    entries: day.items.map(it => {
-      const fast = !it.pct && it.w && /kg/.test(it.w) && !it.w.includes('*') ? num(it.w.replace('+', '')) : null;   // föst þyngd, t.d. „60 kg“
-      const kg = targetKg(it, S.profile.maxes) ?? fast ?? lastFor(it.name)?.sets[0]?.kg ?? null;
-      return { name: it.name, target: it, sets: Array.from({ length: it.sets }, () => ({ kg, reps: it.reps, done: true })) };
+    entries: day.items.map(it => { const base = baseOf(it);
+      return { name: it.name, target: it, base, sets: Array.from({ length: base.n }, () => ({ kg: base.kg, reps: base.reps, done: true })) };
     }) };
 }
 function currentDraft() {
@@ -72,9 +74,13 @@ const es = e => e.txt || summ(e.sets);
 const esCell = e => esc(es(e)) + (e.orig ? `<br><span class="sub">Samkvæmt prógrammi: ${esc(e.orig)}</span>` : '');
 const planKg = it => targetKg(it, S.profile.maxes) ?? (!it.pct && it.w && /kg/.test(it.w) && !it.w.includes('*') ? num(it.w.replace('+', '')) : null);
 function changed(e) {              // víkur skráningin frá því sem prógrammið segir?
-  const it = e.target; if (!it) return false;
-  const kg = planKg(it);
-  return e.sets.length !== it.sets || (typeof it.reps === 'number' && e.sets.some(x => x.reps !== it.reps)) || (kg != null && e.sets.some(x => x.kg !== kg));
+  const d = diffs(e); return !!d && (d.n || d.reps || d.kg);
+}
+const sameV = (a, b) => (a ?? null) === (b ?? null) || String(a ?? '') === String(b ?? '');
+function diffs(e) {                // hvað víkur frá upphaflegu: fjöldi setta, endurtekningar, þyngd
+  if (!e.target) return null;
+  const b = e.base || baseOf(e.target);
+  return { n: e.sets.length !== b.n, reps: e.sets.some(x => !sameV(x.reps, b.reps)), kg: e.sets.some(x => !sameV(x.kg, b.kg)) };
 }
 const origDay = id => cur().planOrig?.weeks.flatMap(w => w.days).find(d => d.id === id) || null;
 const itemsKey = d => JSON.stringify(d.items.map(it => [it.name, it.sets, it.sr || it.reps, it.pct || null, it.w || null]));
@@ -242,6 +248,13 @@ async function hydrateMedia() {
   }
 }
 const uniform = sets => sets.every(x => x.kg === sets[0].kg && x.reps === sets[0].reps);
+function setsHtml(e) {              // samantekt á línu æfingar; það sem vikið var frá er litað rautt
+  const d = diffs(e), t = esc(setsText(e));
+  if (!d || !(d.n || d.reps || d.kg)) return t;
+  if (!uniform(e.sets) || !e.sets.some(x => x.reps != null || x.kg != null)) return `<span class="chg">${t}</span>`;
+  const x = e.sets[0], w = (on, v) => on ? `<span class="chg">${v}</span>` : v;
+  return w(d.n, e.sets.length) + '×' + w(d.reps, esc(fmt(x.reps))) + (x.kg != null ? ' @ ' + w(d.kg, esc(fmt(x.kg)) + ' kg') : '');
+}
 const setsText = e => e.sets.some(x => x.reps != null || x.kg != null) ? summ(e.sets) : `${e.sets.length} sett, ekkert fyllt út`;
 function exBlock(e, i) {
   const last = lastFor(e.name), open = ui.openEx === i, all = e.sets.length > 0 && e.sets.every(x => x.done), some = e.sets.filter(x => x.done).length;
@@ -264,7 +277,7 @@ function exBlock(e, i) {
     <div class="exrow">
       <button class="exhead" data-act="exopen" data-e="${i}" aria-expanded="${open}">
         <h3>${esc(e.name)} <span class="tag warn" id="chg-${i}" ${e.target && changed(e) ? '' : 'hidden'}>Breytt</span>${!e.target && S.draft?.dayId ? ' <span class="tag">Aukaæfing</span>' : ''}</h3>
-        <span class="exsum"><b id="sum-${i}">${esc(setsText(e))}</b>${some && !all ? ` · ${some}/${e.sets.length} búin` : ''}${mine.length ? ` · 📎 ${mine.length}` : ''}<span class="sub"> · ${open ? 'Loka' : 'Breyta'}</span></span>
+        <span class="exsum"><b id="sum-${i}">${setsHtml(e)}</b>${some && !all ? ` · ${some}/${e.sets.length} búin` : ''}${mine.length ? ` · 📎 ${mine.length}` : ''}<span class="sub"> · ${open ? 'Loka' : 'Breyta'}</span></span>
       </button>
       <button class="check" data-act="exdone" data-e="${i}" aria-pressed="${all}" aria-label="${esc(e.name)} búin">✓</button>
     </div>
@@ -1080,7 +1093,7 @@ document.addEventListener('click', async ev => {
   if (act === 'exdone') { const all = e.sets.length > 0 && e.sets.every(x => x.done); e.sets.forEach(x => x.done = !all); if (!all && ui.openEx === +t.dataset.e) { ui.openEx = null; ui.perSet = false; } persist(); return render(); }
   if (act === 'exopen') { ui.openEx = ui.openEx === +t.dataset.e ? null : +t.dataset.e; ui.perSet = false; return render(); }
   if (act === 'perset') { ui.perSet = true; return render(); }
-  if (act === 'exreset') { const it = e.target, kg = planKg(it) ?? e.sets[0]?.kg ?? null; e.sets = Array.from({ length: it.sets }, () => ({ kg, reps: it.reps, done: true })); ui.perSet = false; toast('Sett aftur eins og prógrammið'); }
+  if (act === 'exreset') { const b = e.base || baseOf(e.target); e.sets = Array.from({ length: b.n }, () => ({ kg: b.kg, reps: b.reps, done: true })); ui.perSet = false; toast('Sett aftur eins og prógrammið'); }
   if (act === 'exrestore') { const day = allDays().find(x => x.id === d.dayId), fresh = makeDraft(day).entries; d.entries = fresh.map(f => d.entries.find(x => x.name === f.name) || f).concat(d.entries.filter(x => !fresh.some(f => f.name === x.name))); ui.openEx = null; }
   if (act === 'delset') { e.sets.pop(); }
   if (act === 'delex') { const kept = (d.media || []).filter(m => m.ex === e.name);   // myndir og myndbönd æfingarinnar eyðast ekki, þau færast í almenna kortið
@@ -1322,13 +1335,13 @@ document.addEventListener('input', ev => {
     else it._w = t.value;
     return;
   }
-  if (t.dataset.f) { S.draft.edited = true; S.draft.entries[+t.dataset.e].sets[+t.dataset.s][t.dataset.f] = num(t.value); persist(); const el = $('#sum-' + t.dataset.e); if (el) el.textContent = setsText(S.draft.entries[+t.dataset.e]);
+  if (t.dataset.f) { S.draft.edited = true; S.draft.entries[+t.dataset.e].sets[+t.dataset.s][t.dataset.f] = num(t.value); persist(); const el = $('#sum-' + t.dataset.e); if (el) el.innerHTML = setsHtml(S.draft.entries[+t.dataset.e]);
     const e = S.draft.entries[+t.dataset.e], ch = !!e.target && changed(e); $('#chg-' + t.dataset.e)?.toggleAttribute('hidden', !ch); $('#rst-' + t.dataset.e)?.toggleAttribute('hidden', !ch); }
   else if (t.dataset.q) {             // ein lína á æfingu: breytingin gildir um öll settin
     const e = S.draft.entries[+t.dataset.e], q = t.dataset.q, v = num(t.value);
     if (q === 'n') { const n = Math.round(v || 0); if (n >= 1 && n <= 30) { const l = e.sets[0] || { kg: null, reps: null, done: false }; e.sets = Array.from({ length: n }, (_, k) => e.sets[k] || { kg: l.kg, reps: l.reps, done: l.done }); } }
     else e.sets.forEach(x => x[q] = v);
-    persist(); const el = $('#sum-' + t.dataset.e); if (el) el.textContent = setsText(e);
+    persist(); const el = $('#sum-' + t.dataset.e); if (el) el.innerHTML = setsHtml(e);
     const ch = !!e.target && changed(e); $('#chg-' + t.dataset.e)?.toggleAttribute('hidden', !ch); $('#rst-' + t.dataset.e)?.toggleAttribute('hidden', !ch);
   }
   else if ('note' in t.dataset) { S.draft.note = t.value; persist(); }

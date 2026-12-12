@@ -302,3 +302,5 @@ u.k-miss { background: none; border: 1.5px dashed var(--ink-2); }
 .calsel .list li { padding: 6px 0; }
 .calpop { margin-top: 10px; padding: 12px; border: 1.5px solid var(--ink); border-radius: 14px; background: var(--card); }
 .datebtn { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 44px; padding: 0 12px; border-radius: 12px; border: 1.5px solid var(--ink); background: var(--paper); color: var(--ink); font: inherit; font-weight: 700; text-align: left; }
+
+.exsum b .chg, .chg { color: var(--cond); }
