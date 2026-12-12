@@ -258,19 +258,19 @@ function setsHtml(e) {              // samantekt á línu æfingar; það sem vi
 const setsText = e => e.sets.some(x => x.reps != null || x.kg != null) ? summ(e.sets) : `${e.sets.length} sett, ekkert fyllt út`;
 function exBlock(e, i) {
   const last = lastFor(e.name), open = ui.openEx === i, all = e.sets.length > 0 && e.sets.every(x => x.done), some = e.sets.filter(x => x.done).length;
-  const lastTxt = last ? `Síðast: ${last.sets.length}×${last.sets[0].reps}` + (last.sets[0].kg != null ? ` · ${fmt(Math.max(...last.sets.map(s => s.kg || 0)))} kg` : '') : 'Ekki skráð áður';
+  const lastTxt = last ? `Síðast: ${last.sets.length}×${last.sets[0].reps}` + (last.sets[0].kg != null ? ` · ${fmt(Math.max(...last.sets.map(s => s.kg || 0)))} kg` : '') : 'Þú hefur ekki skráð þessa æfingu áður';
   const perSet = open && (ui.perSet || !uniform(e.sets));
   const mine = (S.draft?.media || []).filter(m => m.ex === e.name);
   const rows = () => e.sets.map((s, j) => `<div class="set${s.done ? ' done' : ''}">
       <span class="n">${j + 1}</span>
-      <label class="field"><input inputmode="decimal" data-f="kg" data-e="${i}" data-s="${j}" value="${fmt(s.kg)}" aria-label="${esc(e.name)}, sett ${j + 1}, kíló"><span>kg</span></label>
       <label class="field"><input inputmode="numeric" data-f="reps" data-e="${i}" data-s="${j}" value="${fmt(s.reps)}" aria-label="${esc(e.name)}, sett ${j + 1}, endurtekningar"><span>×</span></label>
+      <label class="field"><input inputmode="decimal" data-f="kg" data-e="${i}" data-s="${j}" value="${fmt(s.kg)}" aria-label="${esc(e.name)}, sett ${j + 1}, kíló"><span>kg</span></label>
       <button class="check" data-act="check" data-e="${i}" data-s="${j}" aria-pressed="${s.done}" aria-label="Sett ${j + 1} búið">✓</button>
     </div>`).join('') + `<div class="row between"><button class="linkbtn" data-act="addset" data-e="${i}">+ Bæta við setti</button>${e.sets.length > 1 ? `<button class="linkbtn" data-act="delset" data-e="${i}">− Fjarlægja sett</button>` : ''}</div>`;
   const quick = () => `<div class="quick">
       <label><span class="sub">Sett</span><input class="text" inputmode="numeric" data-q="n" data-e="${i}" value="${e.sets.length}" aria-label="${esc(e.name)}, fjöldi setta"></label>
-      <label><span class="sub">Kíló</span><input class="text" inputmode="decimal" data-q="kg" data-e="${i}" value="${fmt(e.sets[0]?.kg)}" aria-label="${esc(e.name)}, kíló"></label>
       <label><span class="sub">Endurt.</span><input class="text" inputmode="numeric" data-q="reps" data-e="${i}" value="${fmt(e.sets[0]?.reps)}" aria-label="${esc(e.name)}, endurtekningar"></label>
+      <label><span class="sub">Kíló</span><input class="text" inputmode="decimal" data-q="kg" data-e="${i}" value="${fmt(e.sets[0]?.kg)}" aria-label="${esc(e.name)}, kíló"></label>
     </div>
     <div class="row between"><button class="linkbtn" data-act="perset" data-e="${i}">Settin voru ólík</button><button class="linkbtn" data-act="delex" data-e="${i}">Fjarlægja æfingu</button></div>`;
   return `<div class="ex${all ? ' exdone' : ''}">
