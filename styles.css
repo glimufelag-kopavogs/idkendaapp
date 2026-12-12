@@ -261,6 +261,9 @@ ul.watch li:first-child { border-top: 0; }
 .wklegend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; }
 .wklegend span { display: inline-flex; align-items: center; gap: 6px; }
 .wklegend .dayb { width: 16px; height: 16px; cursor: default; }
+.dayb.test { position: relative; }
+.dayb.test::after { content: ''; position: absolute; top: -3px; right: -3px; width: 12px; height: 12px; border-radius: 50%; background: var(--cond); border: 2px solid var(--paper); }
+.wklegend .dayb.test::after { width: 8px; height: 8px; top: -4px; right: -4px; border-width: 1px; }
 .dayb.sel { background: #c2410c; border-color: #c2410c; color: #fff; }
 
 /* Dagbók: breyta og eyða æfingu */
