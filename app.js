@@ -160,7 +160,7 @@ function viewLiftWeeks() {
   const done = doneIds(), next = nextDay()?.id, dr = S.draft, days = allDays();
   const touched = dr && (dr.added || dr.note || dr.media?.length);   // eldri sjálfvirk drög sem ekkert var gert við teljast ekki
   const live = touched && (dr.key === 'frjals' || days.some(x => x.id === dr.key)) ? dr : null;
-  const PW = progWeeks();
+  const PW = progWeeks(), hasCd = PW.some(x => x.left != null);
   return head('Lyftingar', esc(S.plan.title)) + `
     ${!live && days.length ? '' : `<div class="card"><div class="row between"><h2>Í dag</h2><span class="sub">${dstr(iso(new Date()), true)}</span></div>
       ${live ? `<p style="margin:8px 0 0"><b>${esc(live.title)}</b></p>
@@ -175,11 +175,11 @@ function viewLiftWeeks() {
       : '<div class="sub" style="margin-top:6px">Prógrammið er búið. Vel gert.</div>'}</div>`; })()}
     <h2 class="h">Prógrammið${PW[0]?.name ? ` <span class="hn">${esc(PW[0].name)}</span>` : ''}</h2>
     <div class="weeks">${PW.map(({ w, name, first, pw, left }, wi) => { const open = w.days.some(x => x.id === ui.liftDay), cd = cdText(left, S.plan.comp);
-      return `${first && wi ? `<h2 class="h newprog">Nýtt prógram${name ? ' – ' + esc(name) : ''}</h2>` : ''}${cd ? `<div class="wkcd">${esc(cd)}</div>` : ''}
-      <div class="wk ${w.days.some(x => x.id === next) ? 'now' : ''} ${open ? 'open' : ''}"><div class="wkrow"><b class="pw">V${pw}</b>
+      return `${first && wi ? `<h2 class="h newprog">Nýtt prógram${name ? ' – ' + esc(name) : ''}</h2>` : ''}
+      <div class="${hasCd ? 'wkline' : ''}">${hasCd ? `<i class="wkcd" title="${esc(cd)}" aria-label="${esc(cd)}">${left >= 0 ? left : ''}</i>` : ''}<div class="wk ${w.days.some(x => x.id === next) ? 'now' : ''} ${open ? 'open' : ''}"><div class="wkrow"><b class="pw">V${pw}</b>
       <span class="wkdays">${w.days.map((x, i) => `<button class="dayb ${done.has(x.id) ? 'done' : x.id === next ? 'next' : ''} ${x.id === ui.liftDay ? 'sel' : ''}" data-act="liftday" data-id="${esc(x.id)}" aria-expanded="${x.id === ui.liftDay}" aria-label="Vika ${pw}, dagur ${i + 1}${done.has(x.id) ? ', búin' : x.id === next ? ', næsta æfing' : ''}">${i + 1}</button>`).join('')}</span></div>
-      ${open ? liftPanel(ui.liftDay) : ''}</div>`; }).join('')}</div>
-    <div class="wklegend sub"><span><i class="dayb sel"></i>Valin</span><span><i class="dayb next"></i>Næsta æfing</span><span><i class="dayb done"></i>Búin</span><span><i class="dayb"></i>Eftir</span></div>
+      ${open ? liftPanel(ui.liftDay) : ''}</div></div>`; }).join('')}</div>
+    <div class="wklegend sub"><span><i class="dayb sel"></i>Valin</span><span><i class="dayb next"></i>Næsta æfing</span><span><i class="dayb done"></i>Búin</span><span><i class="dayb"></i>Eftir</span>${hasCd ? `<span><i class="wkcd">9</i>Vikur í ${esc(S.plan.comp.name || 'mót')}</span>` : ''}</div>
     <button class="btn block ghost" style="margin-top:14px" data-act="liftfree">Frjáls æfing (utan prógramms)</button>`;
 }
 function liftPanel(id) {             // felligluggi undir vikunni: æfingin sem var valin

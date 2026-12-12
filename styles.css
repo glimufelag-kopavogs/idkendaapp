@@ -317,7 +317,8 @@ details.lg.k-lift .lgdate span, details.lg.k-cond .lgdate span, details.lg.k-bjj
 .progseg button[data-v="conditioning"][aria-pressed="true"] { background: var(--cond); color: #fff; }
 .progseg button[data-v="glima"][aria-pressed="true"] { background: var(--bjj); color: #fff; }
 
-/* Lyftingar: niðurtalning að næsta stórmóti (utan kassans) og vika innan prógrammsins (í kassanum) */
-.wkcd { font-family: Georgia, "Times New Roman", serif; font-style: italic; font-weight: 700; font-size: 1.15rem; letter-spacing: -.01em; margin: 8px 4px -2px; }
+/* Lyftingar: niðurtalning að næsta stórmóti (skáletruð tala vinstra megin við kassann) og vika innan prógrammsins (í kassanum) */
+.wkline { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; align-items: center; }
+.wkcd { font-style: italic; font-weight: 800; font-size: 1.1rem; text-align: center; color: var(--ink); font-variant-numeric: tabular-nums; }
+.wklegend .wkcd { font-size: .95rem; }
 .wkrow > b.pw { font-size: .8rem; color: var(--ink-2); letter-spacing: .04em; width: 30px; }
-.h.newprog { margin: 18px 0 0; padding-top: 14px; border-top: 2px solid var(--ink); }
