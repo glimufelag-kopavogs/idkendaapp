@@ -73,7 +73,7 @@ export async function readPhoto(image, mime, names, mode, images) {   // les æf
 }
 // Tilkynningar þjálfara til hóps; iðkandi merkir lesið.
 export async function notices() { const c = await client(); const [list, read] = await Promise.all([c.from('tilkynningar').select('*').order('stofnad', { ascending: false }).limit(60).then(ok), c.from('tilkynning_lesin').select('tilkynning_id,idkandi_id').then(ok)]); return { list, read }; }
-export async function addNotice(group, title, text) { ok(await (await client()).from('tilkynningar').insert({ hopur: group, titill: title, texti: text })); }
+export async function addNotice(group, title, text, athleteId) { ok(await (await client()).from('tilkynningar').insert({ hopur: group, titill: title, texti: text, idkandi_id: athleteId || null })); }   // athleteId: aðeins sá iðkandi sér hana
 export async function removeNotice(id) { ok(await (await client()).from('tilkynningar').update({ fjarlaegd: new Date().toISOString() }).eq('id', id)); }
 export async function readNotice(id) { ok(await (await client()).from('tilkynning_lesin').upsert({ tilkynning_id: id, idkandi_id: selfId }, { onConflict: 'tilkynning_id,idkandi_id', ignoreDuplicates: true })); }
 export async function resetLogin(id) { return ok(await (await client()).rpc('endurstilla_innskraningu', { p_id: id })); }
