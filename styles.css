@@ -150,7 +150,7 @@ table.plan td:last-child { text-align: right; color: var(--ink-2); padding-left:
 .bjj p, .bjj ol, .bjj ul { font-size: .9rem; margin: 8px 0 0; }
 .bjj ol, .bjj ul { padding-left: 20px; } .bjj li { margin: 3px 0; }
 .bjj h4 { margin: 14px 0 0; font-size: .7rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
-.bjj a { color: var(--accent); font-weight: 600; }
+.bjj a, a.vid { color: var(--accent); font-weight: 600; }
 .bjj .note ul { padding-left: 18px; margin-top: 4px; }
 .tag.kg { color: #1d4ed8; } .tag.bf { color: #6b2fb3; }
 .bjjdate { margin: 18px 0 -6px; font-size: .78rem; font-weight: 800; }

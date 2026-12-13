@@ -69,6 +69,8 @@ const targetText = it => {
   const kg = targetKg(it, S.profile.maxes);
   return (it.sr || `${it.sets}×${it.reps}`) + (kg ? ` · ${fmt(kg)} kg` : it.w && /kg/.test(it.w) ? ` · ${it.w}` : '');
 };
+// Heiti lyftu; hlekkur á myndband ef lyftan er með url (http/https) í prógramminu.
+const nm = (it, name = it.name) => /^https?:\/\//i.test(it?.url || '') ? `<a class="vid" href="${esc(it.url)}" target="_blank" rel="noopener">${esc(name)}</a>` : esc(name);
 const hint = it => it ? (it.note || (it.w && !/kg/.test(it.w) ? it.w : '')) : '';
 const es = e => e.txt || summ(e.sets);
 const esCell = e => esc(es(e)) + (e.orig ? `<br><span class="sub">Samkvæmt prógrammi: ${esc(e.orig)}</span>` : '');
@@ -202,7 +204,7 @@ function viewLiftWeeks() {
     ${!days.length || (live && live.key === next) ? '' : (() => { const nd = days.find(x => x.id === next), nr = nd ? dayNo(nd, nd.week.days.findIndex(x => x.id === nd.id)) : 0, npw = nd ? vdOf(nd)?.[0] ?? PW.find(x => x.w.n === nd.week.n)?.pw : 0;
       return `<div class="card"><div class="row between"><h2>Næsta æfing</h2><span class="sub">${days.filter(x => done.has(x.id)).length}/${days.length} búnar</span></div>
       ${nd ? `<p style="margin:8px 0 0"><b>${esc(nd.title)}</b></p>
-        <div class="sub">Vika ${npw} · dagur ${nr} · ${nd.items.length} ${nd.items.length === 1 ? 'æfing' : 'æfingar'}: ${esc(nd.items.map(it => it.name).join(' · '))}</div>
+        <div class="sub">Vika ${npw} · dagur ${nr} · ${nd.items.length} ${nd.items.length === 1 ? 'æfing' : 'æfingar'}: ${nd.items.map(it => nm(it)).join(' · ')}</div>
         <button class="btn primary block" style="margin-top:10px" data-act="liftday" data-id="${esc(nd.id)}" data-open="1">Opna æfinguna</button>`
       : '<div class="sub" style="margin-top:6px">Prógrammið er búið. Vel gert.</div>'}</div>`; })()}
     <h2 class="h">${esc(PW[0]?.name || S.plan.title)}</h2>
@@ -223,7 +225,7 @@ function liftPanel(id) {             // felligluggi undir vikunni: æfingin sem 
       <div class="sub">Vika ${vdOf(day)?.[0] ?? progWeeks().find(x => x.w.n === w.n)?.pw ?? esc(w.n)} · dagur ${dayNo(day, nr - 1)}</div>
       ${w.note ? `<div class="note">${esc(w.note)}</div>` : ''}
       ${was ? `<div class="note">Þú kláraðir þessa æfingu ${dstr(was.date, true).replace(/\.$/, '')}.</div>` : ''}
-      <table class="plan" style="margin-top:8px">${day.items.map(it => `<tr><td>${esc(it.name)}${hint(it) ? `<br><span class="sub">${esc(hint(it))}</span>` : ''}</td><td>${esc(targetText(it))}</td></tr>`).join('')}</table>
+      <table class="plan" style="margin-top:8px">${day.items.map(it => `<tr><td>${nm(it)}${hint(it) ? `<br><span class="sub">${esc(hint(it))}</span>` : ''}</td><td>${esc(targetText(it))}</td></tr>`).join('')}</table>
       ${other ? `<div class="note orig">Þú ert með aðra æfingu í gangi í dag (${esc(S.draft.title)}). Ef þú bætir þessari við kemur hún í staðinn.</div>` : ''}
       <button class="btn primary block" style="margin-top:12px" data-act="liftadd" data-id="${esc(id)}">Bæta æfingunni við daginn í dag</button>
     </div>`;
@@ -251,7 +253,7 @@ function viewToday() {
         ${dateField('data-date', d.date)}</label>
       ${(() => { const o = day && origDay(day.id); if (!o || itemsKey(o) === itemsKey(day)) return '';
         return `<details class="note orig"><summary><b>Þessari æfingu var breytt í prógramminu${S.plan.edited ? ' ' + dstr(S.plan.edited).replace(/\.$/, '') : ''}.</b> <span class="linkbtn" style="padding:0">Sjá upprunalegu</span></summary>
-          <table class="plan">${o.items.map(it => `<tr><td>${esc(it.name)}</td><td>${esc(targetText(it))}</td></tr>`).join('')}</table></details>`; })()}
+          <table class="plan">${o.items.map(it => `<tr><td>${nm(it)}</td><td>${esc(targetText(it))}</td></tr>`).join('')}</table></details>`; })()}
       ${(() => { const gone = day ? day.items.filter(it => !d.entries.some(e => e.name === it.name)) : []; if (!gone.length) return '';
         return `<div class="note orig"><b>Sleppt úr prógramminu:</b> ${gone.map(it => `${esc(it.name)} (${esc(targetText(it))})`).join(', ')}<br><button class="linkbtn" data-act="exrestore">Setja aftur inn</button></div>`; })()}
       ${d.entries.length ? '<div class="sub" style="margin-top:8px">Allar æfingar eru merktar búnar. Taktu hakið af þeirri sem þú kláraðir ekki. Ýttu á æfinguna til að breyta þyngd, settum eða endurtekningum.</div>' : ''}
@@ -328,7 +330,7 @@ function exBlock(e, i) {
   return `<div class="ex${all ? ' exdone' : ''}">
     <div class="exrow">
       <button class="exhead" data-act="exopen" data-e="${i}" aria-expanded="${open}">
-        <h3>${esc(e.name)} <span class="tag warn" id="chg-${i}" ${e.target && changed(e) ? '' : 'hidden'}>Breytt</span>${!e.target && S.draft?.dayId ? ' <span class="tag">Aukaæfing</span>' : ''}</h3>
+        <h3>${nm(e.target, e.name)} <span class="tag warn" id="chg-${i}" ${e.target && changed(e) ? '' : 'hidden'}>Breytt</span>${!e.target && S.draft?.dayId ? ' <span class="tag">Aukaæfing</span>' : ''}</h3>
         <span class="exsum"><b id="sum-${i}">${setsHtml(e)}</b>${some && !all ? ` · ${some}/${e.sets.length} búin` : ''}${mine.length ? ` · 📎 ${mine.length}` : ''}<span class="sub"> · ${open ? 'Loka' : 'Breyta'}</span></span>
       </button>
       <button class="check" data-act="exdone" data-e="${i}" aria-pressed="${all}" aria-label="${esc(e.name)} búin">✓</button>
@@ -758,10 +760,10 @@ function planCard() {
       ${S.plan.edited ? `<div class="note">Þú breyttir prógramminu ${dstr(S.plan.edited)} · ${cur().planOrig ? '<button class="linkbtn" data-act="perestore">Sækja upprunalega prógrammið aftur</button>' : ''}</div>
         ${cur().planOrig ? `<details class="note orig"><summary><b>Sjá upprunalega prógrammið</b> <span class="sub">eins og þjálfarinn setti það</span></summary>
           ${cur().planOrig.weeks.map(w => { const now = S.plan.weeks.flatMap(x => x.days); return `<div class="pe-day">${esc(w.label)}</div>` + w.days.map(od => { const nd = now.find(x => x.id === od.id), diff = !nd || itemsKey(nd) !== itemsKey(od);
-            return `<div class="sub" style="margin-top:8px">${esc(od.title)} ${diff ? '<span class="tag warn">Breytt</span>' : ''}</div><table class="plan">${od.items.map(it => `<tr><td>${esc(it.name)}</td><td>${esc(targetText(it))}</td></tr>`).join('')}</table>`; }).join(''); }).join('')}</details>` : ''}` : ''}
+            return `<div class="sub" style="margin-top:8px">${esc(od.title)} ${diff ? '<span class="tag warn">Breytt</span>' : ''}</div><table class="plan">${od.items.map(it => `<tr><td>${nm(it)}</td><td>${esc(targetText(it))}</td></tr>`).join('')}</table>`; }).join(''); }).join('')}</details>` : ''}` : ''}
       <ul class="sub" style="padding-left:18px">${S.plan.rules.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
       ${S.plan.weeks.map(w => `<details class="ex"><summary class="row between"><h3>${esc(w.label)}</h3><span class="sub">${w.days.filter(d => doneIds().has(d.id)).length}/${w.days.length} búnar</span></summary>
-        ${w.days.map(d => `<div class="sub" style="margin-top:10px">${esc(d.title)}</div><table class="plan">${d.items.map(it => `<tr><td>${esc(it.name)}</td><td>${esc(targetText(it))}</td></tr>`).join('')}</table>`).join('')}</details>`).join('')}
+        ${w.days.map(d => `<div class="sub" style="margin-top:10px">${esc(d.title)}</div><table class="plan">${d.items.map(it => `<tr><td>${nm(it)}</td><td>${esc(targetText(it))}</td></tr>`).join('')}</table>`).join('')}</details>`).join('')}
     </div>`;
   return `<div class="card"><h2>Breyta prógrammi</h2>
       <div class="sub">Breyttu æfingum, settum, endurtekningum og þyngd. „85 %“ reiknast út frá max-tölunni þinni, „60 kg“ er föst þyngd. Þjálfarinn sér að þú breyttir. Upprunalega prógrammið geymist: þú getur alltaf skoðað það eða sótt það aftur.</div>
@@ -1127,6 +1129,7 @@ sky.setErrorHandler(() => toast('Tókst ekki að vista á netið'));
 // ---------- Atburðir ----------
 document.addEventListener('click', async ev => {
   if (ST.gate) return gateClick(ev);
+  if (ev.target.closest('a.vid')) return;   // myndbandshlekkur á heiti lyftu: opnast í nýjum flipa, opnar ekki lyftuna
   const t = ev.target.closest('[data-tab],[data-act]'); if (!t) return;
   if (t.dataset.tab) { tab = t.dataset.tab; ui.athlete = null;
     if (tab === 'innsent' && ST.cloud && ui.changes) sky.changes().then(x => { ui.changes = x; render(); }).catch(() => {});   // sækja nýjustu breytingar iðkenda
