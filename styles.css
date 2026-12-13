@@ -325,7 +325,7 @@ details.lg.k-lift .lgdate span, details.lg.k-cond .lgdate span, details.lg.k-bjj
 .wkline > .wkcd { order: 2; }
 .wkcd { font-style: italic; font-weight: 800; font-size: 1.1rem; text-align: center; color: var(--ink); font-variant-numeric: tabular-nums; }
 .wklegend .wkcd { font-size: .95rem; }
-.wkrow > b.pw { font-size: .8rem; color: var(--ink-2); letter-spacing: .04em; width: 30px; }
+.wkrow > b.pw { font-size: .8rem; color: var(--ink-2); letter-spacing: .04em; width: 52px; white-space: nowrap; }
 
 /* Mótsvikan: heiti mótsins inni í vikukassanum */
 .wkcomp { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ink); border: 2px solid var(--ink); border-radius: 999px; padding: 3px 9px; }
