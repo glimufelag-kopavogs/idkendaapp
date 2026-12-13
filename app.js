@@ -172,12 +172,14 @@ function progWeeks() {
   const P = S.plan, W = P.weeks, nm = W.map(w => !w.days.length ? null : (w.days[0].title.match(/^(.+?) · vika \d+/) || [])[1] || (w.label || '').split(/ · | – |,/)[0].replace(/\s*\(.*?\)/g, '').trim() || null);
   for (let i = 1; i < nm.length; i++) nm[i] = nm[i] || nm[i - 1];
   for (let i = nm.length - 2; i >= 0; i--) nm[i] = nm[i] || nm[i + 1];
-  const ok = P.start && P.comp?.date;
+  // Mótin í planinu í tímaröð: „comps“ (fleiri en eitt) eða „comp“. Hver vika telur niður að næsta móti sem er fram undan.
+  const comps = (P.comps?.length ? P.comps : P.comp ? [P.comp] : []).filter(c => c?.date).sort((a, b) => a.date.localeCompare(b.date)), ok = P.start && comps.length;
   let c = 0, blk = -1;
   return W.map((w, i) => { const first = i === 0 || nm[i] !== nm[i - 1]; if (first) { blk++; c = 0; }
     const v = w.days.map(d => vdOf(d)?.[0]), all = v.length && v.every(Boolean), a = Math.min(...v), b = Math.max(...v);
     const pw = !w.days.length ? '' : all ? (a === b ? `${a}` : `${a}–${b}`) : `${++c}`;
-    return { w, name: nm[i], first, pw, blk, left: ok ? weeksLeft(P.start, i, P.comp.date) : null }; });
+    const comp = ok ? comps.find(c => weeksLeft(P.start, i, c.date) >= 0) || null : null;
+    return { w, name: nm[i], first, pw, blk, comp, left: comp ? weeksLeft(P.start, i, comp.date) : ok ? -1 : null }; });
 }
 // Max-dagur í lyftingum: merktur í planinu, heitir MAX-PRÓF eða er með lyftu þar sem þyngdin/settin eru „max“ (t.d. „TÆKNILEGT MAX“, „Vinna upp í max“).
 const liftTest = d => !!d.test || /max-próf/i.test(d.title || '') || (d.items || []).some(it => /(^|\s)max($|\s)/i.test(`${it.w || ''} | ${it.sr || ''}`.replace(/\|/g, ' ')));
@@ -204,12 +206,12 @@ function viewLiftWeeks() {
         <button class="btn primary block" style="margin-top:10px" data-act="liftday" data-id="${esc(nd.id)}" data-open="1">Opna æfinguna</button>`
       : '<div class="sub" style="margin-top:6px">Prógrammið er búið. Vel gert.</div>'}</div>`; })()}
     <h2 class="h">${esc(PW[0]?.name || S.plan.title)}</h2>
-    <div class="weeks">${PW.map(({ w, name, first, pw, left }, wi) => { const open = w.days.some(x => x.id === ui.liftDay), cd = cdText(left, S.plan.comp);
+    <div class="weeks">${PW.map(({ w, name, first, pw, left, comp }, wi) => { const open = w.days.some(x => x.id === ui.liftDay), cd = cdText(left, comp);
       return `${first && wi ? `<h2 class="h newprog">${esc(name || 'Næsta prógram')}</h2>` : ''}
       <div class="${hasCd ? 'wkline' : ''}">${hasCd ? `<i class="wkcd" title="${esc(cd)}" aria-label="${esc(cd)}">${left >= 0 ? left : ''}</i>` : ''}<div class="wk ${w.days.some(x => x.id === next) ? 'now' : ''} ${open ? 'open' : ''}"><div class="wkrow"><b class="pw">${pw ? 'V' + pw : ''}</b>
-      <span class="wkdays">${w.days.map((x, i) => `<button class="dayb ${done.has(x.id) ? 'done' : x.id === next ? 'next' : ''} ${x.id === ui.liftDay ? 'sel' : ''} ${liftTest(x) ? 'test' : ''}" data-act="liftday" data-id="${esc(x.id)}" aria-expanded="${x.id === ui.liftDay}" aria-label="Vika ${vdOf(x)?.[0] ?? pw}, dagur ${dayNo(x, i)}${liftTest(x) ? ', max' : ''}${done.has(x.id) ? ', búin' : x.id === next ? ', næsta æfing' : ''}">${dayNo(x, i)}</button>`).join('')}</span>${left === 0 ? compMark(S.plan.comp) : ''}</div>
+      <span class="wkdays">${w.days.map((x, i) => `<button class="dayb ${done.has(x.id) ? 'done' : x.id === next ? 'next' : ''} ${x.id === ui.liftDay ? 'sel' : ''} ${liftTest(x) ? 'test' : ''}" data-act="liftday" data-id="${esc(x.id)}" aria-expanded="${x.id === ui.liftDay}" aria-label="Vika ${vdOf(x)?.[0] ?? pw}, dagur ${dayNo(x, i)}${liftTest(x) ? ', max' : ''}${done.has(x.id) ? ', búin' : x.id === next ? ', næsta æfing' : ''}">${dayNo(x, i)}</button>`).join('')}</span>${left === 0 ? compMark(comp) : ''}</div>
       ${open ? liftPanel(ui.liftDay) : ''}</div></div>`; }).join('')}</div>
-    <div class="wklegend sub"><span><i class="dayb sel"></i>Valin</span><span><i class="dayb next"></i>Næsta æfing</span><span><i class="dayb done"></i>Búin</span><span><i class="dayb"></i>Eftir</span>${PW.some(x => x.w.days.some(liftTest)) ? '<span><i class="dayb test"></i>Max</span>' : ''}${hasCd ? `<span><i class="wkcd">9</i>Vikur í ${esc(S.plan.comp.name || 'mót')}</span>` : ''}</div>
+    <div class="wklegend sub"><span><i class="dayb sel"></i>Valin</span><span><i class="dayb next"></i>Næsta æfing</span><span><i class="dayb done"></i>Búin</span><span><i class="dayb"></i>Eftir</span>${PW.some(x => x.w.days.some(liftTest)) ? '<span><i class="dayb test"></i>Max</span>' : ''}${hasCd ? `<span><i class="wkcd">9</i>Vikur í ${esc((c => c.length === 1 ? c[0] : 'næsta mót')([...new Set(PW.map(x => x.comp?.name).filter(Boolean))]) || 'mót')}</span>` : ''}</div>
     <button class="btn block ghost" style="margin-top:14px" data-act="liftfree">Frjáls æfing (utan prógramms)</button>`;
 }
 function liftPanel(id) {             // felligluggi undir vikunni: æfingin sem var valin
