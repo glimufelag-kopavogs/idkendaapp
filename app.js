@@ -101,6 +101,11 @@ const condDays = C => C.weeks.flatMap(w => w.days.map(d => ({ ...d, week: w })))
 const condDone = () => new Set([...(condOf()?.before || []), ...S.sessions.filter(x => x.cond).map(x => x.condId)]);   // before = æfingar sem voru búnar áður en appið tók við
 const COND_F = [['time', 'Tími', 'mín:sek', 'text'], ['kal', 'Kaloríur', 'kal', 'decimal'], ['watts', 'Meðalvött', 'W', 'decimal'], ['maxw', 'Hámarksvött', 'W', 'decimal'], ['hr', 'Púls í lok', 'slög', 'numeric'], ['rpe', 'Hversu erfitt', '1–10', 'numeric']];
 const condRes = r => COND_F.filter(([k]) => r?.[k] != null && r[k] !== '').map(([k, l, u]) => k === 'time' ? `${r[k]}` : k === 'rpe' ? `erfiðleiki ${fmt(r[k])}/10` : k === 'hr' ? `púls ${fmt(r[k])}` : k === 'watts' ? `meðal ${fmt(r[k])} W` : k === 'maxw' ? `hámark ${fmt(r[k])} W` : `${fmt(r[k])} ${u}`).join(' · ');
+// Myndir og myndbönd sem bíða með þolæfingunni sem er opin (fylgja henni þegar hún er skráð).
+function condMedia(id) {
+  if (ui.condMedia?.id !== id) { ui.condMedia?.list.forEach(m => mediaDel(m.id)); ui.condMedia = { id, list: [] }; }
+  return ui.condMedia.list;
+}
 function condPanel(C, id) {          // felligluggi: æfingin sem var valin og skráning á henni
   const d = condDays(C).find(x => x.id === id);
   const was = [...S.sessions].sort((a, b) => b.date.localeCompare(a.date)).find(x => x.cond && x.condId === id);
@@ -120,6 +125,11 @@ function condPanel(C, id) {          // felligluggi: æfingin sem var valin og s
     <label class="sub" for="condnote" style="display:block;margin-top:12px">Athugasemd til þjálfara</label>
     <textarea id="condnote" placeholder="T.d. hvernig loturnar gengu"></textarea>
     <div class="sub" style="margin-top:6px">Tölurnar eru valfrjálsar. Skráðu það sem skjárinn á hjólinu sýnir.</div>
+    <h3 style="margin-top:16px">Mynd eða myndband af skjánum</h3>
+    <div class="sub">Taktu mynd eða myndband af skjánum á hjólinu í lok æfingar og settu það hér. Það geymist með æfingunni og þjálfarinn sér það.</div>
+    <div id="condmedia">${mediaGrid(condMedia(id), true, null, 'delcondmedia')}</div>
+    <label class="btn block" style="margin-top:10px">Bæta við mynd eða myndbandi
+      <input type="file" accept="image/*,video/*" multiple data-condmedia="${esc(id)}" hidden></label>
     <button class="btn primary block" style="margin-top:12px" data-act="condsave" data-id="${esc(id)}">Ljúka æfingu</button>
   </div>`;
 }
@@ -251,10 +261,10 @@ function viewToday() {
     </div>
     <button class="btn primary block" data-act="finish">Ljúka æfingu</button>`;
 }
-function mediaGrid(media, removable, sid) {   // sid: lokin æfing í dagbók, þar má enn breyta textanum
+function mediaGrid(media, removable, sid, delAct = 'delmedia') {   // sid: lokin æfing í dagbók, þar má enn breyta textanum
   if (!media?.length) return '';
   return `<div class="media-grid">${media.map(m => `<div class="mitem"><div class="media" data-mid="${esc(m.id)}" data-kind="${m.kind}">
-    ${removable ? `<button class="x" data-act="delmedia" data-id="${esc(m.id)}" aria-label="Fjarlægja ${m.kind === 'video' ? 'myndband' : 'mynd'}">×</button>` : ''}</div>
+    ${removable ? `<button class="x" data-act="${delAct}" data-id="${esc(m.id)}" aria-label="Fjarlægja ${m.kind === 'video' ? 'myndband' : 'mynd'}">×</button>` : ''}</div>
     ${sid && m.ex ? `<div class="mcap"><b>${esc(m.ex)}</b></div>` : ''}
     ${removable || sid ? `<textarea class="mtext" data-mtext="${esc(m.id)}"${sid ? ` data-sid="${esc(sid)}"` : ''} rows="2" placeholder="Texti með ${m.kind === 'video' ? 'myndbandinu' : 'myndinni'}" aria-label="Texti með ${m.kind === 'video' ? 'myndbandinu' : 'myndinni'}">${esc(m.text || '')}</textarea>`
       : (m.ex || m.text ? `<div class="mcap">${m.ex ? `<b>${esc(m.ex)}</b>` : ''}${m.ex && m.text ? '<br>' : ''}${esc(m.text || '')}</div>` : '')}</div>`).join('')}</div>`;
@@ -389,10 +399,11 @@ function logRow(s) {
   </details></li>`;
   if (s.cond) return `<li><details class="lg k-cond">
     <summary><span class="lgdate"><b>${x.getDate()}</b><span>${DAY[x.getDay()].replace('.', '')}</span></span>
-      <span class="lgmain"><b>${esc(s.title)}</b><span class="sub">${esc(condRes(s.res) || s.plan || '')}</span></span>
+      <span class="lgmain"><b>${esc(s.title)}</b><span class="sub">${esc([condRes(s.res) || s.plan || '', s.media?.length ? `📎 ${s.media.length}` : ''].filter(Boolean).join(' · '))}</span></span>
       <span class="tag k-cond">Þol</span>${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
     <div class="lgbody"><table class="plan"><tr><td>Samkvæmt prógrammi</td><td>${esc(s.plan || '')}</td></tr>
       ${COND_F.filter(([k]) => s.res?.[k] != null && s.res[k] !== '').map(([k, l, u]) => `<tr><td>${l}</td><td>${esc(k === 'time' ? s.res[k] : fmt(s.res[k]) + (k === 'rpe' ? '/10' : ' ' + u))}</td></tr>`).join('')}</table>
+      ${mediaGrid(s.media, false, s.id)}
       ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
       ${s.coach ? `<div class="note coach"><b>Þjálfari:</b> ${esc(s.coach.text)}</div>` : ''}
       <div class="row between lgacts"><span></span><button class="linkbtn danger" data-act="del" data-id="${esc(s.id)}">Eyða æfingu</button></div></div>
@@ -1138,13 +1149,19 @@ document.addEventListener('click', async ev => {
     const l = lastFor(name)?.sets[0]; d.entries.push({ name, target: null, sets: [{ kg: l?.kg ?? null, reps: l?.reps ?? null, done: true }] }); ui.openEx = d.entries.length - 1; ui.perSet = false; }
   if (act === 'pick') { ui.pickDay = t.dataset.id; ui.openEx = null; ui.perSet = false; }
   if (act === 'condday') { ui.condDay = ui.condDay === t.dataset.id && !t.dataset.open ? null : t.dataset.id; render(); $('#condpanel')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+  if (act === 'delcondmedia') {      // aðeins myndareiturinn er teiknaður upp á nýtt, svo tölurnar sem búið er að slá inn haldist
+    const L = ui.condMedia?.list || [], i = L.findIndex(m => m.id === t.dataset.id);
+    if (i >= 0) { L.splice(i, 1); mediaDel(t.dataset.id); }
+    const box = $('#condmedia'); if (box) { box.innerHTML = mediaGrid(L, true, null, 'delcondmedia'); hydrateMedia(); }
+    return;
+  }
   if (act === 'condsave') {
     const C = condOf(), day = condDays(C).find(x => x.id === t.dataset.id), date = $('#conddate').value, res = {};
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > iso(new Date())) return toast('Veldu gilda dagsetningu');
     document.querySelectorAll('[data-cond]').forEach(el => { const v = el.value.trim(); if (v) res[el.dataset.cond] = el.dataset.cond === 'time' ? v : num(v); });
     if (res.rpe != null && (res.rpe < 1 || res.rpe > 10)) return toast('Hversu erfitt á að vera á bilinu 1–10');
-    S.sessions.push({ id: 's-' + Date.now(), date, cond: true, condId: day.id, title: `${day.week.label} · Æfing ${day.code} – ${day.name}`, plan: `${day.main} · RPE ${day.rpe}`, res, note: $('#condnote').value.trim(), entries: [], media: [], seen: acting() });
-    ui.condDay = null; persist(); toast('Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0);
+    S.sessions.push({ id: 's-' + Date.now(), date, cond: true, condId: day.id, title: `${day.week.label} · Æfing ${day.code} – ${day.name}`, plan: `${day.main} · RPE ${day.rpe}`, res, note: $('#condnote').value.trim(), entries: [], media: ui.condMedia?.id === day.id ? ui.condMedia.list : [], seen: acting() });
+    ui.condMedia = null; ui.condDay = null; persist(); toast('Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0);
   }
   if (act === 'missopen') { ui.miss = true; render(); $('#misswhy')?.focus(); return; }
   if (act === 'misscancel') ui.miss = false;
@@ -1379,7 +1396,7 @@ document.addEventListener('input', ev => {
     const ch = !!e.target && changed(e); $('#chg-' + t.dataset.e)?.toggleAttribute('hidden', !ch); $('#rst-' + t.dataset.e)?.toggleAttribute('hidden', !ch);
   }
   else if ('note' in t.dataset) { S.draft.note = t.value; persist(); }
-  else if (t.dataset.mtext) { const m = ((t.dataset.sid ? S.sessions.find(x => x.id === t.dataset.sid) : S.draft)?.media || []).find(x => x.id === t.dataset.mtext); if (m) { m.text = t.value; persist(); } }
+  else if (t.dataset.mtext) { const m = ((t.dataset.sid ? S.sessions.find(x => x.id === t.dataset.sid) : S.draft)?.media || []).find(x => x.id === t.dataset.mtext) || ui.condMedia?.list.find(x => x.id === t.dataset.mtext); if (m) { m.text = t.value; persist(); } }
   else if (t.dataset.max) { const v = num(t.value); if (v) { S.profile.maxes[t.dataset.max] = v; S.draft = null; persist(); } }
 });
 async function shrink(file, max = 1568) {   // smækkar mynd og skilar base64 JPEG
@@ -1420,6 +1437,20 @@ document.addEventListener('change', async ev => {
   if ('bdate' in t.dataset) { if (t.value && t.value <= iso(new Date())) ui.batch.date = t.value; else t.value = ui.batch.date; return; }
   if ('brow' in t.dataset) { ui.batch.rows[+t.dataset.brow].aid = t.value; return render(); }
   if ('scan' in t.dataset) { if (t.files.length) scanPhoto(t.files[0]); return; }
+  if ('condmedia' in t.dataset) {
+    if (!t.files.length) return;
+    const L = condMedia(t.dataset.condmedia), max = ST.cloud ? 50 : 300;
+    let n = 0;
+    for (const f of t.files) {
+      if (f.size > max * 1024 * 1024) { toast(`Skráin er of stór (hámark ${max} MB)`); continue; }
+      const id = `m-${Date.now()}-c${n++}`;
+      try { await mediaPut(id, f); L.push({ id, kind: f.type.startsWith('video') ? 'video' : 'image', name: f.name }); }
+      catch (e) { toast('Tókst ekki að vista skrána'); }
+    }
+    t.value = '';
+    const box = $('#condmedia'); if (box) { box.innerHTML = mediaGrid(L, true, null, 'delcondmedia'); hydrateMedia(); }
+    return;
+  }
   if (!('media' in t.dataset) || !t.files.length) return;
   const d = S.draft; d.media ||= [];
   const exName = t.dataset.ex != null ? d.entries[+t.dataset.ex]?.name : null;
