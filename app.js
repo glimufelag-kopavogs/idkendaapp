@@ -882,6 +882,34 @@ async function saveBatch() {
   } catch (e) { toast(n ? `Vistaði ${n}, svo kom villa. Reyndu aftur.` : 'Tókst ekki að vista'); for (const r of b.rows) if (done.has(r.aid)) r.aid = ''; }
   ui.saving = false; persist(); render();
 }
+// ---------- Tilkynningar þjálfara ----------
+let NT;   // undefined: ósótt · null: í sókn · { list, read }
+const loadNT = () => { if (NT === undefined) NT = null; sky.notices().then(x => { NT = x; render(); }).catch(() => { NT = NT || { list: [], read: [] }; }); };
+const ntHit = (n, group, elite) => n.hopur === 'Allir' || (n.hopur === 'Afrekshópur' && elite) || n.hopur === group;
+const ntRead = (n, id) => NT.read.some(r => r.tilkynning_id === n.id && r.idkandi_id === id);
+const ntDate = t => dstr(iso(new Date(t)));
+const ntBody = n => n.texti ? `<p style="white-space:pre-line;margin:8px 0 0;font-size:.92rem">${esc(n.texti)}</p>` : '';
+function noticeCard() {                // iðkandi: ólesnar tilkynningar efst, eldri í lista
+  const a = cur(), list = (NT?.list || []).filter(n => !n.fjarlaegd && ntHit(n, a.profile.group, a.profile.elite));
+  const fresh = list.filter(n => !ntRead(n, a.id)), old = list.filter(n => ntRead(n, a.id));
+  return fresh.map(n => `<div class="card notice"><div class="row between"><h2>${esc(n.titill)}</h2><span class="sub">${ntDate(n.stofnad)}</span></div>${ntBody(n)}
+      ${acting() ? '' : `<button class="btn block" style="margin-top:10px" data-act="ntread" data-id="${esc(n.id)}">Lesið</button>`}</div>`).join('') +
+    (old.length ? `<details class="card notice"><summary class="row between"><h2>Tilkynningar</h2><span class="sub">${old.length}</span></summary>
+      ${old.map(n => `<div class="note"><div class="row between"><b>${esc(n.titill)}</b><span class="sub">${ntDate(n.stofnad)}</span></div>${ntBody(n)}</div>`).join('')}</details>` : '');
+}
+function noticeAdmin() {               // þjálfari: senda á hóp og sjá hverjir hafa lesið
+  const list = (NT?.list || []).filter(n => !n.fjarlaegd), ev = athletes().filter(x => x.email), grp = ui.ntGroup || 'Afrekshópur';
+  return `<div class="card"><h2>Tilkynningar</h2>
+    <div class="chips" role="group" aria-label="Hverjir fá tilkynninguna" style="margin-top:10px">${['Afrekshópur', 'Allir', ...GROUPS()].map(x => `<button class="chip" data-act="ntgroup" data-v="${esc(x)}" aria-pressed="${x === grp}">${esc(x)}</button>`).join('')}</div>
+    <input class="text" id="nttitle" value="${esc(ui.ntTitle || '')}" placeholder="Fyrirsögn" aria-label="Fyrirsögn" maxlength="120" style="width:100%;height:44px;margin-top:10px">
+    <textarea id="nttext" placeholder="Texti" aria-label="Texti tilkynningar" maxlength="4000">${esc(ui.ntText || '')}</textarea>
+    <button class="btn primary block" style="margin-top:10px" data-act="ntsend">Senda á ${esc(grp)}</button>
+    ${list.map(n => { const A = ev.filter(x => ntHit(n, x.group, x.elite)), U = A.filter(x => !ntRead(n, x.id)).sort((p, q) => abc(p.name, q.name));
+      return `<details class="note"><summary class="row between"><span class="grow"><b>${esc(n.titill)}</b><br><span class="sub">${esc(n.hopur)} · ${ntDate(n.stofnad)}</span></span><span class="tag">${A.length - U.length}/${A.length} lesið</span></summary>
+        ${ntBody(n)}${U.length ? `<div class="sub" style="margin-top:8px">Ekki lesið: ${esc(U.map(x => x.name.split(' ')[0]).join(', '))}</div>` : ''}
+        <button class="linkbtn" data-act="ntdel" data-id="${esc(n.id)}">Fjarlægja</button></details>`; }).join('')}</div>`;
+}
+
 function viewTeam() {
   const everyone = athletes(), a = everyone.find(x => x.id === ui.athlete);
   if (a) return viewAthlete(a);
@@ -897,6 +925,7 @@ function viewTeam() {
       <div class="stat"><b>${sums.reduce((n, [, s]) => n + s.unseen, 0)}</b><span>óskoðaðar færslur</span></div>
       <div class="stat"><b>${quiet}</b><span>ekki skráð í viku</span></div>
     </div>
+    ${ST.cloud ? noticeAdmin() : ''}
     ${ST.cloud ? `<div class="card"><h2>Æfing hópsins af einni mynd</h2>
       <div class="sub">Taktu mynd af töflu eða blaði með æfingum margra iðkenda. Þú ferð yfir hvað lenti á hverjum áður en nokkuð vistast.</div>
       <label class="btn block" style="margin-top:10px" aria-busy="${!!ui.scanning}">${ui.scanning ? 'Les myndina…' : 'Lesa mynd af hópnum'}
@@ -1054,7 +1083,8 @@ function render() {
     else if (tab === 'maeting') tab = 'eg';
   }
   if (!tabs.some(t => t[0] === tab)) tab = coach ? 'hopur' : 'program';
-  $('#view').innerHTML = (acting() ? `<div class="note coach" style="margin:0 0 12px">Þú sérð appið eins og <b>${esc(cur().profile.name)}</b> sér það. Það sem þú skráir vistast á þann iðkanda. Ýttu á „Hætta“ neðst til að fara til baka.</div>` : '') + VIEWS[tab]();
+  $('#view').innerHTML = (acting() ? `<div class="note coach" style="margin:0 0 12px">Þú sérð appið eins og <b>${esc(cur().profile.name)}</b> sér það. Það sem þú skráir vistast á þann iðkanda. Ýttu á „Hætta“ neðst til að fara til baka.</div>` : '') + (!coach && ST.cloud && tab === 'program' ? noticeCard() : '') + VIEWS[tab]();
+  if (ST.cloud && NT === undefined) loadNT();
   if (coach && ST.cloud && ui.changes === undefined) { ui.changes = null; sky.changes().then(x => { ui.changes = x; if (S.mode === 'coach') render(); }).catch(() => { ui.changes = []; }); }
   const badge = coach ? unseenCount() + (ui.changes || []).filter(c => c.nytt).length : 0;
   $('#tabs').innerHTML = tabs.map(([id, label, icon]) =>
@@ -1248,6 +1278,20 @@ document.addEventListener('click', async ev => {
   }
   if (act === 'batchcancel') ui.batch = null;
   if (act === 'batchsave') { if (!ui.saving) saveBatch(); return; }
+  if (act === 'ntgroup') { ui.ntTitle = $('#nttitle')?.value || ''; ui.ntText = $('#nttext')?.value || ''; ui.ntGroup = t.dataset.v; return render(); }
+  if (act === 'ntsend') {
+    const title = $('#nttitle').value.trim(), text = $('#nttext').value.trim(), grp = ui.ntGroup || 'Afrekshópur';
+    if (!title) { toast('Skrifaðu fyrirsögn'); $('#nttitle').focus(); return; }
+    if (!confirm(`Senda „${title}“ á ${grp}?`)) return;
+    try { await sky.addNotice(grp, title, text); ui.ntTitle = ui.ntText = ''; NT = await sky.notices(); toast('Tilkynning send'); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
+    return render();
+  }
+  if (act === 'ntdel') {
+    if (!confirm('Fjarlægja tilkynninguna? Iðkendur hætta að sjá hana.')) return;
+    try { await sky.removeNotice(t.dataset.id); NT = await sky.notices(); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
+    return render();
+  }
+  if (act === 'ntread') { const id = t.dataset.id; NT.read.push({ tilkynning_id: id, idkandi_id: cur().id }); render(); sky.readNotice(id).catch(() => toast('Náði ekki að vista. Reyndu aftur.')); return; }
   if (act === 'setelite') {
     const who = ST.athletes.find(x => x.id === t.dataset.id), on = !who.profile.elite;
     try { await sky.setElite(who.id, on); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
@@ -1550,3 +1594,5 @@ document.addEventListener('toggle', ev => { const w = ev.target.dataset?.pw; if 
 window.addEventListener('hashchange', () => { if (ST.gate) return; tab = location.hash.slice(1) || 'idag'; render(); });
 
 ST.gate ? gate() : render();
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ST.cloud && NT) loadNT(); });   // sækja nýjar tilkynningar þegar appið er opnað aftur
