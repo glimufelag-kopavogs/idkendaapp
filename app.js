@@ -166,13 +166,14 @@ const weeksLeft = (start, i, comp) => Math.round((monOf(comp) - monOf(iso(addDay
 // Vikur lyftingaplansins flokkaðar eftir prógrammi (nafnið er fremst í heiti dags: „Nafn · vika N, dagur M“).
 // pw = vika innan prógrammsins (talningin byrjar upp á nýtt með nýju prógrammi), left = vikur fram að næsta stórmóti.
 function progWeeks() {
-  const P = S.plan, W = P.weeks, nm = W.map(w => (w.days[0]?.title.match(/^(.+?) · vika \d+/) || [])[1] || null);
+  // Dagar án „· vika N“ (viðhald, niðurtröppun) fá heiti úr merki vikunnar, svo þeir teljist ekki til prógrammsins á undan.
+  const P = S.plan, W = P.weeks, nm = W.map(w => !w.days.length ? null : (w.days[0].title.match(/^(.+?) · vika \d+/) || [])[1] || (w.label || '').split(/ · | – |,/)[0].replace(/\s*\(.*?\)/g, '').trim() || null);
   for (let i = 1; i < nm.length; i++) nm[i] = nm[i] || nm[i - 1];
   for (let i = nm.length - 2; i >= 0; i--) nm[i] = nm[i] || nm[i + 1];
   const ok = P.start && P.comp?.date;
-  let pw = 0;
-  return W.map((w, i) => { const first = i === 0 || nm[i] !== nm[i - 1]; pw = first ? 1 : pw + 1;
-    return { w, name: nm[i], first, pw, left: ok ? weeksLeft(P.start, i, P.comp.date) : null }; });
+  let pw = 0, blk = -1;
+  return W.map((w, i) => { const first = i === 0 || nm[i] !== nm[i - 1]; pw = first ? 1 : pw + 1; if (first) blk++;
+    return { w, name: nm[i], first, pw, blk, left: ok ? weeksLeft(P.start, i, P.comp.date) : null }; });
 }
 // Max-dagur í lyftingum: merktur í planinu, heitir MAX-PRÓF eða er með lyftu þar sem þyngdin/settin eru „max“ (t.d. „TÆKNILEGT MAX“, „Vinna upp í max“).
 const liftTest = d => !!d.test || /max-próf/i.test(d.title || '') || (d.items || []).some(it => /(^|\s)max($|\s)/i.test(`${it.w || ''} | ${it.sr || ''}`.replace(/\|/g, ' ')));
@@ -184,8 +185,8 @@ function viewLiftWeeks() {
   const touched = dr && (dr.added || dr.note || dr.media?.length);   // eldri sjálfvirk drög sem ekkert var gert við teljast ekki
   const live = touched && (dr.key === 'frjals' || days.some(x => x.id === dr.key)) ? dr : null;
   const all = progWeeks(), ni = nextIndex(), last = {}; let k = 0;
-  all.forEach(x => { k += x.w.days.length; last[x.name] = k - 1; });
-  const PW = all.filter(x => last[x.name] >= ni), hasCd = PW.some(x => x.left != null);   // klárað prógram hverfur héðan, æfingarnar eru áfram í dagbókinni
+  all.forEach(x => { k += x.w.days.length; last[x.blk] = k - 1; });
+  const PW = all.filter(x => last[x.blk] >= ni), hasCd = PW.some(x => x.left != null);   // klárað prógram hverfur héðan, æfingarnar eru áfram í dagbókinni
   return head('Lyftingar', esc(S.plan.title)) + `
     ${!live && days.length ? '' : `<div class="card"><div class="row between"><h2>Í dag</h2><span class="sub">${dstr(iso(new Date()), true)}</span></div>
       ${live ? `<p style="margin:8px 0 0"><b>${esc(live.title)}</b></p>
