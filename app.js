@@ -174,6 +174,8 @@ function progWeeks() {
   return W.map((w, i) => { const first = i === 0 || nm[i] !== nm[i - 1]; pw = first ? 1 : pw + 1;
     return { w, name: nm[i], first, pw, left: ok ? weeksLeft(P.start, i, P.comp.date) : null }; });
 }
+// Max-dagur í lyftingum: merktur í planinu, heitir MAX-PRÓF eða er með lyftu þar sem þyngdin/settin eru „max“ (t.d. „TÆKNILEGT MAX“, „Vinna upp í max“).
+const liftTest = d => !!d.test || /max-próf/i.test(d.title || '') || (d.items || []).some(it => /(^|\s)max($|\s)/i.test(`${it.w || ''} | ${it.sr || ''}`.replace(/\|/g, ' ')));
 const compMark = comp => `<span class="wkcomp" title="Mótsvika">${esc(comp?.name || 'Mót')}</span>`;   // heiti mótsins inni í kassa mótsvikunnar
 const cdText = (n, comp) => n == null || n < 0 ? '' : n === 0 ? `Mótsvika${comp?.name ? ' · ' + comp.name : ''}` : `${n} ${n === 1 ? 'vika' : 'vikur'} í ${comp?.name || 'mót'}`;
 // Lyftingar: yfirlit yfir allar vikur. Iðkandinn velur dag, skoðar æfinguna og bætir henni við daginn í dag.
@@ -198,9 +200,9 @@ function viewLiftWeeks() {
     <div class="weeks">${PW.map(({ w, name, first, pw, left }, wi) => { const open = w.days.some(x => x.id === ui.liftDay), cd = cdText(left, S.plan.comp);
       return `${first && wi ? `<h2 class="h newprog">${esc(name || 'Næsta prógram')}</h2>` : ''}
       <div class="${hasCd ? 'wkline' : ''}">${hasCd ? `<i class="wkcd" title="${esc(cd)}" aria-label="${esc(cd)}">${left >= 0 ? left : ''}</i>` : ''}<div class="wk ${w.days.some(x => x.id === next) ? 'now' : ''} ${open ? 'open' : ''}"><div class="wkrow"><b class="pw">V${pw}</b>
-      <span class="wkdays">${w.days.map((x, i) => `<button class="dayb ${done.has(x.id) ? 'done' : x.id === next ? 'next' : ''} ${x.id === ui.liftDay ? 'sel' : ''}" data-act="liftday" data-id="${esc(x.id)}" aria-expanded="${x.id === ui.liftDay}" aria-label="Vika ${pw}, dagur ${i + 1}${done.has(x.id) ? ', búin' : x.id === next ? ', næsta æfing' : ''}">${i + 1}</button>`).join('')}</span>${left === 0 ? compMark(S.plan.comp) : ''}</div>
+      <span class="wkdays">${w.days.map((x, i) => `<button class="dayb ${done.has(x.id) ? 'done' : x.id === next ? 'next' : ''} ${x.id === ui.liftDay ? 'sel' : ''} ${liftTest(x) ? 'test' : ''}" data-act="liftday" data-id="${esc(x.id)}" aria-expanded="${x.id === ui.liftDay}" aria-label="Vika ${pw}, dagur ${i + 1}${liftTest(x) ? ', max' : ''}${done.has(x.id) ? ', búin' : x.id === next ? ', næsta æfing' : ''}">${i + 1}</button>`).join('')}</span>${left === 0 ? compMark(S.plan.comp) : ''}</div>
       ${open ? liftPanel(ui.liftDay) : ''}</div></div>`; }).join('')}</div>
-    <div class="wklegend sub"><span><i class="dayb sel"></i>Valin</span><span><i class="dayb next"></i>Næsta æfing</span><span><i class="dayb done"></i>Búin</span><span><i class="dayb"></i>Eftir</span>${hasCd ? `<span><i class="wkcd">9</i>Vikur í ${esc(S.plan.comp.name || 'mót')}</span>` : ''}</div>
+    <div class="wklegend sub"><span><i class="dayb sel"></i>Valin</span><span><i class="dayb next"></i>Næsta æfing</span><span><i class="dayb done"></i>Búin</span><span><i class="dayb"></i>Eftir</span>${S.plan.weeks.some(w => w.days.some(liftTest)) ? '<span><i class="dayb test"></i>Max</span>' : ''}${hasCd ? `<span><i class="wkcd">9</i>Vikur í ${esc(S.plan.comp.name || 'mót')}</span>` : ''}</div>
     <button class="btn block ghost" style="margin-top:14px" data-act="liftfree">Frjáls æfing (utan prógramms)</button>`;
 }
 function liftPanel(id) {             // felligluggi undir vikunni: æfingin sem var valin
