@@ -126,8 +126,9 @@ function condPanel(C, id) {          // felligluggi: æfingin sem var valin og s
     <textarea id="condnote" placeholder="T.d. hvernig loturnar gengu"></textarea>
     <div class="sub" style="margin-top:6px">Tölurnar eru valfrjálsar. Skráðu það sem skjárinn á hjólinu sýnir.</div>
     <h3 style="margin-top:16px">Mynd eða myndband af skjánum</h3>
-    <div class="sub">Taktu mynd eða myndband af skjánum á hjólinu í lok æfingar og settu það hér. Það geymist með æfingunni og þjálfarinn sér það.</div>
+    <div class="sub">Taktu mynd eða myndband af skjánum á hjólinu í lok æfingar og settu það hér. Það geymist með æfingunni og þjálfarinn sér það.${ST.cloud ? ' Appið les tölurnar af skjánum og fyllir í reitina sem eru tómir.' : ''}</div>
     <div id="condmedia">${mediaGrid(condMedia(id), true, null, 'delcondmedia')}</div>
+    <div class="sub" id="condscan" role="status" style="margin-top:6px"></div>
     <label class="btn block" style="margin-top:10px">Bæta við mynd eða myndbandi
       <input type="file" accept="image/*,video/*" multiple data-condmedia="${esc(id)}" hidden></label>
     <button class="btn primary block" style="margin-top:12px" data-act="condsave" data-id="${esc(id)}">Ljúka æfingu</button>
@@ -1160,7 +1161,7 @@ document.addEventListener('click', async ev => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > iso(new Date())) return toast('Veldu gilda dagsetningu');
     document.querySelectorAll('[data-cond]').forEach(el => { const v = el.value.trim(); if (v) res[el.dataset.cond] = el.dataset.cond === 'time' ? v : num(v); });
     if (res.rpe != null && (res.rpe < 1 || res.rpe > 10)) return toast('Hversu erfitt á að vera á bilinu 1–10');
-    S.sessions.push({ id: 's-' + Date.now(), date, cond: true, condId: day.id, title: `${day.week.label} · Æfing ${day.code} – ${day.name}`, plan: `${day.main} · RPE ${day.rpe}`, res, note: $('#condnote').value.trim(), entries: [], media: ui.condMedia?.id === day.id ? ui.condMedia.list : [], seen: acting() });
+    S.sessions.push({ id: 's-' + Date.now(), date, cond: true, condId: day.id, title: `${day.week.label} · Æfing ${day.code} – ${day.name}`, plan: `${day.main} · RPE ${day.rpe}`, res, note: $('#condnote').value.trim(), entries: [], media: ui.condMedia?.id === day.id ? ui.condMedia.list : [], ...(ui.condMedia?.id === day.id && ui.condMedia.read?.length ? { skjar: ui.condMedia.read.filter(x => ui.condMedia.list.some(m => m.id === x.media)) } : {}), seen: acting() });
     ui.condMedia = null; ui.condDay = null; persist(); toast('Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0);
   }
   if (act === 'missopen') { ui.miss = true; render(); $('#misswhy')?.focus(); return; }
@@ -1406,6 +1407,47 @@ async function shrink(file, max = 1568) {   // smækkar mynd og skilar base64 JP
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', 0.85).split(',')[1];
 }
+// Þrír rammar úr myndbandi (snemma, í miðju, í lokin) sem base64 JPEG. Tómur listi ef vafrinn getur ekki spilað skrána.
+async function videoFrames(file, max = 1280) {
+  const url = URL.createObjectURL(file), v = document.createElement('video');
+  v.muted = true; v.playsInline = true; v.preload = 'auto';
+  const wait = (ev, ms = 8000) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('timeout')), ms); v.addEventListener(ev, () => { clearTimeout(t); res(); }, { once: true }); v.addEventListener('error', () => { clearTimeout(t); rej(new Error('video')); }, { once: true }); });
+  const out = [];
+  try {
+    v.src = url; await wait('loadeddata');
+    const dur = isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+    for (const f of dur ? [0.15, 0.5, 0.92] : [0]) {
+      if (dur) { v.currentTime = Math.min(dur - 0.05, dur * f); await wait('seeked'); }
+      const k = Math.min(1, max / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement('canvas');
+      c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+      if (!c.width || !c.height) break;
+      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+      out.push(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
+    }
+  } catch (e) {}
+  URL.revokeObjectURL(url); v.removeAttribute('src'); v.load();
+  return out;
+}
+// Les tölurnar af skjá hjólsins (mynd eða myndband) og fyllir í tóma reiti. Allt sem las geymist með æfingunni í skjar.
+async function condRead(dayId, items) {
+  const say = t => { const el = $('#condscan'); if (el && ui.condMedia?.id === dayId) el.textContent = t; };
+  for (const { m, file } of items) {
+    say('Les tölurnar af skjánum…');
+    try {
+      const frames = m.kind === 'video' ? await videoFrames(file) : [await shrink(file)];
+      if (!frames.length) { say('Gat ekki lesið af myndbandinu í þessum vafra. Sláðu tölurnar inn. Myndbandið geymist samt með æfingunni.'); continue; }
+      const r = await sky.readPhoto(frames[0], 'image/jpeg', [], 'hjol', frames);
+      if (ui.condMedia?.id !== dayId || !ui.condMedia.list.includes(m)) return;   // æfingunni var lokað eða skráin fjarlægð á meðan
+      (ui.condMedia.read ||= []).push({ media: m.id, at: new Date().toISOString(), time: r.time ?? null, kal: r.kal ?? null, watts: r.watts ?? null, maxw: r.maxw ?? null, hr: r.hr ?? null, other: r.other || [], note: r.note || '' });
+      const got = [];
+      for (const [k, l] of COND_F) { const el = document.querySelector(`[data-cond="${k}"]`), val = r[k];
+        if (!el || val == null || val === '' || k === 'rpe') continue;
+        if (!el.value.trim()) { el.value = k === 'time' ? String(val) : String(val).replace('.', ','); got.push(l.toLowerCase()); } }
+      const extra = (r.other || []).length;
+      say((got.length ? `Las af skjánum: ${got.join(', ')}. Farðu yfir tölurnar.` : 'Fann engar tölur fyrir tómu reitina.') + (extra ? ` ${extra} ${extra === 1 ? 'önnur tala' : 'aðrar tölur'} af skjánum ${extra === 1 ? 'geymist' : 'geymast'} með æfingunni.` : '') + (r.note ? ' ' + r.note : ''));
+    } catch (e) { say((e.message || 'Tókst ekki að lesa af skjánum') + '. Sláðu tölurnar inn.'); }
+  }
+}
 async function scanPhoto(file) {
   const d = currentDraft();
   ui.scanning = true; ui.scanNote = ''; render();
@@ -1441,14 +1483,17 @@ document.addEventListener('change', async ev => {
     if (!t.files.length) return;
     const L = condMedia(t.dataset.condmedia), max = ST.cloud ? 50 : 300;
     let n = 0;
+    const added = [];
     for (const f of t.files) {
       if (f.size > max * 1024 * 1024) { toast(`Skráin er of stór (hámark ${max} MB)`); continue; }
       const id = `m-${Date.now()}-c${n++}`;
-      try { await mediaPut(id, f); L.push({ id, kind: f.type.startsWith('video') ? 'video' : 'image', name: f.name }); }
+      try { await mediaPut(id, f); const m = { id, kind: f.type.startsWith('video') ? 'video' : 'image', name: f.name }; L.push(m); added.push({ m, file: f }); }
       catch (e) { toast('Tókst ekki að vista skrána'); }
     }
+    const dayId = t.dataset.condmedia;
     t.value = '';
     const box = $('#condmedia'); if (box) { box.innerHTML = mediaGrid(L, true, null, 'delcondmedia'); hydrateMedia(); }
+    if (ST.cloud && added.length) condRead(dayId, added);
     return;
   }
   if (!('media' in t.dataset) || !t.files.length) return;

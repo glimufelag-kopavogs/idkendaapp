@@ -66,8 +66,8 @@ export async function importSessions(id, sessions) { return ok(await (await clie
 export async function setBjj(bjj) { ok(await (await client()).from('glimuprogram').upsert({ id: 1, gogn: bjj, uppfaert: new Date().toISOString() })); }
 // Staðbundna gagnaskráin (gogn.json) er aðeins til á tölvu þjálfarans; þaðan flytur hann prógrömm inn í skýið.
 export async function localData() { try { const r = await fetch('gogn.json', { cache: 'no-store' }); return r.ok ? await r.json() : null; } catch (e) { return null; } }
-export async function readPhoto(image, mime, names, mode) {   // les æfingu af mynd með fallinu lesa-mynd
-  const r = await (await client()).functions.invoke('lesa-mynd', { body: { image, mime, names, mode } });
+export async function readPhoto(image, mime, names, mode, images) {   // les æfingu af mynd með fallinu lesa-mynd (images: rammar úr myndbandi af hjólaskjá)
+  const r = await (await client()).functions.invoke('lesa-mynd', { body: { image, images, mime, names, mode } });
   if (r.error) { let msg = null; try { msg = (await r.error.context.json()).error; } catch (e) {} throw new Error(msg || 'Náði ekki sambandi við myndalesturinn'); }
   return r.data;
 }
