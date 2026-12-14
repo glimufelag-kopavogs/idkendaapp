@@ -1225,7 +1225,7 @@ document.addEventListener('click', async ev => {
   if (act === 'addex') { const name = $('#newex').value.trim(); if (!name) return toast('Skrifaðu nafn æfingar');
     const l = lastFor(name)?.sets[0]; d.entries.push({ name, target: null, sets: [{ kg: l?.kg ?? null, reps: l?.reps ?? null, done: true }] }); ui.openEx = d.entries.length - 1; ui.perSet = false; }
   if (act === 'pick') { ui.pickDay = t.dataset.id; ui.openEx = null; ui.perSet = false; }
-  if (act === 'condday') { ui.condDay = ui.condDay === t.dataset.id && !t.dataset.open ? null : t.dataset.id; render(); $('#condpanel')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+  if (act === 'condday') { ui.condDay = ui.condDay === t.dataset.id && !t.dataset.open ? null : t.dataset.id; render(); $('#condpanel')?.closest('.wk')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   if (act === 'delcondmedia') {      // aðeins myndareiturinn er teiknaður upp á nýtt, svo tölurnar sem búið er að slá inn haldist
     const L = ui.condMedia?.list || [], i = L.findIndex(m => m.id === t.dataset.id);
     if (i >= 0) { L.splice(i, 1); mediaDel(t.dataset.id); }
@@ -1251,7 +1251,7 @@ document.addEventListener('click', async ev => {
     S.sessions.push({ id: 's-' + Date.now(), date, title: 'Komst ekki á æfingu', skipped: true, kind, reason: why, note: '', entries: [], media: [], seen: acting() });
     ui.miss = false; toast('Skráð í dagbókina');
   }
-  if (act === 'liftday') { ui.liftDay = ui.liftDay === t.dataset.id && !t.dataset.open ? null : t.dataset.id; render(); $('#liftpanel')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+  if (act === 'liftday') { ui.liftDay = ui.liftDay === t.dataset.id && !t.dataset.open ? null : t.dataset.id; render(); $('#liftpanel')?.closest('.wk')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   if (act === 'liftback') { ui.liftDay = null; ui.lift = null; window.scrollTo(0, 0); }
   if (act === 'liftdrop') {            // x á „Í dag“: æfingin fer af deginum, ekkert er skráð í dagbók
     if (!d) return; const n = d.media?.length || 0;
