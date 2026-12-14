@@ -528,7 +528,8 @@ function missCard() {               // iðkandinn skráir að hann komst ekki á
 function compRows() {                // dagbók: stórmót fram undan og vikur fram að þeim (niðurtalningin er ekki lengur í prógrömmunum)
   const P = S.plan || {}, C = condOf(), today = iso(new Date()), seen = new Set();
   const L = [...(P.comps?.length ? P.comps : P.comp ? [P.comp] : []), ...(C?.comp ? [C.comp] : [])].filter(c => c?.date && c.date >= today && !seen.has(c.date + (c.name || '')) && seen.add(c.date + (c.name || ''))).sort((a, b) => a.date.localeCompare(b.date));
-  return L.map(c => { const n = Math.round((monOf(c.date) - monOf(today)) / 6048e5);
+  const g = roadGoal();   // það mót er í haus Leiðarinnar, ekki tvítekið hér
+  return L.filter(c => !g || c.date !== g.date || (c.name || '') !== (g.name || '')).map(c => { const n = Math.round((monOf(c.date) - monOf(today)) / 6048e5);
     return `<div class="row between"><span><b>${esc(c.name || 'Mót')}</b> <span class="sub">${dstr(c.date, true).replace(/\.$/, '')}</span></span><span class="sub">${n ? `<i class="wkcd">${n}</i> ${n === 1 ? 'vika' : 'vikur'}` : 'Mótsvika'}</span></div>`; }).join('');
 }
 const WD = ['mán', 'þri', 'mið', 'fim', 'fös', 'lau', 'sun'];
@@ -584,14 +585,19 @@ function followCard(a) {
       <span class="fb" style="height:${x.plan ? Math.round(14 + 50 * x.plan / mx) : 2}px"><i style="height:${x.plan ? Math.round(100 * x.done / x.plan) : 0}%"></i></span><b>${x.plan ? `${x.done}/${x.plan}` : '–'}</b><span>${+x.mon.slice(8)}.${+x.mon.slice(5, 7)}.</span></div>`).join('')}</div></div>`;
 }
 function weekCard() {                // dagbók: áætlun vikunnar. Einn hringur á hverja æfingu í vikunni sem er í gangi; hann fyllist þegar æfingin er skráð
-  const rows = [], dots = (ids, done, k) => `<span class="dots ${k}" role="img" aria-label="${ids.filter(x => done.has(x)).length} af ${ids.length} æfingum búnar">${ids.map(x => `<i class="${done.has(x) ? 'on' : ''}"></i>`).join('')}</span>`;
+  const rows = [];
   if (S.plan?.weeks?.length) { const nx = nextDay()?.id, x = byProgWeek(progWeeks()).find(x => x.w.days.some(d => d.id === nx));
-    if (x) rows.push([x.name || S.plan.title, x.pw ? 'V' + x.pw : '', dots(x.w.days.map(d => d.id), doneIds(), 'lf')]); }
+    if (x) rows.push([x.name || S.plan.title, x.pw ? 'vika ' + x.pw : '']); }
   const C = condOf();
   if (C?.weeks?.length) { const done = condDone(), w = C.weeks.find(w => w.days.some(d => !done.has(d.id)));
-    if (w) rows.push([C.title.split(' · ')[0], 'V' + w.n, dots(w.days.map(d => d.id), done, 'cond')]); }
-  const html = rows.map(([n, v, d]) => `<div class="row between"><span><b>${esc(n)}</b> <span class="sub">${esc(v)}</span></span>${d}</div>`).join('') + compRows();
+    if (w) rows.push([C.title.split(' · ')[0], 'vika ' + w.n]); }
+  const html = rows.map(([n, v]) => `<div class="row between"><b>${esc(n)}</b><span class="sub">${esc(v)}</span></div>`).join('') + compRows();
   return html ? `<div class="card comps">${rows.length ? weekStrip() : ''}${html}</div>` : '';   // eitt spjald: prógrömm vikunnar og mótin fram undan
+}
+function roadGoal() {                // síðasta mótið í lyftingaplaninu sem er fram undan: það sem „Leiðin að mótinu“ stefnir á
+  const P = S.plan, today = iso(new Date());
+  if (!P?.weeks?.length || new Set(progWeeks().filter(r => r.w.days.length).map(r => r.blk)).size < 2) return null;
+  return (P.comps?.length ? P.comps : P.comp ? [P.comp] : []).filter(c => c?.date && c.date >= today).sort((a, b) => a.date.localeCompare(b.date)).pop() || null;
 }
 function roadCard() {                // dagbók: leiðin að mótinu. Ein stika yfir allt lyftingaplanið, skipt eftir prógrömmum, fyllt að næstu æfingu
   if (!S.plan?.weeks?.length) return '';
@@ -599,9 +605,9 @@ function roadCard() {                // dagbók: leiðin að mótinu. Ein stika 
   rows.forEach(r => { const n = r.w.days.length; if (!n) return; const b = B[B.length - 1];
     if (b && b.blk === r.blk) b.len += n; else B.push({ blk: r.blk, name: r.name || S.plan.title, start: at, len: n }); at += n; });
   if (B.length < 2) return '';
-  const today = iso(new Date()), cs = (S.plan.comps?.length ? S.plan.comps : S.plan.comp ? [S.plan.comp] : []).filter(c => c?.date && c.date >= today).sort((a, b) => a.date.localeCompare(b.date)), goal = cs[cs.length - 1];
+  const today = iso(new Date()), goal = roadGoal(), n = goal ? Math.round((monOf(goal.date) - monOf(today)) / 6048e5) : 0;
   const st = b => ni >= b.start + b.len ? 'past' : ni >= b.start ? 'cur' : '';
-  return `<div class="card road"><b>${goal?.name ? 'Leiðin að ' + esc(goal.name) : 'Leiðin'}</b>
+  return `<div class="card road"><div class="row between"><b>Leiðin að mótinu</b>${goal ? `<span class="sub">${esc(goal.name || 'Mót')} · ${n ? `<i class="wkcd">${n}</i> ${n === 1 ? 'vika' : 'vikur'}` : 'mótsvika'}</span>` : ''}</div>
     <div class="roadbar" role="img" aria-label="${at ? Math.round(100 * Math.min(ni, at) / at) : 0} % af planinu búið">${B.map(b => `<i style="flex:${b.len}"><u style="width:${Math.round(100 * Math.max(0, Math.min(1, (ni - b.start) / b.len)))}%"></u></i>`).join('')}</div>
     ${B.map(b => { const k = st(b), v = k === 'cur' && vdOf(nd) ? ` · vika ${vdOf(nd)[0]}` : '';
       return `<div class="row between roadstep ${k}"><span><i class="pin"></i>${esc(b.name)}${v}</span><span class="sub">${k === 'past' ? 'búið' : k === 'cur' ? 'núna' : b.len + (b.len === 1 ? ' æfing' : ' æfingar')}</span></div>`; }).join('')}</div>`;
@@ -613,7 +619,7 @@ function viewLog() {
   const names = Object.keys(by).sort((a, b) => by[b].length - by[a].length);
   const sessions = [...S.sessions, ...gl].sort((a, b) => b.date.localeCompare(a.date));
   const trained = sessions.filter(s => !s.skipped), cutoff = iso(addDays(new Date(), -28)), recent = trained.filter(s => s.date >= cutoff).length;
-  const prog = ui.logTab === 'framfarir' && names.length, cal = ui.logTab === 'dagatal';
+  const prog = ui.logTab === 'framfarir' && names.length, cal = false;
   let body;
   if (cal) body = calCard();
   else if (prog) {
@@ -655,7 +661,8 @@ function viewLog() {
       (sessions.length > max ? `<button class="btn block" data-act="logmore">Sýna eldri æfingar (${sessions.length - max})</button>` : '');
   }
   return head('Dagbók', trained.length ? `Síðasta æfing ${dstr(trained[0].date, true)}` : 'Engin æfing skráð enn') + weekCard() + tekkCard() + roadCard() + teamCard() + missCard() + `
-    <div class="seg" role="group" aria-label="Velja sýn"><button data-act="logtab" data-v="aefingar" aria-pressed="${!prog && !cal}">Æfingar</button>${names.length ? `<button data-act="logtab" data-v="framfarir" aria-pressed="${!!prog && !cal}">Framfarir</button>` : ''}<button data-act="logtab" data-v="dagatal" aria-pressed="${cal}">Dagatal</button></div>
+    <div class="seg" role="group" aria-label="Velja sýn"><button data-act="logtab" data-v="aefingar" aria-pressed="${!prog && !cal}">Æfingar</button>${names.length ? `<button data-act="logtab" data-v="framfarir" aria-pressed="${!!prog && !cal}">Framfarir</button>` : ''}</div>
+    ${prog ? '' : `<button class="linkbtn misslink" data-act="caltoggle" aria-expanded="${!!ui.calOpen}">${ui.calOpen ? 'Loka dagatali' : 'Dagatal'}</button>${ui.calOpen ? calCard() : ''}`}
     ${body}`;
 }
 function summ(sets) {
@@ -868,10 +875,8 @@ function planCard() {
         ${cur().planOrig ? `<details class="note orig"><summary><b>Sjá upprunalega prógrammið</b> <span class="sub">eins og þjálfarinn setti það</span></summary>
           ${cur().planOrig.weeks.map(w => { const now = S.plan.weeks.flatMap(x => x.days); return `<div class="pe-day">${esc(w.label)}</div>` + w.days.map(od => { const nd = now.find(x => x.id === od.id), diff = !nd || itemsKey(nd) !== itemsKey(od);
             return `<div class="sub" style="margin-top:8px">${esc(od.title)} ${diff ? '<span class="tag warn">Breytt</span>' : ''}</div><table class="plan">${planRows(od.items)}</table>`; }).join(''); }).join('')}</details>` : ''}` : ''}
-      <ul class="sub" style="padding-left:18px">${S.plan.rules.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
-      ${S.plan.weeks.map(w => `<details class="ex"><summary class="row between"><h3>${esc(w.label)}</h3><span class="sub">${w.days.filter(d => doneIds().has(d.id)).length}/${w.days.length} búnar</span></summary>
-        ${w.days.map(d => `<div class="sub" style="margin-top:10px">${esc(d.title)}</div><table class="plan">${planRows(d.items)}</table>`).join('')}</details>`).join('')}
-    </div>`;
+      ${S.plan.rules?.length ? `<details class="help"><summary>Reglur prógrammsins</summary><ul class="sub" style="padding-left:18px">${S.plan.rules.map(r => `<li>${esc(r)}</li>`).join('')}</ul></details>` : ''}
+    </div>`;   // vikurnar sjálfar eru undir „Prógröm“
   return `<div class="card"><h2>Breyta prógrammi</h2>
       <div class="sub">Breyttu æfingum, settum, endurtekningum og þyngd. „85 %“ reiknast út frá max-tölunni þinni, „60 kg“ er föst þyngd. Þjálfarinn sér að þú breyttir. Upprunalega prógrammið geymist: þú getur alltaf skoðað það eða sótt það aftur.</div>
       ${E.weeks.map((w, wi) => `<details class="ex" data-pw="${wi}" ${ui.planWeek === wi ? 'open' : ''}><summary class="row between"><h3>${esc(w.label)}</h3><span class="sub">${w.days.length} æfingar</span></summary>
@@ -900,9 +905,9 @@ function viewMe() {
         <label class="field"><input inputmode="decimal" data-max="${esc(k)}" value="${fmt(v)}" aria-label="Max í ${esc(k)}"><span>kg</span></label></div>`).join('')}
     </div>
     ${planCard()}
-    <h2 class="h">Mæting</h2>
+    ${S.attendance.synced || S.demo ? `<h2 class="h">Mæting</h2>
     <div class="sub" style="margin:-4px 0 8px">${S.attendance.synced ? `Úr Abler · síðast uppfært ${dstr(S.attendance.synced)}` : 'Úr Abler'}</div>
-    ${attBody(S.attendance, 12)}
+    ${attBody(S.attendance, 12)}` : ''}
     ${S.demo ? `<div class="demo">Sýnigögn. Raunveruleg mæting kemur úr Abler þegar samstillingin er tengd.</div>` : ''}
     ${ST.cloud && !acting() ? importCard(ST.me) + (ST.role === 'thjalfari' ? bjjCard(ST.me) : '') : ''}
     ${ST.cloud ? (acting() ? `<div class="card"><h2>Þjálfari</h2><div class="sub">Þú ert að skoða appið sem þessi iðkandi.</div><button class="btn block" style="margin-top:10px" data-act="actstop">Hætta og fara í þjálfarasýn</button></div>` : ST.role === 'thjalfari' ? `<div class="card"><h2>Þjálfari</h2><button class="btn block" style="margin-top:10px" data-act="mode">Opna þjálfarasýn</button></div>` : '') : `<div class="card"><h2>Þjálfari</h2><div class="sub">Í frumgerðinni geta allir opnað þjálfarasýnina. Í alvöru útgáfunni sér aðeins þjálfarinn hana.</div>
@@ -1417,6 +1422,7 @@ document.addEventListener('click', async ev => {
   if (act === 'batchcancel') ui.batch = null;
   if (act === 'batchsave') { if (!ui.saving) saveBatch(); return; }
   if (act === 'ntgroup') { ui.ntTitle = $('#nttitle')?.value || ''; ui.ntText = $('#nttext')?.value || ''; ui.ntGroup = t.dataset.v; ui.ntOne = null; return render(); }
+  if (act === 'caltoggle') { ui.calOpen = !ui.calOpen; return render(); }
   if (act === 'wkday') { const i = +t.dataset.i; ui.wkDay = ui.wkDay === i ? null : i; return render(); }
   if (act === 'wkset') { const me = cur(), d = { ...wkPlan() }, k = t.dataset.k, v = d[ui.wkDay] || '';
     d[ui.wkDay] = v.includes(k) ? v.replace(k, '') : v + k; me.weekPlan = { vika: iso(monday(new Date())), d }; persist(); return render(); }
