@@ -541,9 +541,22 @@ function weekCard() {                // dagbók: áætlun vikunnar. Einn hringur
   const html = rows.map(([n, v, d]) => `<div class="row between"><span><b>${esc(n)}</b> <span class="sub">${esc(v)}</span></span>${d}</div>`).join('') + compRows();
   return html ? `<div class="card comps">${html}</div>` : '';   // eitt spjald: prógrömm vikunnar og mótin fram undan
 }
+function roadCard() {                // dagbók: leiðin að mótinu. Ein stika yfir allt lyftingaplanið, skipt eftir prógrömmum, fyllt að næstu æfingu
+  if (!S.plan?.weeks?.length) return '';
+  const rows = progWeeks(), ni = nextIndex(), nd = nextDay(), B = []; let at = 0;
+  rows.forEach(r => { const n = r.w.days.length; if (!n) return; const b = B[B.length - 1];
+    if (b && b.blk === r.blk) b.len += n; else B.push({ blk: r.blk, name: r.name || S.plan.title, start: at, len: n }); at += n; });
+  if (B.length < 2) return '';
+  const today = iso(new Date()), cs = (S.plan.comps?.length ? S.plan.comps : S.plan.comp ? [S.plan.comp] : []).filter(c => c?.date && c.date >= today).sort((a, b) => a.date.localeCompare(b.date)), goal = cs[cs.length - 1];
+  const st = b => ni >= b.start + b.len ? 'past' : ni >= b.start ? 'cur' : '';
+  return `<div class="card road"><b>${goal?.name ? 'Leiðin að ' + esc(goal.name) : 'Leiðin'}</b>
+    <div class="roadbar" role="img" aria-label="${at ? Math.round(100 * Math.min(ni, at) / at) : 0} % af planinu búið">${B.map(b => `<i style="flex:${b.len}"><u style="width:${Math.round(100 * Math.max(0, Math.min(1, (ni - b.start) / b.len)))}%"></u></i>`).join('')}</div>
+    ${B.map(b => { const k = st(b), v = k === 'cur' && vdOf(nd) ? ` · vika ${vdOf(nd)[0]}` : '';
+      return `<div class="row between roadstep ${k}"><span><i class="pin"></i>${esc(b.name)}${v}</span><span class="sub">${k === 'past' ? 'búið' : k === 'cur' ? 'núna' : b.len + (b.len === 1 ? ' æfing' : ' æfingar')}</span></div>`; }).join('')}</div>`;
+}
 function viewLog() {
   const gl = bjjLog();
-  if (!S.sessions.length && !gl.length) return head('Dagbók', 'Engin æfing skráð enn') + weekCard() + missCard() + `<div class="card sub">Skráðu fyrstu æfinguna undir „Prógröm“.</div>`;
+  if (!S.sessions.length && !gl.length) return head('Dagbók', 'Engin æfing skráð enn') + weekCard() + roadCard() + missCard() + `<div class="card sub">Skráðu fyrstu æfinguna undir „Prógröm“.</div>`;
   const by = exerciseStats();
   const names = Object.keys(by).sort((a, b) => by[b].length - by[a].length);
   const sessions = [...S.sessions, ...gl].sort((a, b) => b.date.localeCompare(a.date));
@@ -589,7 +602,7 @@ function viewLog() {
       <div class="card"><ul class="list">${g.items.map(logRow).join('')}</ul></div>`).join('') +
       (sessions.length > max ? `<button class="btn block" data-act="logmore">Sýna eldri æfingar (${sessions.length - max})</button>` : '');
   }
-  return head('Dagbók', trained.length ? `Síðasta æfing ${dstr(trained[0].date, true)}` : 'Engin æfing skráð enn') + weekCard() + missCard() + `
+  return head('Dagbók', trained.length ? `Síðasta æfing ${dstr(trained[0].date, true)}` : 'Engin æfing skráð enn') + weekCard() + roadCard() + missCard() + `
     <div class="stats" ${prog ? '' : 'hidden'}>
       <div class="stat"><b>${trained.length}</b><span>æfingar alls</span></div>
       <div class="stat"><b>${recent}</b><span>síðustu 4 vikur</span></div>

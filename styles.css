@@ -364,6 +364,13 @@ details.lg.k-lift .lgdate span, details.lg.k-cond .lgdate span, details.lg.k-bjj
 .dots i { width: 16px; height: 16px; border-radius: 50%; border: 1.5px dashed var(--ink-2); }
 .misslink { display: block; margin: -4px 0 14px auto; padding: 4px 0; color: var(--ink-2); font-size: .85rem; font-weight: 600; }
 .stats[hidden] { display: none; }
+.roadbar { display: flex; height: 12px; border: 2px solid var(--ink); border-radius: 999px; overflow: hidden; margin: 10px 0 6px; }
+.roadbar i { display: block; min-width: 6px; } .roadbar i + i { border-left: 2px solid var(--ink); }
+.roadbar u { display: block; height: 100%; background: var(--ink); }
+.roadstep { padding: 7px 0; border-top: 1px solid var(--hair); font-size: .9rem; }
+.roadstep .pin { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--hair); margin-right: 10px; }
+.roadstep.past { color: var(--ink-2); } .roadstep.past .pin { background: var(--ink); }
+.roadstep.cur { font-weight: 800; } .roadstep.cur .pin { background: var(--accent); }
 .dots i.on { border-style: solid; border-color: var(--ink); background: var(--ink); }
 .dots.cond i.on { border-color: var(--cond); background: var(--cond); }
 .wkrow > b.pw { font-size: .8rem; color: var(--ink-2); letter-spacing: .04em; width: 52px; white-space: nowrap; }
