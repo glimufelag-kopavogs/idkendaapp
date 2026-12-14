@@ -361,7 +361,9 @@ details.lg.k-lift .lgdate span, details.lg.k-cond .lgdate span, details.lg.k-bjj
 .comps .row + .row { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--hair); }
 .comps .wkcd { font-size: 1.15rem; margin-right: 2px; }
 .dots { display: inline-flex; gap: 6px; flex: none; }
-.dots i { width: 20px; height: 20px; border-radius: 50%; border: 2px dashed var(--ink-2); }
+.dots i { width: 16px; height: 16px; border-radius: 50%; border: 1.5px dashed var(--ink-2); }
+.misslink { display: block; margin: -4px 0 14px auto; padding: 4px 0; color: var(--ink-2); font-size: .85rem; font-weight: 600; }
+.stats[hidden] { display: none; }
 .dots i.on { border-style: solid; border-color: var(--ink); background: var(--ink); }
 .dots.cond i.on { border-color: var(--cond); background: var(--cond); }
 .wkrow > b.pw { font-size: .8rem; color: var(--ink-2); letter-spacing: .04em; width: 52px; white-space: nowrap; }

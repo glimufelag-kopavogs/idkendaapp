@@ -181,6 +181,19 @@ function progWeeks() {
     const comp = ok ? comps.find(c => weeksLeft(P.start, i, c.date) >= 0) || null : null;
     return { w, name: nm[i], first, pw, blk, comp, left: comp ? weeksLeft(P.start, i, comp.date) : ok ? -1 : null }; });
 }
+// Framsetning: ein lína á hverja viku prógrammsins. Dagarnir raðast eftir „vika N, dagur M“ í heiti þeirra, óháð því hvernig planið er
+// geymt (þar getur ein vika náð yfir tvær eða staðið tóm). Tómar línur hverfa. Prógrömm án vikunúmera í heitum halda sinni röð.
+function byProgWeek(rows) {
+  const out = [], blks = [...new Set(rows.map(r => r.blk))];
+  for (const b of blks) { const R = rows.filter(r => r.blk === b), days = R.flatMap(r => r.w.days), at = out.length;
+    if (days.length && days.every(vdOf)) { const m = new Map();
+      days.forEach(d => { const k = vdOf(d)[0]; m.set(k, [...(m.get(k) || []), d]); });
+      [...m.keys()].sort((a, c) => a - c).forEach(k => { const src = R.find(r => r.w.days.some(d => vdOf(d)[0] === k));
+        out.push({ ...src, w: { ...src.w, n: k, days: m.get(k).sort((a, c) => vdOf(a)[1] - vdOf(c)[1]) }, pw: `${k}`, first: false }); });
+    } else R.filter(r => r.w.days.length).forEach(r => out.push({ ...r, first: false }));
+    if (out[at]) out[at].first = true; }
+  return out;
+}
 // Max-dagur í lyftingum: merktur í planinu, heitir MAX-PRÓF eða er með lyftu þar sem þyngdin/settin eru „max“ (t.d. „TÆKNILEGT MAX“, „Vinna upp í max“).
 const liftTest = d => !!d.test || /max-próf/i.test(d.title || '') || (d.items || []).some(it => /(^|\s)max($|\s)/i.test(`${it.w || ''} | ${it.sr || ''}`.replace(/\|/g, ' ')));
 const compMark = comp => `<span class="wkcomp" title="Mótsvika">${esc(comp?.name || 'Mót')}</span>`;   // heiti mótsins inni í kassa mótsvikunnar
@@ -192,7 +205,7 @@ function viewLiftWeeks() {
   const live = touched && (dr.key === 'frjals' || days.some(x => x.id === dr.key)) ? dr : null;
   const all = progWeeks(), ni = nextIndex(), last = {}; let k = 0;
   all.forEach(x => { k += x.w.days.length; last[x.blk] = k - 1; });
-  const PW = all.filter(x => last[x.blk] >= ni), hasCd = false;   // klárað prógram hverfur héðan, æfingarnar eru áfram í dagbókinni
+  const PW = byProgWeek(all.filter(x => last[x.blk] >= ni)), hasCd = false;   // klárað prógram hverfur héðan, æfingarnar eru áfram í dagbókinni
   return head('Lyftingar', esc(S.plan.title)) + `
     ${!live && days.length ? '' : `<div class="card"><div class="row between"><h2>Í dag</h2><span class="row" style="gap:10px"><span class="sub">${dstr(iso(new Date()), true)}</span>${live ? '<button class="xbtn" data-act="liftdrop" aria-label="Taka æfinguna af deginum" title="Taka æfinguna af deginum">×</button>' : ''}</span></div>
       ${live ? `<p style="margin:8px 0 0"><b>${esc(live.title)}</b></p>
@@ -500,7 +513,7 @@ function sesEditForm(E) {
 const MISS_KINDS = ['Lyftingar', 'Þolæfingar', 'Glíma'];
 const kindTxt = k => k === 'Conditioning' ? 'Þolæfingar' : k;   // eldri fjarvistir voru skráðar með enska heitinu
 function missCard() {               // iðkandinn skráir að hann komst ekki á æfingu tiltekinn dag
-  if (!ui.miss) return `<button class="btn block ghost" style="margin-bottom:14px" data-act="missopen">Ég komst ekki á æfingu</button>`;
+  if (!ui.miss) return `<button class="linkbtn misslink" data-act="missopen">Ég komst ekki á æfingu</button>`;
   return `<div class="card" id="misscard"><h2>Ég komst ekki á æfingu</h2>
     <label class="row" style="margin-top:10px;gap:10px"><span class="sub">Dagsetning</span>
       ${dateField('id="missdate"', iso(new Date()))}</label>
@@ -512,26 +525,25 @@ function missCard() {               // iðkandinn skráir að hann komst ekki á
     <button class="btn primary block" style="margin-top:12px" data-act="misssave">Vista í dagbók</button>
     <button class="linkbtn skiplink" data-act="misscancel">Hætta við</button></div>`;
 }
-function compCard() {                // dagbók: stórmót fram undan og vikur fram að þeim (niðurtalningin er ekki lengur í prógrömmunum)
+function compRows() {                // dagbók: stórmót fram undan og vikur fram að þeim (niðurtalningin er ekki lengur í prógrömmunum)
   const P = S.plan || {}, C = condOf(), today = iso(new Date()), seen = new Set();
   const L = [...(P.comps?.length ? P.comps : P.comp ? [P.comp] : []), ...(C?.comp ? [C.comp] : [])].filter(c => c?.date && c.date >= today && !seen.has(c.date + (c.name || '')) && seen.add(c.date + (c.name || ''))).sort((a, b) => a.date.localeCompare(b.date));
-  if (!L.length) return '';
-  return `<div class="card comps">${L.map(c => { const n = Math.round((monOf(c.date) - monOf(today)) / 6048e5);
-    return `<div class="row between"><span><b>${esc(c.name || 'Mót')}</b> <span class="sub">${dstr(c.date, true).replace(/\.$/, '')}</span></span><span class="sub">${n ? `<i class="wkcd">${n}</i> ${n === 1 ? 'vika' : 'vikur'}` : 'Mótsvika'}</span></div>`; }).join('')}</div>`;
+  return L.map(c => { const n = Math.round((monOf(c.date) - monOf(today)) / 6048e5);
+    return `<div class="row between"><span><b>${esc(c.name || 'Mót')}</b> <span class="sub">${dstr(c.date, true).replace(/\.$/, '')}</span></span><span class="sub">${n ? `<i class="wkcd">${n}</i> ${n === 1 ? 'vika' : 'vikur'}` : 'Mótsvika'}</span></div>`; }).join('');
 }
 function weekCard() {                // dagbók: áætlun vikunnar. Einn hringur á hverja æfingu í vikunni sem er í gangi; hann fyllist þegar æfingin er skráð
   const rows = [], dots = (ids, done, k) => `<span class="dots ${k}" role="img" aria-label="${ids.filter(x => done.has(x)).length} af ${ids.length} æfingum búnar">${ids.map(x => `<i class="${done.has(x) ? 'on' : ''}"></i>`).join('')}</span>`;
-  if (S.plan?.weeks?.length) { const nx = nextDay()?.id, x = progWeeks().find(x => x.w.days.some(d => d.id === nx));
+  if (S.plan?.weeks?.length) { const nx = nextDay()?.id, x = byProgWeek(progWeeks()).find(x => x.w.days.some(d => d.id === nx));
     if (x) rows.push([x.name || S.plan.title, x.pw ? 'V' + x.pw : '', dots(x.w.days.map(d => d.id), doneIds(), 'lf')]); }
   const C = condOf();
   if (C?.weeks?.length) { const done = condDone(), w = C.weeks.find(w => w.days.some(d => !done.has(d.id)));
     if (w) rows.push([C.title.split(' · ')[0], 'V' + w.n, dots(w.days.map(d => d.id), done, 'cond')]); }
-  if (!rows.length) return '';
-  return `<div class="card comps">${rows.map(([n, v, d]) => `<div class="row between"><span><b>${esc(n)}</b> <span class="sub">${esc(v)}</span></span>${d}</div>`).join('')}</div>`;
+  const html = rows.map(([n, v, d]) => `<div class="row between"><span><b>${esc(n)}</b> <span class="sub">${esc(v)}</span></span>${d}</div>`).join('') + compRows();
+  return html ? `<div class="card comps">${html}</div>` : '';   // eitt spjald: prógrömm vikunnar og mótin fram undan
 }
 function viewLog() {
   const gl = bjjLog();
-  if (!S.sessions.length && !gl.length) return head('Dagbók', 'Engin æfing skráð enn') + weekCard() + compCard() + missCard() + `<div class="card sub">Skráðu fyrstu æfinguna undir „Prógröm“.</div>`;
+  if (!S.sessions.length && !gl.length) return head('Dagbók', 'Engin æfing skráð enn') + weekCard() + missCard() + `<div class="card sub">Skráðu fyrstu æfinguna undir „Prógröm“.</div>`;
   const by = exerciseStats();
   const names = Object.keys(by).sort((a, b) => by[b].length - by[a].length);
   const sessions = [...S.sessions, ...gl].sort((a, b) => b.date.localeCompare(a.date));
@@ -577,8 +589,8 @@ function viewLog() {
       <div class="card"><ul class="list">${g.items.map(logRow).join('')}</ul></div>`).join('') +
       (sessions.length > max ? `<button class="btn block" data-act="logmore">Sýna eldri æfingar (${sessions.length - max})</button>` : '');
   }
-  return head('Dagbók', trained.length ? `Síðasta æfing ${dstr(trained[0].date, true)}` : 'Engin æfing skráð enn') + weekCard() + compCard() + missCard() + `
-    <div class="stats">
+  return head('Dagbók', trained.length ? `Síðasta æfing ${dstr(trained[0].date, true)}` : 'Engin æfing skráð enn') + weekCard() + missCard() + `
+    <div class="stats" ${prog ? '' : 'hidden'}>
       <div class="stat"><b>${trained.length}</b><span>æfingar alls</span></div>
       <div class="stat"><b>${recent}</b><span>síðustu 4 vikur</span></div>
       <div class="stat"><b>${names.length}</b><span>ólíkar lyftur</span></div>
