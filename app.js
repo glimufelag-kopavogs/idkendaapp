@@ -224,6 +224,7 @@ function liftPanel(id) {             // felligluggi undir vikunni: æfingin sem 
       <div class="row between"><h3>${esc(day.title)}</h3><button class="linkbtn" data-act="liftday" data-id="${esc(id)}" aria-label="Loka æfingunni" style="padding:0">Loka</button></div>
       <div class="sub">Vika ${vdOf(day)?.[0] ?? progWeeks().find(x => x.w.n === w.n)?.pw ?? esc(w.n)} · dagur ${dayNo(day, nr - 1)}</div>
       ${w.note ? `<div class="note">${esc(w.note)}</div>` : ''}
+      ${day.vigtun ? '<div class="note">Vigtun: skráðu líkamsþyngdina þína með æfingunni.</div>' : ''}
       ${was ? `<div class="note">Þú kláraðir þessa æfingu ${dstr(was.date, true).replace(/\.$/, '')}.</div>` : ''}
       <table class="plan" style="margin-top:8px">${planRows(day.items, true)}</table>
       ${other ? `<div class="note orig">Þú ert með aðra æfingu í gangi í dag (${esc(S.draft.title)}). Ef þú bætir þessari við kemur hún í staðinn.</div>` : ''}
@@ -251,8 +252,8 @@ function viewToday() {
       ${day?.week.note ? `<div class="note">${esc(day.week.note)}</div>` : ''}
       <label class="row" style="margin-top:10px;gap:10px"><span class="sub">Dagsetning</span>
         ${dateField('data-date', d.date)}</label>
-      <label class="row bwrow"><span class="sub">Líkamsþyngd</span>
-        <span class="field"><input inputmode="decimal" data-bw value="${fmt(d.bw)}" placeholder="${(w => w != null ? 'síðast ' + fmt(w) : 'í dag')(lastBw())}" aria-label="Líkamsþyngd í dag, kíló"><span>kg</span></span></label>
+      ${day?.vigtun ? `<label class="row bwrow"><span class="sub">Líkamsþyngd</span>
+        <span class="field"><input inputmode="decimal" data-bw value="${fmt(d.bw)}" placeholder="${(w => w != null ? 'síðast ' + fmt(w) : 'í dag')(lastBw())}" aria-label="Líkamsþyngd í dag, kíló"><span>kg</span></span></label>` : ''}
       ${(() => { const o = day && origDay(day.id); if (!o || itemsKey(o) === itemsKey(day)) return '';
         return `<details class="note orig"><summary><b>Þessari æfingu var breytt í prógramminu${S.plan.edited ? ' ' + dstr(S.plan.edited).replace(/\.$/, '') : ''}.</b> <span class="linkbtn" style="padding:0">Sjá upprunalegu</span></summary>
           <table class="plan">${planRows(o.items)}</table></details>`; })()}
@@ -1253,6 +1254,7 @@ document.addEventListener('click', async ev => {
     const entries = d.entries.map(x => ({ name: x.name, sets: x.sets.filter(s => s.done).map(s => ({ kg: s.kg, reps: s.reps, done: true })), ...(x.ss ? { ss: x.ss } : {}), ...(x.target && changed(x) ? { orig: targetText(x.target) } : {}) })).filter(x => x.sets.length);
     const media = d.media || [];
     if (!entries.length && !media.length) return toast('Hakaðu við sett eða bættu við mynd');
+    if (d.bw == null && allDays().find(x => x.id === d.dayId)?.vigtun && !confirm('Líkamsþyngdina vantar. Þjálfarinn bað um hana í dag.\n\nLjúka æfingunni án hennar?')) return;
     S.sessions.push({ id: 's-' + Date.now(), date: d.date, dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), entries, media, seen: acting() });   // það sem þjálfari skráir sjálfur telst skoðað
     S.draft = null; ui.pickDay = null; ui.lift = null; ui.liftDay = null; persist(); toast('Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0);
   }
