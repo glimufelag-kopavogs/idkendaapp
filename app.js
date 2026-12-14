@@ -125,15 +125,13 @@ function condPanel(C, id) {          // felligluggi: æfingin sem var valin og s
     <h3 style="margin-top:16px">${was ? 'Ný skráning' : 'Skrá æfinguna'}</h3>
     <label class="row" style="margin-top:8px;gap:10px"><span class="sub">Dagsetning</span>
       ${dateField('id="conddate"', iso(new Date()))}</label>
+    <details class="help"><summary>Hvernig skrái ég?</summary>Tölurnar eru valfrjálsar. Skráðu það sem skjárinn á hjólinu sýnir. Taktu mynd eða myndband af skjánum í lok æfingar og settu það inn hér fyrir neðan. Það geymist með æfingunni og þjálfarinn sér það.${ST.cloud ? ' Appið les tölurnar af skjánum og fyllir í reitina sem eru tómir.' : ''}</details>
     <div class="condgrid">${COND_F.map(([k, l, u, m]) => `<label><span class="sub">${l}</span><span class="field"><input inputmode="${m}" data-cond="${k}" aria-label="${l}"><span>${u}</span></span></label>`).join('')}</div>
     <label class="sub" for="condnote" style="display:block;margin-top:12px">Athugasemd til þjálfara</label>
     <textarea id="condnote" placeholder="T.d. hvernig loturnar gengu"></textarea>
-    <div class="sub" style="margin-top:6px">Tölurnar eru valfrjálsar. Skráðu það sem skjárinn á hjólinu sýnir.</div>
-    <h3 style="margin-top:16px">Mynd eða myndband af skjánum</h3>
-    <div class="sub">Taktu mynd eða myndband af skjánum á hjólinu í lok æfingar og settu það hér. Það geymist með æfingunni og þjálfarinn sér það.${ST.cloud ? ' Appið les tölurnar af skjánum og fyllir í reitina sem eru tómir.' : ''}</div>
     <div id="condmedia">${mediaGrid(condMedia(id), true, null, 'delcondmedia')}</div>
     <div class="sub" id="condscan" role="status" style="margin-top:6px"></div>
-    <label class="btn block" style="margin-top:10px">Bæta við mynd eða myndbandi
+    <label class="btn block" style="margin-top:10px">Bæta við mynd eða myndbandi af skjánum
       <input type="file" accept="image/*,video/*" multiple data-condmedia="${esc(id)}" hidden></label>
     <button class="btn primary block" style="margin-top:12px" data-act="condsave" data-id="${esc(id)}">Ljúka æfingu</button>
     ${was ? '</details>' : ''}
