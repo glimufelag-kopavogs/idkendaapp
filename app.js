@@ -531,6 +531,53 @@ function compRows() {                // dagbók: stórmót fram undan og vikur f
   return L.map(c => { const n = Math.round((monOf(c.date) - monOf(today)) / 6048e5);
     return `<div class="row between"><span><b>${esc(c.name || 'Mót')}</b> <span class="sub">${dstr(c.date, true).replace(/\.$/, '')}</span></span><span class="sub">${n ? `<i class="wkcd">${n}</i> ${n === 1 ? 'vika' : 'vikur'}` : 'Mótsvika'}</span></div>`; }).join('');
 }
+const WD = ['mán', 'þri', 'mið', 'fim', 'fös', 'lau', 'sun'];
+function weekStrip() {               // vikan mín: mán. til sun., punktur á hvern dag sem æfing var skráð (lyftingar, þol, glíma)
+  const m = monday(new Date()), today = iso(new Date()), all = [...S.sessions.filter(s => !s.skipped), ...bjjLog()];
+  return `<div class="wkstrip">${WD.map((d, i) => { const dt = iso(addDays(m, i)), L = all.filter(s => s.date === dt);
+    return `<div class="${dt === today ? 'today' : ''}" aria-label="${d} ${+dt.slice(8)}: ${L.length} ${L.length === 1 ? 'æfing' : 'æfingar'}"><span>${d}</span><b>${+dt.slice(8)}</b><em>${L.map(s => `<i class="${s.glima ? 'g' : s.cond ? 'c' : 'l'}"></i>`).join('')}</em></div>`; }).join('')}</div>`;
+}
+// Stöðutékk: þrjár spurningar á viku (1–5). Geymt á iðkandanum; aðeins hann og þjálfari sjá svörin.
+const TEKK = [['svefn', 'Svefn', 'slæmur', 'góður'], ['orka', 'Orka á æfingum', 'lítil', 'mikil'], ['eymsli', 'Eymsli eða verkir', 'engin', 'mikil']];
+const tekkWeek = () => iso(monday(new Date())), tekkTxt = c => TEKK.map(([k, l]) => `${l.split(' ')[0].toLowerCase()} ${c[k]}`).join(' · ');
+function tekkCard() {
+  if (S.mode === 'coach') return '';
+  const wk = tekkWeek(), have = (cur().checkins || []).find(c => c.vika === wk);
+  if (have && !ui.tekk) return `<div class="row between tekkdone"><span class="sub">Stöðutékk vikunnar ✓ ${esc(tekkTxt(have))}</span>${acting() ? '' : '<button class="linkbtn" data-act="tekkedit">Breyta</button>'}</div>`;
+  if (acting()) return '';
+  const v = ui.tekk || {};
+  return `<div class="card tekk"><div class="row between"><b>Hvernig ertu þessa viku?</b><span class="sub">aðeins þjálfarinn sér</span></div>
+    ${TEKK.map(([k, l, a, b]) => `<div class="tq"><span class="sub">${l}</span><div class="topts" role="group" aria-label="${l}">${[1, 2, 3, 4, 5].map(n => `<button data-act="tekk" data-k="${k}" data-n="${n}" aria-pressed="${v[k] === n}">${n}</button>`).join('')}</div><div class="tends"><span>${a}</span><span>${b}</span></div></div>`).join('')}</div>`;
+}
+// Hópurinn: ein tala fyrir Afrekshópinn þessa viku, án nafna. Sótt úr skýinu (fallið hopur_vikan).
+let TEAM;   // undefined: ósótt · null: í sókn eða ekki í boði · { alls, virkir, aefingar, lyftingar, thol }
+const loadTeam = () => { if (TEAM === undefined) TEAM = null; (sky.teamWeek ? sky.teamWeek() : Promise.resolve(null)).then(x => { TEAM = x || null; render(); }).catch(() => { TEAM = null; }); };
+function teamCard() {
+  if (!ST.cloud || !cur().profile.elite) return '';
+  if (TEAM === undefined) loadTeam();
+  const t = TEAM; if (!t || !t.alls) return '';
+  const p = Math.min(1, t.virkir / t.alls), C = 2 * Math.PI * 42;
+  return `<div class="card team"><svg viewBox="0 0 100 100" role="img" aria-label="${t.virkir} af ${t.alls} hafa æft í vikunni"><circle cx="50" cy="50" r="42" class="bg"/><circle cx="50" cy="50" r="42" class="fg" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - p)).toFixed(1)}" transform="rotate(-90 50 50)"/><text x="50" y="57" text-anchor="middle">${t.virkir}/${t.alls}</text></svg>
+    <div><b>Afrekshópurinn þessa viku</b><div class="sub">${t.aefingar} ${t.aefingar === 1 ? 'æfing skráð' : 'æfingar skráðar'} · ${t.virkir} af ${t.alls} hafa æft</div><div class="sub">Lyftingar ${t.lyftingar} · þol ${t.thol}</div></div></div>`;
+}
+// Áætlað á móti kláruðu: hver almanaksvika ber saman fjölda æfinga í planinu (lyftingar + þol) og fjölda skráðra æfinga þá viku.
+// Ástæðan skiptir ekki máli: „komst ekki“ telst ekki klárað. Vikur áður en iðkandinn byrjaði að skrá eru ekki dæmdar.
+function follow(a, n = 8) {
+  const P = a.plan, C = a.cond || (!ST.cloud ? DEMO_COND : null), L = a.sessions.filter(x => !x.skipped), first = L.reduce((m, x) => x.date < m ? x.date : m, '9'), m0 = monday(new Date()), bef = new Set(C?.before || []);
+  const wkOf = (X, m) => X?.start && X.weeks ? X.weeks[Math.round((m - monOf(X.start)) / 6048e5)] : null;
+  return Array.from({ length: n }, (_, k) => { const m = addDays(m0, -7 * (n - 1 - k)), a0 = iso(m), a1 = iso(addDays(m, 7)), W = L.filter(x => x.date >= a0 && x.date < a1);
+    const lw = wkOf(P, m), cw = wkOf(C, m), lp = lw?.days.length || 0, cp = cw?.days.length || 0;
+    const ld = W.filter(x => !x.cond).length, cd = W.filter(x => x.cond).length + (cw?.days.filter(d => bef.has(d.id)).length || 0);
+    const plan = lp + cp, done = Math.min(ld, lp) + Math.min(cd, cp), now = k === n - 1;
+    return { mon: a0, plan, done, now, short: !now && (!L.length || a1 > first) && done < plan ? plan - done : 0 }; });
+}
+function followCard(a) {
+  const F = follow(a), mx = Math.max(...F.map(x => x.plan)), miss = F.reduce((n, x) => n + x.short, 0);
+  if (!mx) return '';
+  return `<div class="card follow"><div class="row between"><b>Áætlað og klárað</b><span class="sub">${miss ? `<em>${miss}</em> ${miss === 1 ? 'æfing' : 'æfingar'} vantaði` : 'síðustu 8 vikur'}</span></div>
+    <div class="fbars">${F.map(x => `<div class="${x.short ? 'short' : ''} ${x.now ? 'now' : ''}" aria-label="Vikan ${dstr(x.mon)}: ${x.done} af ${x.plan} æfingum">
+      <span class="fb" style="height:${x.plan ? Math.round(14 + 50 * x.plan / mx) : 2}px"><i style="height:${x.plan ? Math.round(100 * x.done / x.plan) : 0}%"></i></span><b>${x.plan ? `${x.done}/${x.plan}` : '–'}</b><span>${+x.mon.slice(8)}.${+x.mon.slice(5, 7)}.</span></div>`).join('')}</div></div>`;
+}
 function weekCard() {                // dagbók: áætlun vikunnar. Einn hringur á hverja æfingu í vikunni sem er í gangi; hann fyllist þegar æfingin er skráð
   const rows = [], dots = (ids, done, k) => `<span class="dots ${k}" role="img" aria-label="${ids.filter(x => done.has(x)).length} af ${ids.length} æfingum búnar">${ids.map(x => `<i class="${done.has(x) ? 'on' : ''}"></i>`).join('')}</span>`;
   if (S.plan?.weeks?.length) { const nx = nextDay()?.id, x = byProgWeek(progWeeks()).find(x => x.w.days.some(d => d.id === nx));
@@ -539,7 +586,7 @@ function weekCard() {                // dagbók: áætlun vikunnar. Einn hringur
   if (C?.weeks?.length) { const done = condDone(), w = C.weeks.find(w => w.days.some(d => !done.has(d.id)));
     if (w) rows.push([C.title.split(' · ')[0], 'V' + w.n, dots(w.days.map(d => d.id), done, 'cond')]); }
   const html = rows.map(([n, v, d]) => `<div class="row between"><span><b>${esc(n)}</b> <span class="sub">${esc(v)}</span></span>${d}</div>`).join('') + compRows();
-  return html ? `<div class="card comps">${html}</div>` : '';   // eitt spjald: prógrömm vikunnar og mótin fram undan
+  return html ? `<div class="card comps">${rows.length ? weekStrip() : ''}${html}</div>` : '';   // eitt spjald: prógrömm vikunnar og mótin fram undan
 }
 function roadCard() {                // dagbók: leiðin að mótinu. Ein stika yfir allt lyftingaplanið, skipt eftir prógrömmum, fyllt að næstu æfingu
   if (!S.plan?.weeks?.length) return '';
@@ -556,7 +603,7 @@ function roadCard() {                // dagbók: leiðin að mótinu. Ein stika 
 }
 function viewLog() {
   const gl = bjjLog();
-  if (!S.sessions.length && !gl.length) return head('Dagbók', 'Engin æfing skráð enn') + weekCard() + roadCard() + missCard() + `<div class="card sub">Skráðu fyrstu æfinguna undir „Prógröm“.</div>`;
+  if (!S.sessions.length && !gl.length) return head('Dagbók', 'Engin æfing skráð enn') + weekCard() + tekkCard() + roadCard() + teamCard() + missCard() + `<div class="card sub">Skráðu fyrstu æfinguna undir „Prógröm“.</div>`;
   const by = exerciseStats();
   const names = Object.keys(by).sort((a, b) => by[b].length - by[a].length);
   const sessions = [...S.sessions, ...gl].sort((a, b) => b.date.localeCompare(a.date));
@@ -579,7 +626,7 @@ function viewLog() {
       const mine = lifts.filter(l => keyOf(l.name) === k).sort((a, b) => b.best - a.best)[0] || null;
       return { k, v, mine }; });
     const rest = lifts.filter(l => !mx[keyOf(l.name)]).sort((a, b) => abc(a.name, b.name));
-    body = `<h2 class="h">Maxið þitt</h2>
+    body = followCard(cur()) + `<h2 class="h">Maxið þitt</h2>
       ${maxes.length ? maxes.map(m => { const l = m.mine, over = l && l.best > m.v, pct = l ? Math.max(6, Math.min(100, l.best / m.v * 100)) : 0;
         return `<div class="card lcard">
           <div class="row between"><h3>${esc(cap(m.k))}</h3>${l && latest.has(l.name) ? '<span class="tag pr">Nýtt met í prógramminu</span>' : ''}</div>
@@ -602,12 +649,7 @@ function viewLog() {
       <div class="card"><ul class="list">${g.items.map(logRow).join('')}</ul></div>`).join('') +
       (sessions.length > max ? `<button class="btn block" data-act="logmore">Sýna eldri æfingar (${sessions.length - max})</button>` : '');
   }
-  return head('Dagbók', trained.length ? `Síðasta æfing ${dstr(trained[0].date, true)}` : 'Engin æfing skráð enn') + weekCard() + roadCard() + missCard() + `
-    <div class="stats" ${prog ? '' : 'hidden'}>
-      <div class="stat"><b>${trained.length}</b><span>æfingar alls</span></div>
-      <div class="stat"><b>${recent}</b><span>síðustu 4 vikur</span></div>
-      <div class="stat"><b>${names.length}</b><span>ólíkar lyftur</span></div>
-    </div>
+  return head('Dagbók', trained.length ? `Síðasta æfing ${dstr(trained[0].date, true)}` : 'Engin æfing skráð enn') + weekCard() + tekkCard() + roadCard() + teamCard() + missCard() + `
     <div class="seg" role="group" aria-label="Velja sýn"><button data-act="logtab" data-v="aefingar" aria-pressed="${!prog && !cal}">Æfingar</button>${names.length ? `<button data-act="logtab" data-v="framfarir" aria-pressed="${!!prog && !cal}">Framfarir</button>` : ''}<button data-act="logtab" data-v="dagatal" aria-pressed="${cal}">Dagatal</button></div>
     ${body}`;
 }
@@ -870,7 +912,7 @@ const head = (h, p) => { $('#top').innerHTML = `<div class="brand"><img src="gfk
 // ---------- Þjálfarasýn ----------
 // Hópar: aðeins þjálfari sér þá og setur. Í skýinu eru þeir tveir; í staðbundnu frumgerðinni ráða gögnin.
 const GROUPS = () => ST.cloud ? ['9-11 ára', '12-14 ára', '15-17 ára', 'Aðrir'] : [...new Set(ST.athletes.filter(a => a.role !== 'thjalfari').map(a => a.profile.group))];
-const athletes = () => ST.athletes.filter(a => a.role !== 'thjalfari').map(a => ({ group: a.profile.group, elite: !!a.profile.elite, code: a.code, linked: a.linked, email: a.email, id: a.id, name: a.profile.name, maxes: a.profile.maxes, sessions: a.sessions, attendance: a.attendance, plan: a.plan }));
+const athletes = () => ST.athletes.filter(a => a.role !== 'thjalfari').map(a => ({ group: a.profile.group, elite: !!a.profile.elite, code: a.code, linked: a.linked, email: a.email, id: a.id, name: a.profile.name, maxes: a.profile.maxes, sessions: a.sessions, attendance: a.attendance, plan: a.plan, cond: a.cond }));
 const planDays = a => a.plan.weeks.reduce((n, w) => n + w.days.length, 0);
 const daysAgo = d => Math.round((new Date(iso(new Date()) + 'T12:00') - new Date(d + 'T12:00')) / 864e5);
 const agoTxt = n => n <= 0 ? 'í dag' : n === 1 ? 'í gær' : `fyrir ${n} dögum`;
@@ -879,6 +921,7 @@ function athleteSummary(a) {
   const wk = iso(monday(new Date()));
   const last = a.sessions.reduce((m, s) => !s.cond && !s.skipped && s.date > m ? s.date : m, '');
   return { last, since: last ? daysAgo(last) : null,
+    fol: follow(a, 2)[0],   // síðasta heila vika: klárað af áætlun
     liftsWeek: a.sessions.filter(s => !s.skipped && !s.cond && s.date >= wk).length,
     attWeek: a.attendance.synced ? a.attendance.items.filter(x => x.date >= wk).length : null,
     done: new Set(a.sessions.filter(s => !s.skipped).map(s => s.dayId).filter(Boolean)).size,
@@ -1006,9 +1049,9 @@ function viewTeam() {
     <div class="card" ${sums.length ? '' : 'style="display:none"'}><ul class="list">${sums.map(([x, s]) => `<li><button class="rowbtn" data-act="ath" data-id="${esc(x.id)}">
       <span class="grow"><b>${esc(x.name)}</b> ${g !== x.group && groups.length > 1 ? `<span class="tag">${esc(x.group)}</span>` : ''} ${x.elite && g !== EL ? '<span class="tag pr">Afrekshópur</span>' : ''} ${ST.cloud && !x.email ? '<span class="tag">Án aðgangs</span>' : ''} ${s.unseen ? `<span class="tag pr">${s.unseen} nýtt</span>` : ''} ${s.since == null || s.since > 7 ? '<span class="tag warn">Ekkert skráð í viku</span>' : ''}<br>
         <span class="sub">Síðasta lyftingaæfing ${s.last ? agoTxt(s.since) : 'engin'} · prógram ${s.done}/${planDays(x)}</span></span>
-      <span class="mini"><b>${s.liftsWeek}</b>lyft.</span><span class="mini"><b>${s.attWeek ?? '–'}</b>mæt.</span>
+      ${s.fol.plan ? `<span class="mini ${s.fol.short ? 'short' : ''}"><b>${s.fol.done}/${s.fol.plan}</b>áætl.</span>` : ''}<span class="mini"><b>${s.liftsWeek}</b>lyft.</span><span class="mini"><b>${s.attWeek ?? '–'}</b>mæt.</span>
     </button></li>`).join('')}</ul></div>
-    <div class="sub">Tölurnar til hægri: skráðar lyftingaæfingar og mætingar í Abler í þessari viku.</div>
+    <div class="sub">Tölurnar til hægri: klárað af áætlun í síðustu viku (rautt ef vantaði), svo skráðar lyftingaæfingar og mætingar í Abler í þessari viku.</div>
     ${S.demo ? '<div class="demo">Sýnigögn með tilbúnum iðkendum.</div>' : ''}
     ${ST.cloud ? `<div class="card"><h2>Bæta við iðkanda</h2><div class="sub">Með netfangi fær iðkandinn skráningarkóða sem þú lætur hann hafa. Hann notar kóðann og netfangið í „Fyrsta skipti“ og velur sér lykilorð. Án netfangs verður til prófíll án aðgangs; þú getur gefið aðgang seinna.</div>
       <input class="text" id="newname" placeholder="Nafn" aria-label="Nafn iðkanda" autocomplete="off" style="margin-top:10px;height:44px">
@@ -1082,6 +1125,8 @@ function viewAthlete(a) {
     <div class="card"><h2>Skoða sem iðkandi</h2><div class="sub">${a.linked ? 'Opnar appið eins og iðkandinn sér það: Í dag, Dagbók, Mæting, Glíma og Ég. Þú getur líka skráð æfingu fyrir hann. Ef hann er sjálfur með hálfkláraða æfingu í símanum gæti hún skrifast yfir.' : 'Opnar appið eins og iðkandinn sæi það: Í dag, Dagbók, Mæting, Glíma og Ég. Þú getur líka skráð æfingar fyrir hann.'}</div>
       <button class="btn block" style="margin-top:10px" data-act="actas" data-id="${esc(a.id)}">Opna appið sem ${esc(a.name.split(' ')[0])}</button></div>
     <div class="card"><h2>Prógram</h2><div class="sub">${esc(a.plan.title)}${a.plan.weeks.length ? ` · ${a.plan.weeks.length} vikur, ${planDays(a)} æfingar` : ''}</div></div>${importCard(a.id)}${bjjCard(a.id)}` : ''}
+    ${(x => x ? followCard(x) : '')(ST.athletes.find(x => x.id === a.id))}
+    ${(L => L.length ? `<div class="card"><h2>Stöðutékk</h2><div class="sub">Vikuleg svör iðkandans, 1–5. Aðeins þú sérð þau.</div><table class="plan" style="margin-top:8px">${L.map(c => `<tr><td>${dstr(c.vika).replace(/\.$/, '')}</td><td>${esc(tekkTxt(c))}</td></tr>`).join('')}</table></div>` : '')((ST.athletes.find(x => x.id === a.id)?.checkins || []).slice(-6).reverse())}
     <div class="card"><h2>Max-tölur</h2><div class="legend">${Object.entries(a.maxes).map(([k, v]) => `<span><span class="cap">${esc(k)}</span> <b style="color:var(--text)">${fmt(v)} kg</b></span>`).join('')}</div></div>
     ${cur ? `<div class="chips" role="group" aria-label="Velja lyftu">${names.map(n => `<button class="chip" data-act="ex" data-name="${esc(n)}" aria-pressed="${n === cur}">${esc(n)}</button>`).join('')}</div>
     <div class="card"><div class="row between"><h2>${esc(cur)}</h2><span class="tag pr">Best ${fmt(Math.max(...by[cur].map(p => p.top)))} kg</span></div>
@@ -1367,6 +1412,14 @@ document.addEventListener('click', async ev => {
   if (act === 'batchcancel') ui.batch = null;
   if (act === 'batchsave') { if (!ui.saving) saveBatch(); return; }
   if (act === 'ntgroup') { ui.ntTitle = $('#nttitle')?.value || ''; ui.ntText = $('#nttext')?.value || ''; ui.ntGroup = t.dataset.v; ui.ntOne = null; return render(); }
+  if (act === 'tekkedit') { ui.tekk = { ...(cur().checkins || []).find(c => c.vika === tekkWeek()) }; return render(); }
+  if (act === 'tekk') {
+    ui.tekk = { ...(ui.tekk || {}), [t.dataset.k]: +t.dataset.n };
+    if (TEKK.every(([k]) => ui.tekk[k])) { const me = cur(), wk = tekkWeek();   // öll þrjú komin: vista og fella saman
+      me.checkins = [...(me.checkins || []).filter(c => c.vika !== wk), { vika: wk, svefn: ui.tekk.svefn, orka: ui.tekk.orka, eymsli: ui.tekk.eymsli }].sort((a, b) => a.vika.localeCompare(b.vika)).slice(-26);
+      ui.tekk = null; persist(); toast('Stöðutékk vistað'); }
+    return render();
+  }
   if (act === 'ntfocus') { ui.ntText = $('#nttext')?.value || ''; ui.ntTitle = FOKUS; render(); $('#nttext')?.focus(); return; }
   if (act === 'ntsend') {
     const title = $('#nttitle').value.trim(), text = $('#nttext').value.trim(), one = ST.athletes.find(x => x.id === ui.ntOne), grp = one ? one.profile.name : ui.ntGroup || 'Afrekshópur';
@@ -1737,4 +1790,4 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && ST
   check(); document.addEventListener('visibilitychange', check); setInterval(check, 180000);
 })();
 
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__nt = x => { NT = x; render(); };   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
