@@ -83,6 +83,22 @@ nav#tabs button[aria-current="page"] { color: var(--accent); font-weight: 800; }
 table.plan tr.ss td:first-child { border-left: 3px solid var(--accent); padding-left: 8px; }
 .ex.exdone .exhead h3, .ex.exdone .exsum b { color: var(--ink-2); }
 .exbody { margin-top: 10px; }
+/* Snyrtilegri æfingalisti: léttari stafur, minna hak, plús án ramma, leiðbeiningar faldar */
+.help { margin-top: 10px; color: var(--ink-2); font-size: .85rem; }
+.help summary { display: inline-block; list-style: none; cursor: pointer; color: var(--ink-2); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.help summary::-webkit-details-marker { display: none; }
+.help[open] summary { margin-bottom: 4px; }
+.help + .ex { border-top: 0; padding-top: 8px; }
+.exrow.g3 { grid-template-columns: 34px 1fr 40px; gap: 12px; }
+.exrow.g3 .exgrip { min-width: 0; width: 34px; height: 40px; padding: 0; border: 0; border-radius: 10px; background: var(--paper-2); color: var(--ink-2); font-size: .85rem; }
+.ex.ss .exrow.g3 .exgrip { color: var(--accent); }
+.exrow.g3 .check { width: 40px; height: 40px; font-size: 17px; }
+.exrow.g3 .exhead h3 { margin: 0; }
+.exrow.g3 .exsum::after { content: '›'; display: inline-block; margin-left: 8px; color: var(--ink-2); font-weight: 700; transition: transform .15s; }
+.exrow.g3 .exhead[aria-expanded="true"] .exsum::after { transform: rotate(90deg); }
+.ex { padding: 12px 0 6px; }
+.sslink { border: 0; color: var(--ink-2); font-weight: 600; font-size: 1rem; width: 28px; height: 28px; margin: 0 auto -14px; }
+.sslink[aria-pressed="true"] { border: 0; }
 .quick { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 8px 0; }
 .quick label { display: block; min-width: 0; }
 .quick input { height: 46px; text-align: center; font-size: 1.1rem; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
