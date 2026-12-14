@@ -1679,3 +1679,23 @@ window.addEventListener('hashchange', () => { if (ST.gate) return; tab = locatio
 ST.gate ? gate() : render();
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ST.cloud && NT) loadNT(); });   // sækja nýjar tilkynningar þegar appið er opnað aftur
+
+// Ný útgáfa: appið athugar þegar það kemur aftur á skjáinn (og á nokkurra mínútna fresti) hvort skrárnar á þjóninum hafi breyst
+// og endurhleður sig þá sjálft, svo enginn sitji fastur í gamalli útgáfu. Ekki á meðan verið er að slá inn í reit.
+(() => {
+  const F = ['app.js', 'styles.css'], tag = async f => { const r = await fetch(f, { method: 'HEAD', cache: 'no-cache' }); return r.ok ? r.headers.get('etag') || r.headers.get('last-modified') || '' : ''; };
+  let base = null, busy = false;
+  const check = async () => {
+    if (busy || document.hidden) return; busy = true;
+    try {
+      const now = (await Promise.all(F.map(tag))).join('|');
+      if (base == null) base = now;
+      else if (now && now !== base) {
+        const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || [...document.querySelectorAll('[data-cond], #condnote')].some(el => el.value);
+        if (!typing) location.reload();
+      }
+    } catch { /* án nets: reynt aftur næst */ }
+    busy = false;
+  };
+  check(); document.addEventListener('visibilitychange', check); setInterval(check, 180000);
+})();
