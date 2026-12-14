@@ -259,7 +259,7 @@ function viewToday() {
           <table class="plan">${planRows(o.items)}</table></details>`; })()}
       ${(() => { const gone = day ? day.items.filter(it => !d.entries.some(e => e.name === it.name)) : []; if (!gone.length) return '';
         return `<div class="note orig"><b>Sleppt úr prógramminu:</b> ${gone.map(it => `${esc(it.name)} (${esc(targetText(it))})`).join(', ')}<br><button class="linkbtn" data-act="exrestore">Setja aftur inn</button></div>`; })()}
-      ${d.entries.length ? '<div class="sub" style="margin-top:8px">Allar æfingar eru merktar búnar. Taktu hakið af þeirri sem þú kláraðir ekki. Ýttu á æfinguna til að breyta þyngd, settum eða endurtekningum, eða til að gera superset.</div>' : ''}
+      ${d.entries.length ? '<div class="sub" style="margin-top:8px">Allar æfingar eru merktar búnar. Taktu hakið af þeirri sem þú kláraðir ekki. Ýttu á æfingu til að breyta henni. Dragðu stafinn til að færa hana. Ýttu á + milli æfinga til að gera superset.</div>' : ''}
       ${d.entries.map((e, i) => exBlock(e, i)).join('') || '<div class="sub" style="margin-top:8px">Bættu við æfingunum sem þú tókst, eða sendu bara mynd.</div>'}
       <div class="ex">
         <div class="row"><input class="text grow" id="newex" placeholder="Bæta við æfingu, t.d. Dýfur" aria-label="Nafn æfingar">
@@ -315,13 +315,17 @@ function setsHtml(e) {              // samantekt á línu æfingar; það sem vi
 const setsText = e => e.sets.some(x => x.reps != null || x.kg != null) ? summ(e.sets) : `${e.sets.length} sett, ekkert fyllt út`;
 // Superset: æfingar sem standa saman með sama „ss“. f = fyrsta, m = í miðju, l = síðasta. Stök æfing með ss telst ekki.
 const ssRole = (E, i) => { const g = E[i]?.ss; if (!g) return ''; const a = E[i - 1]?.ss === g, b = E[i + 1]?.ss === g; return a && b ? 'm' : a ? 'l' : b ? 'f' : ''; };
-const ssRows = (E, cell) => E.map((e, i) => { const r = ssRole(E, i); return `<tr${r ? ` class="ss ss${r}"` : ''}><td>${esc(e.name)}${r === 'f' ? ' <span class="tag">Superset</span>' : ''}</td><td>${cell(e)}</td></tr>`; }).join('');
+const ssTidy = E => { const r = E.map((_, i) => ssRole(E, i)); E.forEach((e, i) => { if (!r[i]) delete e.ss; }); };   // stök æfing er ekki superset
+// Merking æfinga: A, B, C … og A1, A2 … innan supersetts.
+function exLabels(E) { let n = -1, k = 0; return E.map((_, i) => { const r = ssRole(E, i), L = c => String.fromCharCode(65 + c % 26); if (!r) return L(++n); if (r === 'f') { n++; k = 0; } return L(n) + (++k); }); }
+const ssRows = (E, cell) => { const lab = exLabels(E); return E.map((e, i) => { const r = ssRole(E, i); return `<tr${r ? ` class="ss ss${r}"` : ''}><td><b class="exl">${lab[i]}</b>${esc(e.name)}</td><td>${cell(e)}</td></tr>`; }).join(''); };
+const LINK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>';
 // Lyftur dags í plani sem töflulínur; lyftur með sama „ss“ sem standa saman eru superset frá þjálfara.
-const planRows = (items, hints) => items.map((it, i) => { const r = ssRole(items, i); return `<tr${r ? ` class="ss ss${r}"` : ''}><td>${nm(it)}${r === 'f' ? ' <span class="tag">Superset</span>' : ''}${hints && hint(it) ? `<br><span class="sub">${esc(hint(it))}</span>` : ''}</td><td>${esc(targetText(it))}</td></tr>`; }).join('');
+const planRows = (items, hints) => items.map((it, i) => { const r = ssRole(items, i); return `<tr${r ? ` class="ss ss${r}"` : ''}><td><b class="exl">${exLabels(items)[i]}</b>${nm(it)}${hints && hint(it) ? `<br><span class="sub">${esc(hint(it))}</span>` : ''}</td><td>${esc(targetText(it))}</td></tr>`; }).join('');
 const lastBw = () => [...S.sessions].sort((a, b) => b.date.localeCompare(a.date)).find(x => x.bw != null)?.bw ?? null;   // síðasta skráða líkamsþyngd
 const bwRow = s => s.bw != null ? `<tr><td>Líkamsþyngd</td><td>${fmt(s.bw)} kg</td></tr>` : '';
 function exBlock(e, i) {
-  const E = S.draft?.entries || [], ss = ssRole(E, i), ssOpt = E.map((o, j) => j === i || (ss && o.ss === e.ss && ssRole(E, j)) ? '' : `<option value="${j}">${esc(o.name)}</option>`).join('');
+  const E = S.draft?.entries || [], ss = ssRole(E, i), lab = exLabels(E)[i], linked = ss === 'f' || ss === 'm';
   const last = lastFor(e.name), open = ui.openEx === i, all = e.sets.length > 0 && e.sets.every(x => x.done), some = e.sets.filter(x => x.done).length;
   const lastTxt = last ? `Síðast: ${last.sets.length}×${last.sets[0].reps}` + (last.sets[0].kg != null ? ` · ${fmt(Math.max(...last.sets.map(s => s.kg || 0)))} kg` : '') : 'Þú hefur ekki skráð þessa æfingu áður';
   const perSet = open && (ui.perSet || !uniform(e.sets));
@@ -338,9 +342,9 @@ function exBlock(e, i) {
       <label><span class="sub">Kíló</span><input class="text" inputmode="decimal" data-q="kg" data-e="${i}" value="${fmt(e.sets[0]?.kg)}" aria-label="${esc(e.name)}, kíló"></label>
     </div>
     <div class="row between"><button class="linkbtn" data-act="perset" data-e="${i}">Settin voru ólík</button><button class="linkbtn" data-act="delex" data-e="${i}">Fjarlægja æfingu</button></div>`;
-  return `<div class="ex${all ? ' exdone' : ''}${ss ? ' ss ss' + ss : ''}">
-    ${ss === 'f' ? '<div class="sslabel">Superset</div>' : ''}
-    <div class="exrow">
+  return `<div class="ex${all ? ' exdone' : ''}${ss ? ' ss ss' + ss : ''}" data-exi="${i}">
+    <div class="exrow g3">
+      <span class="exgrip" data-grip="${i}" role="button" aria-label="Færa ${esc(e.name)}: haltu og dragðu upp eða niður" title="Haltu og dragðu til að færa">${lab}</span>
       <button class="exhead" data-act="exopen" data-e="${i}" aria-expanded="${open}">
         <h3>${nm(e.target, e.name)} <span class="tag warn" id="chg-${i}" ${e.target && changed(e) ? '' : 'hidden'}>Breytt</span>${!e.target && S.draft?.dayId ? ' <span class="tag">Aukaæfing</span>' : ''}</h3>
         <span class="exsum"><b id="sum-${i}">${setsHtml(e)}</b>${some && !all ? ` · ${some}/${e.sets.length} búin` : ''}${mine.length ? ` · 📎 ${mine.length}` : ''}<span class="sub"> · ${open ? 'Loka' : 'Breyta'}</span></span>
@@ -356,9 +360,8 @@ function exBlock(e, i) {
       <label class="btn small block" style="margin:10px 0 4px">Bæta við mynd eða myndbandi
         <input type="file" accept="image/*,video/*" multiple data-media data-ex="${i}" hidden></label>
       ${perSet ? rows() + `<div class="row between" style="margin-top:6px"><span></span><button class="linkbtn" data-act="delex" data-e="${i}">Fjarlægja æfingu</button></div>` : quick()}
-      ${ssOpt || ss ? `<div class="row between ssrow">${ssOpt ? `<select data-ss="${i}" aria-label="Setja ${esc(e.name)} í superset með annarri æfingu"><option value="">${ss ? 'Bæta æfingu í supersettið…' : 'Superset með…'}</option>${ssOpt}</select>` : '<span></span>'}${ss ? `<button class="linkbtn" data-act="ssout" data-e="${i}">Taka úr superset</button>` : ''}</div>` : ''}
     </div>` : ''}
-  </div>`;
+  </div>${i < E.length - 1 ? `<button class="sslink" data-act="sslink" data-e="${i}" aria-pressed="${linked}" aria-label="${linked ? 'Superset: ' + esc(e.name) + ' og ' + esc(E[i + 1].name) + '. Ýttu til að taka í sundur' : 'Gera superset úr ' + esc(e.name) + ' og ' + esc(E[i + 1].name)}" title="${linked ? 'Superset. Ýttu til að taka í sundur' : 'Gera superset'}">${linked ? LINK : '+'}</button>` : ''}`;
 }
 
 function exerciseStats(sessions = S.sessions) {
@@ -1194,7 +1197,7 @@ document.addEventListener('click', async ev => {
     inp.value = t.dataset.d; row.querySelector('.datebtn').firstChild.textContent = dateTxt(inp.value); pop.remove();
     inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); return; }
   if (act === 'calday') { ui.calDay = ui.calDay === t.dataset.d ? null : t.dataset.d; return render(); }
-  if (d && ['check', 'exdone', 'addset', 'delset', 'addex', 'exreset', 'exrestore', 'delex', 'ssout'].includes(act)) d.edited = true;
+  if (d && ['check', 'exdone', 'addset', 'delset', 'addex', 'exreset', 'exrestore', 'delex', 'sslink'].includes(act)) d.edited = true;
   if (act === 'check') {
     const s = e.sets[+t.dataset.s]; s.done = !s.done; persist(); return render();
   }
@@ -1204,12 +1207,16 @@ document.addEventListener('click', async ev => {
   if (act === 'exreset') { const b = e.base || baseOf(e.target); e.sets = Array.from({ length: b.n }, () => ({ kg: b.kg, reps: b.reps, done: true })); ui.perSet = false; toast('Sett aftur eins og prógrammið'); }
   if (act === 'exrestore') { const day = allDays().find(x => x.id === d.dayId), fresh = makeDraft(day).entries; d.entries = fresh.map(f => d.entries.find(x => x.name === f.name) || f).concat(d.entries.filter(x => !fresh.some(f => f.name === x.name))); ui.openEx = null; }
   if (act === 'delset') { e.sets.pop(); }
-  if (act === 'ssout') { const E = d.entries, i = +t.dataset.e, g = e.ss; delete e.ss;   // æfing úr miðju supersetti fer aftur fyrir það svo hinar standi áfram saman
-    if (E[i - 1]?.ss === g && E[i + 1]?.ss === g) { E.splice(i, 1); let k = i - 1; while (E[k + 1]?.ss === g) k++; E.splice(k + 1, 0, e); }
-    ui.openEx = E.indexOf(e); }
+  if (act === 'sslink') {              // plúsinn milli æfinga: tengir þær í superset, eða tekur í sundur ef þær eru tengdar
+    const E = d.entries, i = +t.dataset.e, a = E[i], b = E[i + 1]; if (!a || !b) return;
+    if (a.ss && a.ss === b.ss) { const old = a.ss, g = 'ss' + Date.now(); for (let k = i + 1; E[k]?.ss === old; k++) E[k].ss = g; }
+    else { const g = ssRole(E, i) ? a.ss : ssRole(E, i + 1) ? b.ss : 'ss' + Date.now(), ob = ssRole(E, i + 1) ? b.ss : null;
+      if (ob && ob !== g) for (let k = i + 1; E[k]?.ss === ob; k++) E[k].ss = g;
+      a.ss = g; b.ss = g; }
+    ssTidy(E); }
   if (act === 'delex') { const kept = (d.media || []).filter(m => m.ex === e.name);   // myndir og myndbönd æfingarinnar eyðast ekki, þau færast í almenna kortið
     kept.forEach(m => { if (!m.text) m.text = e.name; delete m.ex; }); if (kept.length) toast('Myndir og myndbönd æfingarinnar eru nú í kortinu „Mynd eða myndband“');
-    d.entries.splice(+t.dataset.e, 1); ui.openEx = null; ui.perSet = false; }
+    d.entries.splice(+t.dataset.e, 1); ssTidy(d.entries); ui.openEx = null; ui.perSet = false; }
   if (act === 'addset') { const l = e.sets[e.sets.length - 1]; e.sets.push({ kg: l?.kg ?? null, reps: l?.reps ?? null, done: true }); }
   if (act === 'addex') { const name = $('#newex').value.trim(); if (!name) return toast('Skrifaðu nafn æfingar');
     const l = lastFor(name)?.sets[0]; d.entries.push({ name, target: null, sets: [{ kg: l?.kg ?? null, reps: l?.reps ?? null, done: true }] }); ui.openEx = d.entries.length - 1; ui.perSet = false; }
@@ -1571,11 +1578,6 @@ async function scanPhoto(file) {
 }
 document.addEventListener('change', async ev => {
   const t = ev.target; if (ST.gate) return;
-  if ('ss' in t.dataset) {             // superset: valda æfingin færist að þessari og þær standa saman
-    const d = S.draft, E = d?.entries, e = E?.[+t.dataset.ss], o = E?.[+t.value]; if (!e || !o || e === o) return;
-    const g = ssRole(E, +t.dataset.ss) ? e.ss : 'ss' + Date.now(); e.ss = g; o.ss = g;
-    E.splice(E.indexOf(o), 1); let k = E.indexOf(e); while (E[k + 1]?.ss === g) k++; E.splice(k + 1, 0, o);
-    ui.openEx = E.indexOf(e); d.edited = true; persist(); return render(); }
   if ('ntone' in t.dataset) { ui.ntTitle = $('#nttitle')?.value || ''; ui.ntText = $('#nttext')?.value || ''; ui.ntOne = t.value || null; return render(); }   // tilkynning á einn iðkanda
   if (t.dataset.imp) return sessionStorage.setItem('gfk-val-' + t.dataset.imp, t.value);
   if ('me' in t.dataset) { ST.me = t.value; ui = { exercise: null, pickDay: null, athlete: null, feed: 'nytt' }; persist(); return render(); }
@@ -1614,6 +1616,35 @@ document.addEventListener('change', async ev => {
   }
   persist(); render();
 });
+// Draga æfingu upp eða niður í æfingu dagsins: haldið í stafinn vinstra megin við nafnið.
+let drag = null;
+document.addEventListener('pointerdown', ev => {
+  const g = ev.target.closest?.('[data-grip]'); if (!g || !S.draft || drag) return;
+  const el = g.closest('.ex'), box = el.parentElement, items = [...box.children].filter(x => x.matches('.ex[data-exi]')), from = items.indexOf(el);
+  if (items.length < 2) return;
+  const top0 = el.getBoundingClientRect().top; box.classList.add('exdrag');   // opnar æfingar og plúsar fela sig á meðan
+  ev.preventDefault(); try { g.setPointerCapture(ev.pointerId); } catch (e) {}
+  const R = items.map(x => x.getBoundingClientRect());
+  drag = { el, box, items, from, to: from, id: ev.pointerId, y0: ev.clientY + scrollY + (R[from].top - top0), tops: R.map(r => r.top + scrollY), hs: R.map(r => r.height) };
+  el.classList.add('exmove'); el.style.transform = `translateY(${top0 - R[from].top}px)`;
+});
+document.addEventListener('pointermove', ev => {
+  const D = drag; if (!D || ev.pointerId !== D.id) return;
+  const dy = ev.clientY + scrollY - D.y0, c = D.tops[D.from] + dy + D.hs[D.from] / 2; let to = D.from;
+  D.items.forEach((x, i) => { const mid = D.tops[i] + D.hs[i] / 2; if (i < D.from && c < mid) to = Math.min(to, i); if (i > D.from && c > mid) to = Math.max(to, i); });
+  D.to = to; D.el.style.transform = `translateY(${dy}px)`;
+  D.items.forEach((x, i) => { if (i !== D.from) x.style.transform = i >= to && i < D.from ? `translateY(${D.hs[D.from]}px)` : i <= to && i > D.from ? `translateY(${-D.hs[D.from]}px)` : ''; });
+  if (ev.clientY < 90) scrollBy(0, -14); else if (ev.clientY > innerHeight - 130) scrollBy(0, 14);
+});
+const dragEnd = ev => {
+  const D = drag; if (!D || ev.pointerId !== D.id) return; drag = null;
+  const E = S.draft?.entries || [], open = E[ui.openEx];
+  if (D.to !== D.from && ev.type === 'pointerup' && E.length === D.items.length) { const [m] = E.splice(D.from, 1); E.splice(D.to, 0, m);
+    const a = E[D.to - 1], b = E[D.to + 1]; if (a?.ss && a.ss === b?.ss) m.ss = a.ss; else delete m.ss;   // sleppt inni í supersetti: æfingin verður hluti af því
+    ssTidy(E); S.draft.edited = true; persist(); }
+  ui.openEx = open ? E.indexOf(open) : null; render();
+};
+document.addEventListener('pointerup', dragEnd); document.addEventListener('pointercancel', dragEnd);
 document.addEventListener('focusin', ev => { if (ev.target.matches('.field input')) ev.target.select(); });
 document.addEventListener('toggle', ev => { const w = ev.target.dataset?.pw; if (w != null && ev.target.open) ui.planWeek = +w; }, true);
 window.addEventListener('hashchange', () => { if (ST.gate) return; tab = location.hash.slice(1) || 'idag'; render(); });

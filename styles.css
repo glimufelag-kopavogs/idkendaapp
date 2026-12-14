@@ -69,13 +69,18 @@ nav#tabs button[aria-current="page"] { color: var(--accent); font-weight: 800; }
 .exsum b { color: var(--accent); font-variant-numeric: tabular-nums; }
 .bwrow { margin-top: 8px; gap: 10px; }
 .bwrow .field { flex: 1; }
+.exrow.g3 { grid-template-columns: auto 1fr 48px; gap: 10px; }
+.exgrip { min-width: 36px; height: 46px; padding: 0 6px; display: grid; place-items: center; border-radius: 12px; border: 1.5px solid var(--hair); background: var(--paper); font-weight: 800; font-size: .9rem; font-variant-numeric: tabular-nums; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.ex.ss .exgrip { border-color: var(--accent); color: var(--accent); }
+.sslink { display: grid; place-items: center; width: 32px; height: 32px; margin: -2px auto -14px; padding: 0; position: relative; z-index: 2; border-radius: 50%; border: 1.5px solid var(--hair); background: var(--card); color: var(--ink-2); font: inherit; font-weight: 800; font-size: 1.1rem; line-height: 1; cursor: pointer; }
+.sslink[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.exdrag .exbody, .exdrag .sslink { display: none; }
+.exdrag .ex { transition: transform .12s; }
+.exdrag .ex.exmove { transition: none; position: relative; z-index: 5; background: var(--card); box-shadow: 0 8px 22px rgba(0, 0, 0, .2); border-radius: 12px; }
+.exdrag .exgrip { cursor: grabbing; }
+.exl { display: inline-block; min-width: 1.6em; margin-right: 6px; font-weight: 800; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .ex.ss { border-left: 3px solid var(--accent); padding-left: 10px; }
-.ex.ssm, .ex.ssl { border-top: 0; padding-top: 6px; }
-.sslabel { font-size: .7rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
-.ssrow { margin-top: 10px; gap: 10px; }
-.ssrow select { flex: 1; min-width: 0; }
 table.plan tr.ss td:first-child { border-left: 3px solid var(--accent); padding-left: 8px; }
-table.plan tr.ssm td, table.plan tr.ssl td { border-top-color: transparent; }
 .ex.exdone .exhead h3, .ex.exdone .exsum b { color: var(--ink-2); }
 .exbody { margin-top: 10px; }
 .quick { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 8px 0; }
