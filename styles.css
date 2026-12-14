@@ -321,6 +321,7 @@ u.k-miss { background: none; border: 1.5px dashed var(--ink-2); }
 .datebtn { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 44px; padding: 0 12px; border-radius: 12px; border: 1.5px solid var(--ink); background: var(--paper); color: var(--ink); font: inherit; font-weight: 700; text-align: left; }
 
 .exsum b .chg, .chg { color: var(--cond); }
+.field input.chg, input.text.chg { color: var(--cond); border-color: var(--cond); }
 
 /* Litakóðun eftir gerð æfingar: lyftingar, þol, glíma (sömu litir og í dagatalinu) */
 details.lg.k-lift .lgdate, details.lg.k-cond .lgdate, details.lg.k-bjj .lgdate { color: #fff; }

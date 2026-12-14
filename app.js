@@ -324,22 +324,28 @@ const LINK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke
 const planRows = (items, hints) => items.map((it, i) => { const r = ssRole(items, i); return `<tr${r ? ` class="ss ss${r}"` : ''}><td><b class="exl">${exLabels(items)[i]}</b>${nm(it)}${hints && hint(it) ? `<br><span class="sub">${esc(hint(it))}</span>` : ''}</td><td>${esc(targetText(it))}</td></tr>`; }).join('');
 const lastBw = () => [...S.sessions].sort((a, b) => b.date.localeCompare(a.date)).find(x => x.bw != null)?.bw ?? null;   // síðasta skráða líkamsþyngd
 const bwRow = s => s.bw != null ? `<tr><td>Líkamsþyngd</td><td>${fmt(s.bw)} kg</td></tr>` : '';
+function chgMark(i) {                // uppfærir rauða litinn á reitum lyftu um leið og slegið er inn
+  const e = S.draft?.entries[i]; if (!e?.target) return; const b = e.base || baseOf(e.target), d = diffs(e);
+  document.querySelectorAll(`[data-q][data-e="${i}"]`).forEach(el => el.classList.toggle('chg', !!d[el.dataset.q]));
+  document.querySelectorAll(`[data-f][data-e="${i}"]`).forEach(el => el.classList.toggle('chg', !sameV(e.sets[+el.dataset.s]?.[el.dataset.f], b[el.dataset.f])));
+}
 function exBlock(e, i) {
   const E = S.draft?.entries || [], ss = ssRole(E, i), lab = exLabels(E)[i], linked = ss === 'f' || ss === 'm';
   const last = lastFor(e.name), open = ui.openEx === i, all = e.sets.length > 0 && e.sets.every(x => x.done), some = e.sets.filter(x => x.done).length;
   const lastTxt = last ? `Síðast: ${last.sets.length}×${last.sets[0].reps}` + (last.sets[0].kg != null ? ` · ${fmt(Math.max(...last.sets.map(s => s.kg || 0)))} kg` : '') : 'Þú hefur ekki skráð þessa æfingu áður';
   const perSet = open && (ui.perSet || !uniform(e.sets));
+  const D = diffs(e) || {}, B = e.target ? e.base || baseOf(e.target) : null, off = (s, f) => B && !sameV(s[f], B[f]) ? ' class="chg"' : '';   // reitur sem víkur frá prógramminu er rauður
   const mine = (S.draft?.media || []).filter(m => m.ex === e.name);
   const rows = () => e.sets.map((s, j) => `<div class="set${s.done ? ' done' : ''}">
       <span class="n">${j + 1}</span>
-      <label class="field"><input inputmode="numeric" data-f="reps" data-e="${i}" data-s="${j}" value="${fmt(s.reps)}" aria-label="${esc(e.name)}, sett ${j + 1}, endurtekningar"><span>×</span></label>
-      <label class="field"><input inputmode="decimal" data-f="kg" data-e="${i}" data-s="${j}" value="${fmt(s.kg)}" aria-label="${esc(e.name)}, sett ${j + 1}, kíló"><span>kg</span></label>
+      <label class="field"><input${off(s, 'reps')} inputmode="numeric" data-f="reps" data-e="${i}" data-s="${j}" value="${fmt(s.reps)}" aria-label="${esc(e.name)}, sett ${j + 1}, endurtekningar"><span>×</span></label>
+      <label class="field"><input${off(s, 'kg')} inputmode="decimal" data-f="kg" data-e="${i}" data-s="${j}" value="${fmt(s.kg)}" aria-label="${esc(e.name)}, sett ${j + 1}, kíló"><span>kg</span></label>
       <button class="check" data-act="check" data-e="${i}" data-s="${j}" aria-pressed="${s.done}" aria-label="Sett ${j + 1} búið">✓</button>
     </div>`).join('') + `<div class="row between"><button class="linkbtn" data-act="addset" data-e="${i}">+ Bæta við setti</button>${e.sets.length > 1 ? `<button class="linkbtn" data-act="delset" data-e="${i}">− Fjarlægja sett</button>` : ''}</div>`;
   const quick = () => `<div class="quick">
-      <label><span class="sub">Sett</span><input class="text" inputmode="numeric" data-q="n" data-e="${i}" value="${e.sets.length}" aria-label="${esc(e.name)}, fjöldi setta"></label>
-      <label><span class="sub">Endurt.</span><input class="text" inputmode="numeric" data-q="reps" data-e="${i}" value="${fmt(e.sets[0]?.reps)}" aria-label="${esc(e.name)}, endurtekningar"></label>
-      <label><span class="sub">Kíló</span><input class="text" inputmode="decimal" data-q="kg" data-e="${i}" value="${fmt(e.sets[0]?.kg)}" aria-label="${esc(e.name)}, kíló"></label>
+      <label><span class="sub">Sett</span><input class="text${D.n ? ' chg' : ''}" inputmode="numeric" data-q="n" data-e="${i}" value="${e.sets.length}" aria-label="${esc(e.name)}, fjöldi setta"></label>
+      <label><span class="sub">Endurt.</span><input class="text${D.reps ? ' chg' : ''}" inputmode="numeric" data-q="reps" data-e="${i}" value="${fmt(e.sets[0]?.reps)}" aria-label="${esc(e.name)}, endurtekningar"></label>
+      <label><span class="sub">Kíló</span><input class="text${D.kg ? ' chg' : ''}" inputmode="decimal" data-q="kg" data-e="${i}" value="${fmt(e.sets[0]?.kg)}" aria-label="${esc(e.name)}, kíló"></label>
     </div>
     <div class="row between"><button class="linkbtn" data-act="perset" data-e="${i}">Settin voru ólík</button><button class="linkbtn" data-act="delex" data-e="${i}">Fjarlægja æfingu</button></div>`;
   return `<div class="ex${all ? ' exdone' : ''}${ss ? ' ss ss' + ss : ''}" data-exi="${i}">
@@ -1475,13 +1481,13 @@ document.addEventListener('input', ev => {
     return;
   }
   if (t.dataset.f) { S.draft.edited = true; S.draft.entries[+t.dataset.e].sets[+t.dataset.s][t.dataset.f] = num(t.value); persist(); const el = $('#sum-' + t.dataset.e); if (el) el.innerHTML = setsHtml(S.draft.entries[+t.dataset.e]);
-    const e = S.draft.entries[+t.dataset.e], ch = !!e.target && changed(e); $('#chg-' + t.dataset.e)?.toggleAttribute('hidden', !ch); $('#rst-' + t.dataset.e)?.toggleAttribute('hidden', !ch); }
+    const e = S.draft.entries[+t.dataset.e], ch = !!e.target && changed(e); $('#chg-' + t.dataset.e)?.toggleAttribute('hidden', !ch); $('#rst-' + t.dataset.e)?.toggleAttribute('hidden', !ch); chgMark(+t.dataset.e); }
   else if (t.dataset.q) {             // ein lína á æfingu: breytingin gildir um öll settin
     const e = S.draft.entries[+t.dataset.e], q = t.dataset.q, v = num(t.value);
     if (q === 'n') { const n = Math.round(v || 0); if (n >= 1 && n <= 30) { const l = e.sets[0] || { kg: null, reps: null, done: false }; e.sets = Array.from({ length: n }, (_, k) => e.sets[k] || { kg: l.kg, reps: l.reps, done: l.done }); } }
     else e.sets.forEach(x => x[q] = v);
     persist(); const el = $('#sum-' + t.dataset.e); if (el) el.innerHTML = setsHtml(e);
-    const ch = !!e.target && changed(e); $('#chg-' + t.dataset.e)?.toggleAttribute('hidden', !ch); $('#rst-' + t.dataset.e)?.toggleAttribute('hidden', !ch);
+    const ch = !!e.target && changed(e); $('#chg-' + t.dataset.e)?.toggleAttribute('hidden', !ch); $('#rst-' + t.dataset.e)?.toggleAttribute('hidden', !ch); chgMark(+t.dataset.e);
   }
   else if ('note' in t.dataset) { S.draft.note = t.value; persist(); }
   else if ('bw' in t.dataset) { S.draft.bw = num(t.value); S.draft.edited = true; persist(); }   // líkamsþyngd dagsins, fylgir æfingunni
