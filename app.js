@@ -949,10 +949,20 @@ const ntHit = (n, id, group, elite) => n.idkandi_id ? n.idkandi_id === id : n.ho
 const ntRead = (n, id) => NT.read.some(r => r.tilkynning_id === n.id && r.idkandi_id === id);
 const ntDate = t => dstr(iso(new Date(t)));
 const ntBody = n => n.texti ? `<p style="white-space:pre-line;margin:8px 0 0;font-size:.92rem">${esc(n.texti)}</p>` : '';
-function noticeCard() {                // iðkandi: ólesnar tilkynningar efst, eldri í lista
-  const a = cur(), list = (NT?.list || []).filter(n => !n.fjarlaegd && ntHit(n, a.id, a.profile.group, a.profile.elite));
-  const fresh = list.filter(n => !ntRead(n, a.id)), old = list.filter(n => ntRead(n, a.id));
-  return fresh.map(n => `<div class="card notice"><div class="row between"><h2>${esc(n.titill)}</h2><span class="sub">${n.idkandi_id ? 'Til þín · ' : ''}${ntDate(n.stofnad)}</span></div>${ntBody(n)}
+// Fókus vikunnar: tilkynning með fyrirsögn sem byrjar á „Fókus vikunnar“. Sú nýjasta (innan 8 daga) er sýnd sem sérstakt spjald
+// með tölusettum línum og helst uppi alla vikuna, líka eftir að hún er lesin. Eldri fókus fer í listann með öðrum tilkynningum.
+const FOKUS = 'Fókus vikunnar', isFocus = n => (n.titill || '').trim().toLowerCase().startsWith(FOKUS.toLowerCase());
+function focusCard(n, a) {
+  const L = (n.texti || '').split(/\n+/).map(x => x.replace(/^\s*(\d+[.)]|[-•*])\s*/, '').trim()).filter(Boolean), read = ntRead(n, a.id);
+  return `<div class="card notice"><div class="row between"><h2>${esc(n.titill)}</h2><span class="sub">${read ? 'Lesið ✓ · ' : ''}${ntDate(n.stofnad)}</span></div>
+      <ol class="focus">${L.map((x, i) => `<li><i>${i + 1}</i><span>${esc(x)}</span></li>`).join('')}</ol>
+      ${read || acting() ? '' : `<button class="btn block" style="margin-top:10px" data-act="ntread" data-id="${esc(n.id)}">Lesið</button>`}</div>`;
+}
+function noticeCard() {                // iðkandi: fókus vikunnar og ólesnar tilkynningar efst, eldri í lista
+  const a = cur(), all = (NT?.list || []).filter(n => !n.fjarlaegd && ntHit(n, a.id, a.profile.group, a.profile.elite));
+  const fk = all.find(n => isFocus(n) && Date.now() - new Date(n.stofnad) < 8 * 864e5), list = all.filter(n => n !== fk);   // listinn er nýjast fyrst
+  const fresh = list.filter(n => !ntRead(n, a.id) && !isFocus(n)), old = list.filter(n => ntRead(n, a.id) || isFocus(n));
+  return (fk ? focusCard(fk, a) : '') + fresh.map(n => `<div class="card notice"><div class="row between"><h2>${esc(n.titill)}</h2><span class="sub">${n.idkandi_id ? 'Til þín · ' : ''}${ntDate(n.stofnad)}</span></div>${ntBody(n)}
       ${acting() ? '' : `<button class="btn block" style="margin-top:10px" data-act="ntread" data-id="${esc(n.id)}">Lesið</button>`}</div>`).join('') +
     (old.length ? `<details class="card notice"><summary class="row between"><h2>Tilkynningar</h2><span class="sub">${old.length}</span></summary>
       ${old.map(n => `<div class="note"><div class="row between"><b>${esc(n.titill)}</b><span class="sub">${n.idkandi_id ? 'Til þín · ' : ''}${ntDate(n.stofnad)}</span></div>${ntBody(n)}</div>`).join('')}</details>` : '');
@@ -963,7 +973,8 @@ function noticeAdmin() {               // þjálfari: senda á hóp og sjá hver
     <div class="chips" role="group" aria-label="Hverjir fá tilkynninguna" style="margin-top:10px">${['Afrekshópur', 'Allir', ...GROUPS()].map(x => `<button class="chip" data-act="ntgroup" data-v="${esc(x)}" aria-pressed="${!one && x === grp}">${esc(x)}</button>`).join('')}</div>
     <select data-ntone aria-label="Senda á einn iðkanda" style="margin-top:10px"><option value="">Eða einn iðkandi…</option>${ev.map(x => `<option value="${esc(x.id)}" ${x.id === one?.id ? 'selected' : ''}>${esc(x.name)}${x.elite ? ' · Afrekshópur' : ''}</option>`).join('')}</select>
     <input class="text" id="nttitle" value="${esc(ui.ntTitle || '')}" placeholder="Fyrirsögn" aria-label="Fyrirsögn" maxlength="120" style="width:100%;height:44px;margin-top:10px">
-    <textarea id="nttext" placeholder="Texti" aria-label="Texti tilkynningar" maxlength="4000">${esc(ui.ntText || '')}</textarea>
+    <button class="linkbtn" data-act="ntfocus" style="padding:6px 0 0">Fókus vikunnar: þrír punktar, einn í hverri línu</button>
+    <textarea id="nttext" placeholder="${isFocus({ titill: ui.ntTitle }) ? 'Einn punktur í hverri línu, mest þrír' : 'Texti'}" aria-label="Texti tilkynningar" maxlength="4000">${esc(ui.ntText || '')}</textarea>
     <button class="btn primary block" style="margin-top:10px" data-act="ntsend">Senda á ${esc(grp)}</button>
     ${list.map(n => { const A = ev.filter(x => ntHit(n, x.id, x.group, x.elite)), U = A.filter(x => !ntRead(n, x.id)).sort((p, q) => abc(p.name, q.name));
       return `<details class="note"><summary class="row between"><span class="grow"><b>${esc(n.titill)}</b><br><span class="sub">${esc(who(n))} · ${ntDate(n.stofnad)}</span></span><span class="tag">${n.idkandi_id ? (U.length ? 'Ólesið' : 'Lesið') : `${A.length - U.length}/${A.length} lesið`}</span></summary>
@@ -1356,6 +1367,7 @@ document.addEventListener('click', async ev => {
   if (act === 'batchcancel') ui.batch = null;
   if (act === 'batchsave') { if (!ui.saving) saveBatch(); return; }
   if (act === 'ntgroup') { ui.ntTitle = $('#nttitle')?.value || ''; ui.ntText = $('#nttext')?.value || ''; ui.ntGroup = t.dataset.v; ui.ntOne = null; return render(); }
+  if (act === 'ntfocus') { ui.ntText = $('#nttext')?.value || ''; ui.ntTitle = FOKUS; render(); $('#nttext')?.focus(); return; }
   if (act === 'ntsend') {
     const title = $('#nttitle').value.trim(), text = $('#nttext').value.trim(), one = ST.athletes.find(x => x.id === ui.ntOne), grp = one ? one.profile.name : ui.ntGroup || 'Afrekshópur';
     if (!title) { toast('Skrifaðu fyrirsögn'); $('#nttitle').focus(); return; }
@@ -1724,3 +1736,5 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && ST
   };
   check(); document.addEventListener('visibilitychange', check); setInterval(check, 180000);
 })();
+
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__nt = x => { NT = x; render(); };   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
