@@ -352,9 +352,7 @@ function exBlock(e, i) {
       <button class="check" data-act="exdone" data-e="${i}" aria-pressed="${all}" aria-label="${esc(e.name)} búin">✓</button>
     </div>
     ${open ? `<div class="exbody">
-      ${e.target ? `<div class="note orig"><b>Úr prógramminu:</b> ${esc(targetText(e.target))}${hint(e.target) ? ' · ' + esc(hint(e.target)) : ''}
-        <div class="sub" style="margin-top:4px">Ef þú breytir sér þjálfarinn það, og upprunalega talan stendur áfram hér.</div>
-        <button class="linkbtn" data-act="exreset" data-e="${i}" id="rst-${i}" ${changed(e) ? '' : 'hidden'}>Setja aftur eins og prógrammið</button></div>` : ''}
+      ${e.target ? `<button class="linkbtn" data-act="exreset" data-e="${i}" id="rst-${i}" style="padding:0" ${changed(e) ? '' : 'hidden'}>Setja aftur eins og prógrammið (${esc(targetText(e.target))})</button>` : ''}
       <div class="sub" style="margin-top:8px">${esc(lastTxt)}</div>
       ${mediaGrid(mine, true)}
       <label class="btn small block" style="margin:10px 0 4px">Bæta við mynd eða myndbandi
