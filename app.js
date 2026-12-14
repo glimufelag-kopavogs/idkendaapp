@@ -196,7 +196,7 @@ function viewLiftWeeks() {
   all.forEach(x => { k += x.w.days.length; last[x.blk] = k - 1; });
   const PW = all.filter(x => last[x.blk] >= ni), hasCd = PW.some(x => x.left != null);   // klárað prógram hverfur héðan, æfingarnar eru áfram í dagbókinni
   return head('Lyftingar', esc(S.plan.title)) + `
-    ${!live && days.length ? '' : `<div class="card"><div class="row between"><h2>Í dag</h2><span class="sub">${dstr(iso(new Date()), true)}</span></div>
+    ${!live && days.length ? '' : `<div class="card"><div class="row between"><h2>Í dag</h2><span class="row" style="gap:10px"><span class="sub">${dstr(iso(new Date()), true)}</span>${live ? '<button class="xbtn" data-act="liftdrop" aria-label="Taka æfinguna af deginum" title="Taka æfinguna af deginum">×</button>' : ''}</span></div>
       ${live ? `<p style="margin:8px 0 0"><b>${esc(live.title)}</b></p>
         <div class="sub">${live.entries.length} ${live.entries.length === 1 ? 'æfing' : 'æfingar'} · ekki búið að ljúka</div>
         <button class="btn primary block" style="margin-top:10px" data-act="liftgo">Halda áfram með æfinguna</button>`
@@ -1253,6 +1253,11 @@ document.addEventListener('click', async ev => {
   }
   if (act === 'liftday') { ui.liftDay = ui.liftDay === t.dataset.id && !t.dataset.open ? null : t.dataset.id; render(); $('#liftpanel')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
   if (act === 'liftback') { ui.liftDay = null; ui.lift = null; window.scrollTo(0, 0); }
+  if (act === 'liftdrop') {            // x á „Í dag“: æfingin fer af deginum, ekkert er skráð í dagbók
+    if (!d) return; const n = d.media?.length || 0;
+    if (!confirm(`Taka „${d.title}“ af deginum í dag?\n\nÞað sem þú hefur slegið inn${n ? ' og myndir sem þú settir inn' : ''} hverfur. Æfingin er áfram í prógramminu.`)) return;
+    (d.media || []).forEach(m => mediaDel(m.id)); S.draft = null; ui.pickDay = null; ui.lift = null; ui.openEx = null; persist(); toast('Æfingin er farin af deginum');
+  }
   if (act === 'liftgo') { ui.pickDay = S.draft?.key || null; ui.lift = 'skra'; window.scrollTo(0, 0); }
   if (act === 'liftadd' || act === 'liftfree') {
     const id = act === 'liftfree' ? 'frjals' : t.dataset.id;

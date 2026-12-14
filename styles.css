@@ -283,6 +283,7 @@ ul.watch li:first-child { border-top: 0; }
 /* Dagbók: breyta og eyða æfingu */
 .lgacts { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--hair); }
 .linkbtn.danger { color: var(--cond); }
+.xbtn { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 1.5px solid var(--hair); background: var(--paper); color: var(--ink-2); font: inherit; font-size: 1.2rem; font-weight: 700; line-height: 1; cursor: pointer; }
 .sesedit .ex { padding: 12px 0; }
 .edrow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; align-items: center; }
 
