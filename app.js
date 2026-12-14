@@ -54,7 +54,7 @@ function baseOf(it) {               // það sem æfingin byrjar með: prógramm
 function makeDraft(day) {
   return { key: day.id, dayId: day.id, title: day.title, date: iso(new Date()), note: '', media: [],
     entries: day.items.map(it => { const base = baseOf(it);
-      return { name: it.name, target: it, base, sets: Array.from({ length: base.n }, () => ({ kg: base.kg, reps: base.reps, done: true })) };
+      return { name: it.name, target: it, base, ...(it.ss ? { ss: 'p-' + it.ss } : {}), sets: Array.from({ length: base.n }, () => ({ kg: base.kg, reps: base.reps, done: true })) };
     }) };
 }
 function currentDraft() {
@@ -85,7 +85,7 @@ function diffs(e) {                // hvað víkur frá upphaflegu: fjöldi sett
   return { n: e.sets.length !== b.n, reps: e.sets.some(x => !sameV(x.reps, b.reps)), kg: e.sets.some(x => !sameV(x.kg, b.kg)) };
 }
 const origDay = id => cur().planOrig?.weeks.flatMap(w => w.days).find(d => d.id === id) || null;
-const itemsKey = d => JSON.stringify(d.items.map(it => [it.name, it.sets, it.sr || it.reps, it.pct || null, it.w || null]));
+const itemsKey = d => JSON.stringify(d.items.map(it => [it.name, it.sets, it.sr || it.reps, it.pct || null, it.w || null, it.ss || null]));
 
 // ---------- Skjáir ----------
 const pauseOf = plan => plan?.pause && plan.pause.until >= iso(new Date()) ? plan.pause : null;   // þjálfari setti lyftingaplanið í hlé
@@ -225,7 +225,7 @@ function liftPanel(id) {             // felligluggi undir vikunni: æfingin sem 
       <div class="sub">Vika ${vdOf(day)?.[0] ?? progWeeks().find(x => x.w.n === w.n)?.pw ?? esc(w.n)} · dagur ${dayNo(day, nr - 1)}</div>
       ${w.note ? `<div class="note">${esc(w.note)}</div>` : ''}
       ${was ? `<div class="note">Þú kláraðir þessa æfingu ${dstr(was.date, true).replace(/\.$/, '')}.</div>` : ''}
-      <table class="plan" style="margin-top:8px">${day.items.map(it => `<tr><td>${nm(it)}${hint(it) ? `<br><span class="sub">${esc(hint(it))}</span>` : ''}</td><td>${esc(targetText(it))}</td></tr>`).join('')}</table>
+      <table class="plan" style="margin-top:8px">${planRows(day.items, true)}</table>
       ${other ? `<div class="note orig">Þú ert með aðra æfingu í gangi í dag (${esc(S.draft.title)}). Ef þú bætir þessari við kemur hún í staðinn.</div>` : ''}
       <button class="btn primary block" style="margin-top:12px" data-act="liftadd" data-id="${esc(id)}">Bæta æfingunni við daginn í dag</button>
     </div>`;
@@ -253,7 +253,7 @@ function viewToday() {
         ${dateField('data-date', d.date)}</label>
       ${(() => { const o = day && origDay(day.id); if (!o || itemsKey(o) === itemsKey(day)) return '';
         return `<details class="note orig"><summary><b>Þessari æfingu var breytt í prógramminu${S.plan.edited ? ' ' + dstr(S.plan.edited).replace(/\.$/, '') : ''}.</b> <span class="linkbtn" style="padding:0">Sjá upprunalegu</span></summary>
-          <table class="plan">${o.items.map(it => `<tr><td>${nm(it)}</td><td>${esc(targetText(it))}</td></tr>`).join('')}</table></details>`; })()}
+          <table class="plan">${planRows(o.items)}</table></details>`; })()}
       ${(() => { const gone = day ? day.items.filter(it => !d.entries.some(e => e.name === it.name)) : []; if (!gone.length) return '';
         return `<div class="note orig"><b>Sleppt úr prógramminu:</b> ${gone.map(it => `${esc(it.name)} (${esc(targetText(it))})`).join(', ')}<br><button class="linkbtn" data-act="exrestore">Setja aftur inn</button></div>`; })()}
       ${d.entries.length ? '<div class="sub" style="margin-top:8px">Allar æfingar eru merktar búnar. Taktu hakið af þeirri sem þú kláraðir ekki. Ýttu á æfinguna til að breyta þyngd, settum eða endurtekningum, eða til að gera superset.</div>' : ''}
@@ -313,6 +313,8 @@ const setsText = e => e.sets.some(x => x.reps != null || x.kg != null) ? summ(e.
 // Superset: æfingar sem standa saman með sama „ss“. f = fyrsta, m = í miðju, l = síðasta. Stök æfing með ss telst ekki.
 const ssRole = (E, i) => { const g = E[i]?.ss; if (!g) return ''; const a = E[i - 1]?.ss === g, b = E[i + 1]?.ss === g; return a && b ? 'm' : a ? 'l' : b ? 'f' : ''; };
 const ssRows = (E, cell) => E.map((e, i) => { const r = ssRole(E, i); return `<tr${r ? ` class="ss ss${r}"` : ''}><td>${esc(e.name)}${r === 'f' ? ' <span class="tag">Superset</span>' : ''}</td><td>${cell(e)}</td></tr>`; }).join('');
+// Lyftur dags í plani sem töflulínur; lyftur með sama „ss“ sem standa saman eru superset frá þjálfara.
+const planRows = (items, hints) => items.map((it, i) => { const r = ssRole(items, i); return `<tr${r ? ` class="ss ss${r}"` : ''}><td>${nm(it)}${r === 'f' ? ' <span class="tag">Superset</span>' : ''}${hints && hint(it) ? `<br><span class="sub">${esc(hint(it))}</span>` : ''}</td><td>${esc(targetText(it))}</td></tr>`; }).join('');
 function exBlock(e, i) {
   const E = S.draft?.entries || [], ss = ssRole(E, i), ssOpt = E.map((o, j) => j === i || (ss && o.ss === e.ss && ssRole(E, j)) ? '' : `<option value="${j}">${esc(o.name)}</option>`).join('');
   const last = lastFor(e.name), open = ui.openEx === i, all = e.sets.length > 0 && e.sets.every(x => x.done), some = e.sets.filter(x => x.done).length;
@@ -766,10 +768,10 @@ function planCard() {
       ${S.plan.edited ? `<div class="note">Þú breyttir prógramminu ${dstr(S.plan.edited)} · ${cur().planOrig ? '<button class="linkbtn" data-act="perestore">Sækja upprunalega prógrammið aftur</button>' : ''}</div>
         ${cur().planOrig ? `<details class="note orig"><summary><b>Sjá upprunalega prógrammið</b> <span class="sub">eins og þjálfarinn setti það</span></summary>
           ${cur().planOrig.weeks.map(w => { const now = S.plan.weeks.flatMap(x => x.days); return `<div class="pe-day">${esc(w.label)}</div>` + w.days.map(od => { const nd = now.find(x => x.id === od.id), diff = !nd || itemsKey(nd) !== itemsKey(od);
-            return `<div class="sub" style="margin-top:8px">${esc(od.title)} ${diff ? '<span class="tag warn">Breytt</span>' : ''}</div><table class="plan">${od.items.map(it => `<tr><td>${nm(it)}</td><td>${esc(targetText(it))}</td></tr>`).join('')}</table>`; }).join(''); }).join('')}</details>` : ''}` : ''}
+            return `<div class="sub" style="margin-top:8px">${esc(od.title)} ${diff ? '<span class="tag warn">Breytt</span>' : ''}</div><table class="plan">${planRows(od.items)}</table>`; }).join(''); }).join('')}</details>` : ''}` : ''}
       <ul class="sub" style="padding-left:18px">${S.plan.rules.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
       ${S.plan.weeks.map(w => `<details class="ex"><summary class="row between"><h3>${esc(w.label)}</h3><span class="sub">${w.days.filter(d => doneIds().has(d.id)).length}/${w.days.length} búnar</span></summary>
-        ${w.days.map(d => `<div class="sub" style="margin-top:10px">${esc(d.title)}</div><table class="plan">${d.items.map(it => `<tr><td>${nm(it)}</td><td>${esc(targetText(it))}</td></tr>`).join('')}</table>`).join('')}</details>`).join('')}
+        ${w.days.map(d => `<div class="sub" style="margin-top:10px">${esc(d.title)}</div><table class="plan">${planRows(d.items)}</table>`).join('')}</details>`).join('')}
     </div>`;
   return `<div class="card"><h2>Breyta prógrammi</h2>
       <div class="sub">Breyttu æfingum, settum, endurtekningum og þyngd. „85 %“ reiknast út frá max-tölunni þinni, „60 kg“ er föst þyngd. Þjálfarinn sér að þú breyttir. Upprunalega prógrammið geymist: þú getur alltaf skoðað það eða sótt það aftur.</div>
