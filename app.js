@@ -532,10 +532,15 @@ function compRows() {                // dagbók: stórmót fram undan og vikur f
     return `<div class="row between"><span><b>${esc(c.name || 'Mót')}</b> <span class="sub">${dstr(c.date, true).replace(/\.$/, '')}</span></span><span class="sub">${n ? `<i class="wkcd">${n}</i> ${n === 1 ? 'vika' : 'vikur'}` : 'Mótsvika'}</span></div>`; }).join('');
 }
 const WD = ['mán', 'þri', 'mið', 'fim', 'fös', 'lau', 'sun'];
-function weekStrip() {               // vikan mín: mán. til sun., punktur á hvern dag sem æfing var skráð (lyftingar, þol, glíma)
-  const m = monday(new Date()), today = iso(new Date()), all = [...S.sessions.filter(s => !s.skipped), ...bjjLog()];
-  return `<div class="wkstrip">${WD.map((d, i) => { const dt = iso(addDays(m, i)), L = all.filter(s => s.date === dt);
-    return `<div class="${dt === today ? 'today' : ''}" aria-label="${d} ${+dt.slice(8)}: ${L.length} ${L.length === 1 ? 'æfing' : 'æfingar'}"><span>${d}</span><b>${+dt.slice(8)}</b><em>${L.map(s => `<i class="${s.glima ? 'g' : s.cond ? 'c' : 'l'}"></i>`).join('')}</em></div>`; }).join('')}</div>`;
+const WDL = ['Mánudagur', 'Þriðjudagur', 'Miðvikudagur', 'Fimmtudagur', 'Föstudagur', 'Laugardagur', 'Sunnudagur'], WKK = [['l', 'Lyftingar'], ['c', 'Þol'], ['g', 'Glíma']];
+const wkPlan = () => { const p = cur().weekPlan; return p?.vika === iso(monday(new Date())) ? p.d || {} : {}; };
+function weekStrip() {               // vikan mín: mán. til sun. Iðkandinn setur æfingar á daga (punktalínuhringur); hringurinn fyllist þegar æfingin er skráð
+  const m = monday(new Date()), today = iso(new Date()), all = [...S.sessions.filter(s => !s.skipped), ...bjjLog()], P = wkPlan(), sel = ui.wkDay;
+  return `<div class="wkstrip">${WD.map((d, i) => { const dt = iso(addDays(m, i)), left = all.filter(s => s.date === dt).map(s => s.glima ? 'g' : s.cond ? 'c' : 'l'), pl = [...(P[i] || '')];
+    const marks = pl.map(k => { const j = left.indexOf(k); if (j < 0) return `<i class="${k} plan"></i>`; left.splice(j, 1); return `<i class="${k}"></i>`; }).concat(left.map(k => `<i class="${k}"></i>`));
+    return `<button data-act="wkday" data-i="${i}" class="${dt === today ? 'today' : ''}" aria-pressed="${sel === i}" aria-label="${WDL[i]} ${+dt.slice(8)}: ${pl.length} áætlaðar, ${marks.length - pl.filter((k, n) => marks[n].includes('plan')).length} skráðar"><span>${d}</span><b>${+dt.slice(8)}</b><em>${marks.join('')}</em></button>`; }).join('')}</div>` +
+    (sel != null ? `<div class="wkpick"><span class="sub">${WDL[sel]}</span>${WKK.map(([k, t]) => `<button class="chip" data-act="wkset" data-k="${k}" aria-pressed="${(P[sel] || '').includes(k)}">${t}</button>`).join('')}</div>`
+      : Object.values(P).some(Boolean) ? '' : '<div class="sub wkhint">Ýttu á dag til að setja æfingu á hann.</div>');
 }
 // Stöðutékk: þrjár spurningar á viku (1–5). Geymt á iðkandanum; aðeins hann og þjálfari sjá svörin.
 const TEKK = [['svefn', 'Svefn', 'slæmur', 'góður'], ['orka', 'Orka á æfingum', 'lítil', 'mikil'], ['eymsli', 'Eymsli eða verkir', 'engin', 'mikil']];
@@ -1412,6 +1417,9 @@ document.addEventListener('click', async ev => {
   if (act === 'batchcancel') ui.batch = null;
   if (act === 'batchsave') { if (!ui.saving) saveBatch(); return; }
   if (act === 'ntgroup') { ui.ntTitle = $('#nttitle')?.value || ''; ui.ntText = $('#nttext')?.value || ''; ui.ntGroup = t.dataset.v; ui.ntOne = null; return render(); }
+  if (act === 'wkday') { const i = +t.dataset.i; ui.wkDay = ui.wkDay === i ? null : i; return render(); }
+  if (act === 'wkset') { const me = cur(), d = { ...wkPlan() }, k = t.dataset.k, v = d[ui.wkDay] || '';
+    d[ui.wkDay] = v.includes(k) ? v.replace(k, '') : v + k; me.weekPlan = { vika: iso(monday(new Date())), d }; persist(); return render(); }
   if (act === 'tekkedit') { ui.tekk = { ...(cur().checkins || []).find(c => c.vika === tekkWeek()) }; return render(); }
   if (act === 'tekk') {
     ui.tekk = { ...(ui.tekk || {}), [t.dataset.k]: +t.dataset.n };
