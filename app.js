@@ -188,7 +188,7 @@ const cdText = (n, comp) => n == null || n < 0 ? '' : n === 0 ? `Mótsvika${comp
 // Lyftingar: yfirlit yfir allar vikur. Iðkandinn velur dag, skoðar æfinguna og bætir henni við daginn í dag.
 function viewLiftWeeks() {
   const done = doneIds(), next = nextDay()?.id, dr = S.draft, days = allDays();
-  const touched = dr && (dr.added || dr.note || dr.media?.length);   // eldri sjálfvirk drög sem ekkert var gert við teljast ekki
+  const touched = dr && (dr.added || dr.edited || dr.note || dr.media?.length);   // eldri sjálfvirk drög sem ekkert var gert við teljast ekki
   const live = touched && (dr.key === 'frjals' || days.some(x => x.id === dr.key)) ? dr : null;
   const all = progWeeks(), ni = nextIndex(), last = {}; let k = 0;
   all.forEach(x => { k += x.w.days.length; last[x.blk] = k - 1; });
@@ -198,12 +198,12 @@ function viewLiftWeeks() {
       ${live ? `<p style="margin:8px 0 0"><b>${esc(live.title)}</b></p>
         <div class="sub">${live.entries.length} ${live.entries.length === 1 ? 'æfing' : 'æfingar'} · ekki búið að ljúka</div>
         <button class="btn primary block" style="margin-top:10px" data-act="liftgo">Halda áfram með æfinguna</button>`
-      : `<div class="sub" style="margin-top:6px">Engin æfing valin. Veldu dag hér fyrir neðan og bættu æfingunni við daginn í dag.</div>`}</div>`}
+      : `<div class="sub" style="margin-top:6px">Engin æfing valin. Veldu dag hér fyrir neðan.</div>`}</div>`}
     ${!days.length || (live && live.key === next) ? '' : (() => { const nd = days.find(x => x.id === next), nr = nd ? dayNo(nd, nd.week.days.findIndex(x => x.id === nd.id)) : 0, npw = nd ? vdOf(nd)?.[0] ?? PW.find(x => x.w.n === nd.week.n)?.pw : 0;
       return `<div class="card"><div class="row between"><h2>Næsta æfing</h2><span class="sub">${days.filter(x => done.has(x.id)).length}/${days.length} búnar</span></div>
       ${nd ? `<p style="margin:8px 0 0"><b>${esc(nd.title)}</b></p>
         <div class="sub">Vika ${npw} · dagur ${nr} · ${nd.items.length} ${nd.items.length === 1 ? 'æfing' : 'æfingar'}: ${nd.items.map(it => nm(it)).join(' · ')}</div>
-        <button class="btn primary block" style="margin-top:10px" data-act="liftday" data-id="${esc(nd.id)}" data-open="1">Opna æfinguna</button>`
+        <button class="btn primary block" style="margin-top:10px" data-act="liftadd" data-id="${esc(nd.id)}">Opna æfinguna</button>`
       : '<div class="sub" style="margin-top:6px">Prógrammið er búið. Vel gert.</div>'}</div>`; })()}
     <h2 class="h">${esc(PW[0]?.name || S.plan.title)}</h2>
     <div class="weeks">${PW.map(({ w, name, first, pw, left, comp }, wi) => { const open = w.days.some(x => x.id === ui.liftDay), cd = cdText(left, comp);
@@ -217,7 +217,7 @@ function viewLiftWeeks() {
 function liftPanel(id) {             // felligluggi undir vikunni: æfingin sem var valin
   const day = allDays().find(x => x.id === id), w = day.week, nr = w.days.findIndex(x => x.id === id) + 1;
   const was = [...S.sessions].sort((a, b) => b.date.localeCompare(a.date)).find(x => x.dayId === id && !x.skipped);
-  const other = S.draft && S.draft.key !== id && (S.draft.added || S.draft.note || S.draft.media?.length);
+  const other = S.draft && S.draft.key !== id && (S.draft.added || S.draft.edited || S.draft.note || S.draft.media?.length);
   return `<div class="wkpanel" id="liftpanel">
       <div class="row between"><h3>${esc(day.title)}</h3><button class="linkbtn" data-act="liftday" data-id="${esc(id)}" aria-label="Loka æfingunni" style="padding:0">Loka</button></div>
       <div class="sub">Vika ${vdOf(day)?.[0] ?? progWeeks().find(x => x.w.n === w.n)?.pw ?? esc(w.n)} · dagur ${dayNo(day, nr - 1)}</div>
@@ -225,8 +225,8 @@ function liftPanel(id) {             // felligluggi undir vikunni: æfingin sem 
       ${day.vigtun ? '<div class="note">Vigtun: skráðu líkamsþyngdina þína með æfingunni.</div>' : ''}
       ${was ? `<div class="note">Þú kláraðir þessa æfingu ${dstr(was.date, true).replace(/\.$/, '')}.</div>` : ''}
       <table class="plan" style="margin-top:8px">${planRows(day.items, true)}</table>
-      ${other ? `<div class="note orig">Þú ert með aðra æfingu í gangi í dag (${esc(S.draft.title)}). Ef þú bætir þessari við kemur hún í staðinn.</div>` : ''}
-      <button class="btn primary block" style="margin-top:12px" data-act="liftadd" data-id="${esc(id)}">Bæta æfingunni við daginn í dag</button>
+      ${other ? `<div class="note orig">Þú ert með aðra æfingu í gangi í dag (${esc(S.draft.title)}). Ef þú skráir þessa kemur hún í staðinn.</div>` : ''}
+      <button class="btn primary block" style="margin-top:12px" data-act="liftadd" data-id="${esc(id)}">Skrá æfinguna</button>
     </div>`;
 }
 function viewToday() {
@@ -1259,10 +1259,13 @@ document.addEventListener('click', async ev => {
   if (act === 'liftgo') { ui.pickDay = S.draft?.key || null; ui.lift = 'skra'; window.scrollTo(0, 0); }
   if (act === 'liftadd' || act === 'liftfree') {
     const id = act === 'liftfree' ? 'frjals' : t.dataset.id;
-    if (S.draft && S.draft.key !== id) S.draft = null;
+    if (S.draft && S.draft.key !== id) {   // önnur æfing í gangi: spyrja áður en hún víkur
+      const o = S.draft;
+      if ((o.added || o.edited || o.note || o.media?.length) && !confirm(`Þú ert með aðra æfingu í gangi (${o.title}).\n\nEf þú opnar þessa hverfur það sem þú hefur slegið inn í hina.`)) return;
+      (o.media || []).forEach(m => mediaDel(m.id)); S.draft = null;
+    }
     ui.pickDay = id; ui.liftDay = null; ui.lift = 'skra'; ui.openEx = null; ui.perSet = false; window.scrollTo(0, 0);
-    currentDraft().added = true; persist();   // valin af iðkanda: birtist undir „Í dag“ þar til henni er lokið
-    toast(act === 'liftfree' ? 'Frjáls æfing sett á daginn í dag' : 'Æfingin er komin á daginn í dag');
+    const nd = currentDraft(); if (act === 'liftfree') nd.added = true; persist();   // æfing úr prógramminu sést undir „Í dag“ um leið og einhverju er breytt í henni, eins og í þolæfingum er ekkert sérstakt skref
   }
   if (act === 'finish') {
     const entries = d.entries.map(x => ({ name: x.name, sets: x.sets.filter(s => s.done).map(s => ({ kg: s.kg, reps: s.reps, done: true })), ...(x.ss ? { ss: x.ss } : {}), ...(x.target && changed(x) ? { orig: targetText(x.target) } : {}) })).filter(x => x.sets.length);
