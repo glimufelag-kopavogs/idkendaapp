@@ -519,9 +519,19 @@ function compCard() {                // dagbók: stórmót fram undan og vikur f
   return `<div class="card comps">${L.map(c => { const n = Math.round((monOf(c.date) - monOf(today)) / 6048e5);
     return `<div class="row between"><span><b>${esc(c.name || 'Mót')}</b> <span class="sub">${dstr(c.date, true).replace(/\.$/, '')}</span></span><span class="sub">${n ? `<i class="wkcd">${n}</i> ${n === 1 ? 'vika' : 'vikur'}` : 'Mótsvika'}</span></div>`; }).join('')}</div>`;
 }
+function weekCard() {                // dagbók: áætlun vikunnar. Einn hringur á hverja æfingu í vikunni sem er í gangi; hann fyllist þegar æfingin er skráð
+  const rows = [], dots = (ids, done, k) => `<span class="dots ${k}" role="img" aria-label="${ids.filter(x => done.has(x)).length} af ${ids.length} æfingum búnar">${ids.map(x => `<i class="${done.has(x) ? 'on' : ''}"></i>`).join('')}</span>`;
+  if (S.plan?.weeks?.length) { const nx = nextDay()?.id, x = progWeeks().find(x => x.w.days.some(d => d.id === nx));
+    if (x) rows.push([x.name || S.plan.title, x.pw ? 'V' + x.pw : '', dots(x.w.days.map(d => d.id), doneIds(), 'lf')]); }
+  const C = condOf();
+  if (C?.weeks?.length) { const done = condDone(), w = C.weeks.find(w => w.days.some(d => !done.has(d.id)));
+    if (w) rows.push([C.title.split(' · ')[0], 'V' + w.n, dots(w.days.map(d => d.id), done, 'cond')]); }
+  if (!rows.length) return '';
+  return `<div class="card comps">${rows.map(([n, v, d]) => `<div class="row between"><span><b>${esc(n)}</b> <span class="sub">${esc(v)}</span></span>${d}</div>`).join('')}</div>`;
+}
 function viewLog() {
   const gl = bjjLog();
-  if (!S.sessions.length && !gl.length) return head('Dagbók', 'Engin æfing skráð enn') + compCard() + missCard() + `<div class="card sub">Skráðu fyrstu æfinguna undir „Prógröm“.</div>`;
+  if (!S.sessions.length && !gl.length) return head('Dagbók', 'Engin æfing skráð enn') + weekCard() + compCard() + missCard() + `<div class="card sub">Skráðu fyrstu æfinguna undir „Prógröm“.</div>`;
   const by = exerciseStats();
   const names = Object.keys(by).sort((a, b) => by[b].length - by[a].length);
   const sessions = [...S.sessions, ...gl].sort((a, b) => b.date.localeCompare(a.date));
@@ -567,7 +577,7 @@ function viewLog() {
       <div class="card"><ul class="list">${g.items.map(logRow).join('')}</ul></div>`).join('') +
       (sessions.length > max ? `<button class="btn block" data-act="logmore">Sýna eldri æfingar (${sessions.length - max})</button>` : '');
   }
-  return head('Dagbók', trained.length ? `Síðasta æfing ${dstr(trained[0].date, true)}` : 'Engin æfing skráð enn') + compCard() + missCard() + `
+  return head('Dagbók', trained.length ? `Síðasta æfing ${dstr(trained[0].date, true)}` : 'Engin æfing skráð enn') + weekCard() + compCard() + missCard() + `
     <div class="stats">
       <div class="stat"><b>${trained.length}</b><span>æfingar alls</span></div>
       <div class="stat"><b>${recent}</b><span>síðustu 4 vikur</span></div>
