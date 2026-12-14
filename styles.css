@@ -67,6 +67,13 @@ nav#tabs button[aria-current="page"] { color: var(--accent); font-weight: 800; }
 .exhead h3 { margin: 0 0 2px; }
 .exsum { display: block; font-size: .9rem; }
 .exsum b { color: var(--accent); font-variant-numeric: tabular-nums; }
+.ex.ss { border-left: 3px solid var(--accent); padding-left: 10px; }
+.ex.ssm, .ex.ssl { border-top: 0; padding-top: 6px; }
+.sslabel { font-size: .7rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.ssrow { margin-top: 10px; gap: 10px; }
+.ssrow select { flex: 1; min-width: 0; }
+table.plan tr.ss td:first-child { border-left: 3px solid var(--accent); padding-left: 8px; }
+table.plan tr.ssm td, table.plan tr.ssl td { border-top-color: transparent; }
 .ex.exdone .exhead h3, .ex.exdone .exsum b { color: var(--ink-2); }
 .exbody { margin-top: 10px; }
 .quick { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 8px 0; }

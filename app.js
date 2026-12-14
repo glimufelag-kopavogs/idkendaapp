@@ -256,7 +256,7 @@ function viewToday() {
           <table class="plan">${o.items.map(it => `<tr><td>${nm(it)}</td><td>${esc(targetText(it))}</td></tr>`).join('')}</table></details>`; })()}
       ${(() => { const gone = day ? day.items.filter(it => !d.entries.some(e => e.name === it.name)) : []; if (!gone.length) return '';
         return `<div class="note orig"><b>Sleppt úr prógramminu:</b> ${gone.map(it => `${esc(it.name)} (${esc(targetText(it))})`).join(', ')}<br><button class="linkbtn" data-act="exrestore">Setja aftur inn</button></div>`; })()}
-      ${d.entries.length ? '<div class="sub" style="margin-top:8px">Allar æfingar eru merktar búnar. Taktu hakið af þeirri sem þú kláraðir ekki. Ýttu á æfinguna til að breyta þyngd, settum eða endurtekningum.</div>' : ''}
+      ${d.entries.length ? '<div class="sub" style="margin-top:8px">Allar æfingar eru merktar búnar. Taktu hakið af þeirri sem þú kláraðir ekki. Ýttu á æfinguna til að breyta þyngd, settum eða endurtekningum, eða til að gera superset.</div>' : ''}
       ${d.entries.map((e, i) => exBlock(e, i)).join('') || '<div class="sub" style="margin-top:8px">Bættu við æfingunum sem þú tókst, eða sendu bara mynd.</div>'}
       <div class="ex">
         <div class="row"><input class="text grow" id="newex" placeholder="Bæta við æfingu, t.d. Dýfur" aria-label="Nafn æfingar">
@@ -310,7 +310,11 @@ function setsHtml(e) {              // samantekt á línu æfingar; það sem vi
   return w(d.n, e.sets.length) + '×' + w(d.reps, esc(fmt(x.reps))) + (x.kg != null ? ' @ ' + w(d.kg, esc(fmt(x.kg)) + ' kg') : '');
 }
 const setsText = e => e.sets.some(x => x.reps != null || x.kg != null) ? summ(e.sets) : `${e.sets.length} sett, ekkert fyllt út`;
+// Superset: æfingar sem standa saman með sama „ss“. f = fyrsta, m = í miðju, l = síðasta. Stök æfing með ss telst ekki.
+const ssRole = (E, i) => { const g = E[i]?.ss; if (!g) return ''; const a = E[i - 1]?.ss === g, b = E[i + 1]?.ss === g; return a && b ? 'm' : a ? 'l' : b ? 'f' : ''; };
+const ssRows = (E, cell) => E.map((e, i) => { const r = ssRole(E, i); return `<tr${r ? ` class="ss ss${r}"` : ''}><td>${esc(e.name)}${r === 'f' ? ' <span class="tag">Superset</span>' : ''}</td><td>${cell(e)}</td></tr>`; }).join('');
 function exBlock(e, i) {
+  const E = S.draft?.entries || [], ss = ssRole(E, i), ssOpt = E.map((o, j) => j === i || (ss && o.ss === e.ss && ssRole(E, j)) ? '' : `<option value="${j}">${esc(o.name)}</option>`).join('');
   const last = lastFor(e.name), open = ui.openEx === i, all = e.sets.length > 0 && e.sets.every(x => x.done), some = e.sets.filter(x => x.done).length;
   const lastTxt = last ? `Síðast: ${last.sets.length}×${last.sets[0].reps}` + (last.sets[0].kg != null ? ` · ${fmt(Math.max(...last.sets.map(s => s.kg || 0)))} kg` : '') : 'Þú hefur ekki skráð þessa æfingu áður';
   const perSet = open && (ui.perSet || !uniform(e.sets));
@@ -327,7 +331,8 @@ function exBlock(e, i) {
       <label><span class="sub">Kíló</span><input class="text" inputmode="decimal" data-q="kg" data-e="${i}" value="${fmt(e.sets[0]?.kg)}" aria-label="${esc(e.name)}, kíló"></label>
     </div>
     <div class="row between"><button class="linkbtn" data-act="perset" data-e="${i}">Settin voru ólík</button><button class="linkbtn" data-act="delex" data-e="${i}">Fjarlægja æfingu</button></div>`;
-  return `<div class="ex${all ? ' exdone' : ''}">
+  return `<div class="ex${all ? ' exdone' : ''}${ss ? ' ss ss' + ss : ''}">
+    ${ss === 'f' ? '<div class="sslabel">Superset</div>' : ''}
     <div class="exrow">
       <button class="exhead" data-act="exopen" data-e="${i}" aria-expanded="${open}">
         <h3>${nm(e.target, e.name)} <span class="tag warn" id="chg-${i}" ${e.target && changed(e) ? '' : 'hidden'}>Breytt</span>${!e.target && S.draft?.dayId ? ' <span class="tag">Aukaæfing</span>' : ''}</h3>
@@ -344,6 +349,7 @@ function exBlock(e, i) {
       <label class="btn small block" style="margin:10px 0 4px">Bæta við mynd eða myndbandi
         <input type="file" accept="image/*,video/*" multiple data-media data-ex="${i}" hidden></label>
       ${perSet ? rows() + `<div class="row between" style="margin-top:6px"><span></span><button class="linkbtn" data-act="delex" data-e="${i}">Fjarlægja æfingu</button></div>` : quick()}
+      ${ssOpt || ss ? `<div class="row between ssrow">${ssOpt ? `<select data-ss="${i}" aria-label="Setja ${esc(e.name)} í superset með annarri æfingu"><option value="">${ss ? 'Bæta æfingu í supersettið…' : 'Superset með…'}</option>${ssOpt}</select>` : '<span></span>'}${ss ? `<button class="linkbtn" data-act="ssout" data-e="${i}">Taka úr superset</button>` : ''}</div>` : ''}
     </div>` : ''}
   </div>`;
 }
@@ -441,7 +447,7 @@ function logRow(s) {
       <span class="lgmain"><b>${esc(s.title)}</b><span class="sub">${esc(meta)}</span></span>
       ${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
     <div class="lgbody">
-      ${ed ? sesEditForm(ed) : `${n ? `<table class="plan">${s.entries.map(e => `<tr><td>${esc(e.name)}</td><td>${esCell(e)}</td></tr>`).join('')}</table>` : ''}
+      ${ed ? sesEditForm(ed) : `${n ? `<table class="plan">${ssRows(s.entries, esCell)}</table>` : ''}
       ${mediaGrid(s.media, false, s.id)}
       ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
       ${s.coach ? `<div class="note coach"><b>Þjálfari:</b> ${esc(s.coach.text)}</div>` : ''}
@@ -1027,7 +1033,7 @@ function coachSession(a, x, feed) {
     <summary class="row between"><span class="grow"><b>${esc(feed ? a.name : x.title)}</b> ${x.cond ? '<span class="tag">Þol</span> ' : ''}${x.skipped ? '<span class="tag warn">Komst ekki</span> ' : ''}${isNew ? '<span class="tag pr">Nýtt</span>' : ''}${x.edited ? ' <span class="tag">Breytt eftir á</span>' : ''}<br>
       <span class="sub">${esc((feed ? x.title + ' · ' : '') + (x.cond ? [x.plan, condRes(x.res)].filter(Boolean).join(' · ') : x.skipped ? (x.kind ? kindTxt(x.kind) + ' · ' : '') + 'Ástæða: ' + x.reason : x.entries.map(e => e.name).join(' · ') || 'Mynd send'))}${x.media?.length ? ` · 📎 ${x.media.length}` : ''}</span></span>
       <span class="sub">${dstr(x.date, true)}</span></summary>
-    <table class="plan">${x.entries.map(e => `<tr><td>${esc(e.name)}</td><td>${esCell(e)}</td></tr>`).join('')}</table>
+    <table class="plan">${ssRows(x.entries, esCell)}</table>
     ${mediaGrid(x.media, false)}
     ${x.cond ? `<table class="plan"><tr><td>Samkvæmt prógrammi</td><td>${esc(x.plan || '')}</td></tr><tr><td>Skráð</td><td>${esc(condRes(x.res) || 'Engar tölur')}</td></tr></table>` : ''}
     ${x.skipped ? `<div class="note"><b>${esc(a.name)} komst ekki á æfingu${x.kind ? ' (' + esc(kindTxt(x.kind).toLowerCase()) + ')' : ''}.</b> Ástæða: ${esc(x.reason)}</div>` : ''}
@@ -1181,7 +1187,7 @@ document.addEventListener('click', async ev => {
     inp.value = t.dataset.d; row.querySelector('.datebtn').firstChild.textContent = dateTxt(inp.value); pop.remove();
     inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); return; }
   if (act === 'calday') { ui.calDay = ui.calDay === t.dataset.d ? null : t.dataset.d; return render(); }
-  if (d && ['check', 'exdone', 'addset', 'delset', 'addex', 'exreset', 'exrestore', 'delex'].includes(act)) d.edited = true;
+  if (d && ['check', 'exdone', 'addset', 'delset', 'addex', 'exreset', 'exrestore', 'delex', 'ssout'].includes(act)) d.edited = true;
   if (act === 'check') {
     const s = e.sets[+t.dataset.s]; s.done = !s.done; persist(); return render();
   }
@@ -1191,6 +1197,9 @@ document.addEventListener('click', async ev => {
   if (act === 'exreset') { const b = e.base || baseOf(e.target); e.sets = Array.from({ length: b.n }, () => ({ kg: b.kg, reps: b.reps, done: true })); ui.perSet = false; toast('Sett aftur eins og prógrammið'); }
   if (act === 'exrestore') { const day = allDays().find(x => x.id === d.dayId), fresh = makeDraft(day).entries; d.entries = fresh.map(f => d.entries.find(x => x.name === f.name) || f).concat(d.entries.filter(x => !fresh.some(f => f.name === x.name))); ui.openEx = null; }
   if (act === 'delset') { e.sets.pop(); }
+  if (act === 'ssout') { const E = d.entries, i = +t.dataset.e, g = e.ss; delete e.ss;   // æfing úr miðju supersetti fer aftur fyrir það svo hinar standi áfram saman
+    if (E[i - 1]?.ss === g && E[i + 1]?.ss === g) { E.splice(i, 1); let k = i - 1; while (E[k + 1]?.ss === g) k++; E.splice(k + 1, 0, e); }
+    ui.openEx = E.indexOf(e); }
   if (act === 'delex') { const kept = (d.media || []).filter(m => m.ex === e.name);   // myndir og myndbönd æfingarinnar eyðast ekki, þau færast í almenna kortið
     kept.forEach(m => { if (!m.text) m.text = e.name; delete m.ex; }); if (kept.length) toast('Myndir og myndbönd æfingarinnar eru nú í kortinu „Mynd eða myndband“');
     d.entries.splice(+t.dataset.e, 1); ui.openEx = null; ui.perSet = false; }
@@ -1235,7 +1244,7 @@ document.addEventListener('click', async ev => {
     toast(act === 'liftfree' ? 'Frjáls æfing sett á daginn í dag' : 'Æfingin er komin á daginn í dag');
   }
   if (act === 'finish') {
-    const entries = d.entries.map(x => ({ name: x.name, sets: x.sets.filter(s => s.done).map(s => ({ kg: s.kg, reps: s.reps, done: true })), ...(x.target && changed(x) ? { orig: targetText(x.target) } : {}) })).filter(x => x.sets.length);
+    const entries = d.entries.map(x => ({ name: x.name, sets: x.sets.filter(s => s.done).map(s => ({ kg: s.kg, reps: s.reps, done: true })), ...(x.ss ? { ss: x.ss } : {}), ...(x.target && changed(x) ? { orig: targetText(x.target) } : {}) })).filter(x => x.sets.length);
     const media = d.media || [];
     if (!entries.length && !media.length) return toast('Hakaðu við sett eða bættu við mynd');
     S.sessions.push({ id: 's-' + Date.now(), date: d.date, dayId: d.dayId, title: d.title, note: d.note, entries, media, seen: acting() });   // það sem þjálfari skráir sjálfur telst skoðað
@@ -1553,6 +1562,11 @@ async function scanPhoto(file) {
 }
 document.addEventListener('change', async ev => {
   const t = ev.target; if (ST.gate) return;
+  if ('ss' in t.dataset) {             // superset: valda æfingin færist að þessari og þær standa saman
+    const d = S.draft, E = d?.entries, e = E?.[+t.dataset.ss], o = E?.[+t.value]; if (!e || !o || e === o) return;
+    const g = ssRole(E, +t.dataset.ss) ? e.ss : 'ss' + Date.now(); e.ss = g; o.ss = g;
+    E.splice(E.indexOf(o), 1); let k = E.indexOf(e); while (E[k + 1]?.ss === g) k++; E.splice(k + 1, 0, o);
+    ui.openEx = E.indexOf(e); d.edited = true; persist(); return render(); }
   if ('ntone' in t.dataset) { ui.ntTitle = $('#nttitle')?.value || ''; ui.ntText = $('#nttext')?.value || ''; ui.ntOne = t.value || null; return render(); }   // tilkynning á einn iðkanda
   if (t.dataset.imp) return sessionStorage.setItem('gfk-val-' + t.dataset.imp, t.value);
   if ('me' in t.dataset) { ST.me = t.value; ui = { exercise: null, pickDay: null, athlete: null, feed: 'nytt' }; persist(); return render(); }
