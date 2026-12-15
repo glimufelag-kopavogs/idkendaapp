@@ -402,6 +402,15 @@ const setsText = e => e.sets.some(x => x.reps != null || x.kg != null) ? summ(e.
 // Superset: æfingar sem standa saman með sama „ss“. f = fyrsta, m = í miðju, l = síðasta. Stök æfing með ss telst ekki.
 const ssRole = (E, i) => { const g = E[i]?.ss; if (!g) return ''; const a = E[i - 1]?.ss === g, b = E[i + 1]?.ss === g; return a && b ? 'm' : a ? 'l' : b ? 'f' : ''; };
 const ssTidy = E => { const r = E.map((_, i) => ssRole(E, i)); E.forEach((e, i) => { if (!r[i]) delete e.ss; }); };   // stök æfing er ekki superset
+// Tengir æfingu i og i+1 í superset, eða tekur þær í sundur ef þær eru tengdar. Notað í skráningu og í „Breyta prógrammi“.
+function ssToggle(E, i) {
+  const a = E[i], b = E[i + 1]; if (!a || !b) return false;
+  if (a.ss && a.ss === b.ss) { const old = a.ss, g = 'ss' + Date.now(); for (let k = i + 1; E[k]?.ss === old; k++) E[k].ss = g; }
+  else { const g = ssRole(E, i) ? a.ss : ssRole(E, i + 1) ? b.ss : 'ss' + Date.now(), ob = ssRole(E, i + 1) ? b.ss : null;
+    if (ob && ob !== g) for (let k = i + 1; E[k]?.ss === ob; k++) E[k].ss = g;
+    a.ss = g; b.ss = g; }
+  ssTidy(E); return true;
+}
 // Merking æfinga: A, B, C … og A1, A2 … innan supersetts.
 function exLabels(E) { let n = -1, k = 0; return E.map((_, i) => { const r = ssRole(E, i), L = c => String.fromCharCode(65 + c % 26); if (!r) return L(++n); if (r === 'f') { n++; k = 0; } return L(n) + (++k); }); }
 const ssRows = (E, cell) => { const lab = exLabels(E); return E.map((e, i) => { const r = ssRole(E, i); return `<tr${r ? ` class="ss ss${r}"` : ''}><td><b class="exl">${lab[i]}</b>${esc(e.name)}</td><td>${cell(e)}</td></tr>`; }).join(''); };
@@ -962,7 +971,7 @@ function refFor(name) {            // hvaða max-tala á við þegar þyngd er g
 }
 function normPlan(plan) {
   for (const w of plan.weeks) for (const d of w.days) {
-    d.items = d.items.filter(it => it.name.trim());
+    d.items = d.items.filter(it => it.name.trim()); ssTidy(d.items);
     for (const it of d.items) {
       it.name = it.name.trim();
       if (it._sr) { const r = String(repsText(it)).trim(); it.reps = /^\d+$/.test(r) ? +r : null; it.sr = `${it.sets}×${r || '?'}`; }
@@ -987,17 +996,18 @@ function planCard() {
       ${S.plan.rules?.length ? `<details class="help"><summary>Reglur prógrammsins</summary><ul class="sub" style="padding-left:18px">${S.plan.rules.map(r => `<li>${esc(r)}</li>`).join('')}</ul></details>` : ''}
     </div>`;   // vikurnar sjálfar eru undir „Prógröm“
   return `<div class="card"><h2>Breyta prógrammi</h2>
-      <div class="sub">Breyttu æfingum, settum, endurtekningum og þyngd. „85 %“ reiknast út frá max-tölunni þinni, „60 kg“ er föst þyngd. Þjálfarinn sér að þú breyttir. Upprunalega prógrammið geymist: þú getur alltaf skoðað það eða sótt það aftur.</div>
+      <div class="sub">Breyttu æfingum, settum, endurtekningum og þyngd. Plúsinn milli æfinga gerir úr þeim superset. „85 %“ reiknast út frá max-tölunni þinni, „60 kg“ er föst þyngd. Þjálfarinn sér að þú breyttir. Upprunalega prógrammið geymist: þú getur alltaf skoðað það eða sótt það aftur.</div>
       ${E.weeks.map((w, wi) => `<details class="ex" data-pw="${wi}" ${ui.planWeek === wi ? 'open' : ''}><summary class="row between"><h3>${esc(w.label)}</h3><span class="sub">${w.days.length} æfingar</span></summary>
         ${w.days.map((d, di) => `<div class="pe-day">${esc(d.title)}</div>
-          ${d.items.map((it, ii) => `<div class="pe" data-pe="${wi},${di},${ii}">
+          ${ST.role === 'thjalfari' || !ST.cloud ? `<label class="row sub pe-bw"><input type="checkbox" data-pv="${wi},${di}" ${d.vigtun ? 'checked' : ''}> Vigtun: biðja um líkamsþyngd með þessari æfingu</label>` : ''}
+          ${d.items.map((it, ii) => `<div class="pe${ssRole(d.items, ii) ? ' pe-ss' : ''}" data-pe="${wi},${di},${ii}">
             <input class="text" data-pf="name" value="${esc(it.name)}" placeholder="Nafn æfingar" aria-label="Nafn æfingar">
             <div class="pe-row">
               <label class="field"><input inputmode="numeric" data-pf="sets" value="${esc(it.sets)}" aria-label="Sett, ${esc(it.name)}"><span>sett</span></label>
               <label class="field"><input data-pf="reps" value="${esc(repsText(it))}" aria-label="Endurtekningar, ${esc(it.name)}"><span>×</span></label>
               <label class="field"><input data-pf="w" value="${esc(wText(it))}" placeholder="% eða kg" aria-label="Þyngd, ${esc(it.name)}"></label>
               <button class="check del" data-act="pedel" aria-label="Fjarlægja ${esc(it.name)}">×</button>
-            </div></div>`).join('')}
+            </div></div>${ii < d.items.length - 1 ? (L => `<button class="sslink pe-link" data-act="pess" data-pe="${wi},${di},${ii}" aria-pressed="${L}" aria-label="${L ? 'Superset. Ýttu til að taka í sundur' : 'Gera superset úr þessari æfingu og þeirri næstu'}" title="${L ? 'Superset. Ýttu til að taka í sundur' : 'Gera superset'}">${L ? LINK : '+'}</button>`)(!!it.ss && it.ss === d.items[ii + 1].ss) : ''}`).join('')}
           <button class="linkbtn" data-act="peadd" data-pe="${wi},${di}">+ Bæta við æfingu</button>`).join('')}</details>`).join('')}
     </div>
     <div class="savebar"><button class="btn primary grow" data-act="pesave">Vista prógrammið</button><button class="btn" data-act="pecancel">Hætta við</button></div>`;
@@ -1457,12 +1467,7 @@ document.addEventListener('click', async ev => {
   if (act === 'exrestore') { const day = allDays().find(x => x.id === d.dayId), fresh = makeDraft(day).entries; d.entries = fresh.map(f => d.entries.find(x => x.name === f.name) || f).concat(d.entries.filter(x => !fresh.some(f => f.name === x.name))); ui.openEx = null; }
   if (act === 'delset') { e.sets.pop(); }
   if (act === 'sslink') {              // plúsinn milli æfinga: tengir þær í superset, eða tekur í sundur ef þær eru tengdar
-    const E = d.entries, i = +t.dataset.e, a = E[i], b = E[i + 1]; if (!a || !b) return;
-    if (a.ss && a.ss === b.ss) { const old = a.ss, g = 'ss' + Date.now(); for (let k = i + 1; E[k]?.ss === old; k++) E[k].ss = g; }
-    else { const g = ssRole(E, i) ? a.ss : ssRole(E, i + 1) ? b.ss : 'ss' + Date.now(), ob = ssRole(E, i + 1) ? b.ss : null;
-      if (ob && ob !== g) for (let k = i + 1; E[k]?.ss === ob; k++) E[k].ss = g;
-      a.ss = g; b.ss = g; }
-    ssTidy(E); }
+    if (!ssToggle(d.entries, +t.dataset.e)) return; }
   if (act === 'delex') { const kept = (d.media || []).filter(m => m.ex === e.name);   // myndir og myndbönd æfingarinnar eyðast ekki, þau færast í almenna kortið
     kept.forEach(m => { if (!m.text) m.text = e.name; delete m.ex; }); if (kept.length) toast('Myndir og myndbönd æfingarinnar eru nú í kortinu „Mynd eða myndband“');
     d.entries.splice(+t.dataset.e, 1); ssTidy(d.entries); ui.openEx = null; ui.perSet = false; }
@@ -1533,9 +1538,9 @@ document.addEventListener('click', async ev => {
   }
   if (act === 'planedit') { ui.planEdit = structuredClone(S.plan); ui.planWeek = Math.max(0, S.plan.weeks.findIndex(w => w.days.some(x => x.id === nextDay()?.id))); }
   if (act === 'pecancel') ui.planEdit = null;
-  if (act === 'peadd' || act === 'pedel') {
+  if (act === 'peadd' || act === 'pedel' || act === 'pess') {
     const [wi, di, ii] = t.closest('[data-pe]').dataset.pe.split(',').map(Number), items = ui.planEdit.weeks[wi].days[di].items;
-    if (act === 'pedel') items.splice(ii, 1); else items.push({ name: '', sets: 3, reps: 5, sr: '3×5', w: '', ref: null, pct: null });
+    if (act === 'pess') ssToggle(items, ii); else if (act === 'pedel') { items.splice(ii, 1); ssTidy(items); } else items.push({ name: '', sets: 3, reps: 5, sr: '3×5', w: '', ref: null, pct: null });
     ui.planWeek = wi;
   }
   if (act === 'pesave') { const me = cur(); me.planOrig ||= me.plan; me.plan = normPlan(ui.planEdit); me.plan.edited = iso(new Date()); ui.planEdit = null; freshDraft(); toast('Prógrammið vistað'); }
@@ -1765,6 +1770,7 @@ document.addEventListener('input', ev => {
     else e.sets.forEach(x => { x[f] = num(t.value); });
     return;
   }
+  if (t.dataset.pv) { const [wi, di] = t.dataset.pv.split(',').map(Number), dd = ui.planEdit.weeks[wi].days[di]; if (t.checked) dd.vigtun = true; else delete dd.vigtun; return; }   // vigtun með æfingunni
   if (t.dataset.pf) {                      // reitur í „Breyta prógrammi“
     const [wi, di, ii] = t.closest('[data-pe]').dataset.pe.split(',').map(Number), it = ui.planEdit.weeks[wi].days[di].items[ii], f = t.dataset.pf;
     if (f === 'name') it.name = t.value;
