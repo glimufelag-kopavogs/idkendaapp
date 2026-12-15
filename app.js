@@ -604,14 +604,16 @@ function sesEditForm(E) {
   </div>`;
 }
 const MISS_KINDS = ['Lyftingar', 'Þolæfingar', 'Glíma'];
+const missPlanned = () => { try { const p = wkPlan()?.[(new Date().getDay() + 6) % 7]; return typeof p === 'string' ? p : Array.isArray(p) ? p.join('') : ''; } catch (e) { return ''; } };   // æfingar sem voru áætlaðar í dag eru forvaldar
 const kindTxt = k => k === 'Conditioning' ? 'Þolæfingar' : k;   // eldri fjarvistir voru skráðar með enska heitinu
 function missCard() {               // iðkandinn skráir að hann komst ekki á æfingu tiltekinn dag
   if (!ui.miss) return `<button class="linkbtn misslink" data-act="missopen">Ég komst ekki á æfingu</button>`;
   return `<div class="card" id="misscard"><h2>Ég komst ekki á æfingu</h2>
     <label class="row" style="margin-top:10px;gap:10px"><span class="sub">Dagsetning</span>
       ${dateField('id="missdate"', iso(new Date()))}</label>
-    <label class="sub" for="misskind" style="display:block;margin-top:12px">Hvaða æfing</label>
-    <select id="misskind" style="margin-top:6px">${MISS_KINDS.map(k => `<option>${k}</option>`).join('')}</select>
+    <div class="sub" style="margin-top:12px">Hvaða æfing? Veldu eina eða fleiri.</div>
+    <div class="chips" id="misskinds">${(pl => MISS_KINDS.map((k, i) => `<button class="chip" data-act="misskind" data-k="${k}" aria-pressed="${pl.includes('lcg'[i])}">${k}</button>`).join(''))(missPlanned())}
+      <button class="chip" data-act="missall" aria-pressed="false">Allar æfingar dagsins</button></div>
     <label class="sub" for="misswhy" style="display:block;margin-top:12px">Af hverju komstu ekki?</label>
     <textarea id="misswhy" placeholder="T.d. veikindi, meiðsli, ferðalag eða próf" maxlength="500"></textarea>
     <div class="sub" style="margin-top:6px">Þjálfarinn sér þetta. Prógrammið þitt breytist ekki.</div>
@@ -1499,12 +1501,22 @@ document.addEventListener('click', async ev => {
   }
   if (act === 'missopen') { ui.miss = true; render(); $('#misswhy')?.focus(); return; }
   if (act === 'misscancel') ui.miss = false;
+  if (act === 'misskind' || act === 'missall') {   // ein, tvær eða allar æfingar dagsins; ekkert endurteiknað svo ástæðan sem er verið að skrifa haldist
+    const B = [...document.querySelectorAll('#misskinds [data-k]')];
+    if (act === 'missall') { const on = !B.every(b => b.getAttribute('aria-pressed') === 'true'); B.forEach(b => b.setAttribute('aria-pressed', on)); }
+    else t.setAttribute('aria-pressed', t.getAttribute('aria-pressed') !== 'true');
+    $('[data-act=missall]').setAttribute('aria-pressed', B.every(b => b.getAttribute('aria-pressed') === 'true'));
+    return;
+  }
   if (act === 'misssave') {
-    const why = $('#misswhy').value.trim(), date = $('#missdate').value, kind = $('#misskind').value;
+    const why = $('#misswhy').value.trim(), date = $('#missdate').value, kinds = [...document.querySelectorAll('#misskinds [data-k][aria-pressed=true]')].map(b => b.dataset.k);
+    if (!kinds.length) return toast('Veldu hvaða æfingu þú komst ekki á');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > iso(new Date())) return toast('Veldu gilda dagsetningu');
     if (why.length < 3) { toast('Skrifaðu ástæðuna'); $('#misswhy').focus(); return; }
-    S.sessions.push({ id: 's-' + Date.now(), date, title: 'Komst ekki á æfingu', skipped: true, kind, reason: why, note: '', entries: [], media: [], seen: acting() });
-    ui.miss = false; toast('Skráð í dagbókina');
+    const fresh = kinds.filter(kind => !S.sessions.some(x => x.skipped && x.date === date && kindTxt(x.kind) === kind));   // sama æfing sama dag er ekki skráð tvisvar
+    if (!fresh.length) return toast('Þetta er þegar skráð þennan dag');
+    fresh.forEach((kind, i) => S.sessions.push({ id: `s-${Date.now()}-${i}`, date, title: 'Komst ekki á æfingu', skipped: true, kind, reason: why, note: '', entries: [], media: [], seen: acting() }));
+    ui.miss = false; toast(fresh.length === 1 ? 'Skráð í dagbókina' : `${fresh.length} æfingar skráðar í dagbókina`);
   }
   if (act === 'liftday') { ui.liftDay = ui.liftDay === t.dataset.id && !t.dataset.open ? null : t.dataset.id; render(); $('#liftpanel')?.closest('.wk')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   if (act === 'liftback') { ui.liftDay = null; ui.lift = null; window.scrollTo(0, 0); }
