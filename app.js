@@ -446,7 +446,7 @@ function logRow(s) {
       <span class="tag k-bjj">Glíma</span><span class="lgarrow" aria-hidden="true">›</span></summary>
     <div class="lgbody"><div class="sub">${esc(s.prog)}. Merkt kláruð í glímuprógramminu.</div></div>
   </details></li>`;
-  if (s.cond) return `<li><details class="lg k-cond">
+  if (s.cond) return `<li><details class="lg k-cond" data-ses="${esc(s.id)}" ${ui.fbOpen === s.id ? 'open' : ''}>
     <summary><span class="lgdate"><b>${x.getDate()}</b><span>${DAY[x.getDay()].replace('.', '')}</span></span>
       <span class="lgmain"><b>${esc(s.title)}</b><span class="sub">${esc([condRes(s.res) || s.plan || '', s.media?.length ? `📎 ${s.media.length}` : ''].filter(Boolean).join(' · '))}</span></span>
       <span class="tag k-cond">Þol</span>${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
@@ -457,7 +457,7 @@ function logRow(s) {
       ${s.coach ? `<div class="note coach"><b>Þjálfari:</b> ${esc(s.coach.text)}</div>` : ''}
       <div class="row between lgacts"><span></span><button class="linkbtn danger" data-act="del" data-id="${esc(s.id)}">Eyða æfingu</button></div></div>
   </details></li>`;
-  if (s.skipped) return `<li><details class="lg">
+  if (s.skipped) return `<li><details class="lg" data-ses="${esc(s.id)}" ${ui.fbOpen === s.id ? 'open' : ''}>
     <summary><span class="lgdate skip"><b>${x.getDate()}</b><span>${DAY[x.getDay()].replace('.', '')}</span></span>
       <span class="lgmain"><b>Komst ekki á æfingu</b><span class="sub">${esc(kindTxt(s.kind) || s.title)}</span></span>
       <span class="tag">Fjarvera</span>${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
@@ -467,7 +467,7 @@ function logRow(s) {
   </details></li>`;
   const n = s.entries.length, ed = ui.editSes?.id === s.id ? ui.editSes : null;
   const meta = [n ? `${n} ${n === 1 ? 'lyfta' : 'lyftur'}` : 'Aðeins mynd', s.media?.length ? `📎 ${s.media.length}` : '', s.note ? 'athugasemd' : ''].filter(Boolean).join(' · ');
-  return `<li><details class="lg k-lift" ${ed ? 'open' : ''}>
+  return `<li><details class="lg k-lift" data-ses="${esc(s.id)}" ${ed || ui.fbOpen === s.id ? 'open' : ''}>
     <summary><span class="lgdate"><b>${x.getDate()}</b><span>${DAY[x.getDay()].replace('.', '')}</span></span>
       <span class="lgmain"><b>${esc(s.title)}</b><span class="sub">${esc(meta)}</span></span>
       ${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
@@ -1011,6 +1011,15 @@ function focusCard(n, a) {
       <ol class="focus">${L.map((x, i) => `<li><i>${i + 1}</i><span>${esc(x)}</span></li>`).join('')}</ol>
       ${read || acting() ? '' : `<button class="btn block" style="margin-top:10px" data-act="ntread" data-id="${esc(n.id)}">Lesið</button>`}</div>`;
 }
+// Nýtt frá þjálfara: endurgjöf síðustu 14 daga sem iðkandinn hefur ekki merkt lesna. Textinn sjálfur er sýndur, ekki bara merki á færslunni.
+const FB_KEY = 'gfk-endurgjof-lesin', fbKey = s => `${s.id}|${s.coach.date}|${s.coach.text.length}`, fbRead = () => new Set(JSON.parse(localStorage.getItem(FB_KEY) || '[]'));
+function coachCard() {
+  const since = iso(addDays(new Date(), -14)), read = fbRead();
+  return S.sessions.filter(s => s.coach?.text && s.coach.date >= since && !read.has(fbKey(s))).sort((a, b) => b.coach.date.localeCompare(a.coach.date)).slice(0, 3).map(s =>
+    `<div class="card fb"><div class="row between"><b>Nýtt frá þjálfara</b><span class="sub">${dstr(s.coach.date)}</span></div>
+      <p>${esc(s.coach.text)}</p>
+      <div class="row between"><button class="linkbtn" data-act="fbopen" data-id="${esc(s.id)}">${esc(s.skipped ? 'Komst ekki á æfingu' : s.title || 'Æfing')} · ${dstr(s.date).replace(/\.$/, '')} ›</button>${acting() ? '' : `<button class="btn small" data-act="fbread" data-id="${esc(s.id)}">Lesið</button>`}</div></div>`).join('');
+}
 function noticeCard() {                // iðkandi: fókus vikunnar og ólesnar tilkynningar efst, eldri í lista
   const a = cur(), all = (NT?.list || []).filter(n => !n.fjarlaegd && ntHit(n, a.id, a.profile.group, a.profile.elite));
   const fk = all.find(n => isFocus(n) && Date.now() - new Date(n.stofnad) < 8 * 864e5), list = all.filter(n => n !== fk);   // listinn er nýjast fyrst
@@ -1210,7 +1219,7 @@ function render() {
     else if (tab === 'maeting') tab = 'eg';
   }
   if (!tabs.some(t => t[0] === tab)) tab = coach ? 'hopur' : 'program';
-  $('#view').innerHTML = (acting() ? `<div class="note coach" style="margin:0 0 12px">Þú sérð appið eins og <b>${esc(cur().profile.name)}</b> sér það. Það sem þú skráir vistast á þann iðkanda. Ýttu á „Hætta“ neðst til að fara til baka.</div>` : '') + (!coach && ST.cloud && tab === 'program' ? noticeCard() : '') + VIEWS[tab]();
+  $('#view').innerHTML = (acting() ? `<div class="note coach" style="margin:0 0 12px">Þú sérð appið eins og <b>${esc(cur().profile.name)}</b> sér það. Það sem þú skráir vistast á þann iðkanda. Ýttu á „Hætta“ neðst til að fara til baka.</div>` : '') + (!coach && tab === 'program' ? coachCard() : '') + (!coach && ST.cloud && tab === 'program' ? noticeCard() : '') + VIEWS[tab]();
   if (ST.cloud && NT === undefined) loadNT();
   if (coach && ST.cloud && ui.changes === undefined) { ui.changes = null; sky.changes().then(x => { ui.changes = x; if (S.mode === 'coach') render(); }).catch(() => { ui.changes = []; }); }
   const badge = coach ? unseenCount() + (ui.changes || []).filter(c => c.nytt).length : 0;
@@ -1422,6 +1431,9 @@ document.addEventListener('click', async ev => {
   if (act === 'batchcancel') ui.batch = null;
   if (act === 'batchsave') { if (!ui.saving) saveBatch(); return; }
   if (act === 'ntgroup') { ui.ntTitle = $('#nttitle')?.value || ''; ui.ntText = $('#nttext')?.value || ''; ui.ntGroup = t.dataset.v; ui.ntOne = null; return render(); }
+  if (act === 'fbread') { const x = S.sessions.find(x => x.id === t.dataset.id); if (x?.coach) localStorage.setItem(FB_KEY, JSON.stringify([...fbRead(), fbKey(x)].slice(-200))); return render(); }
+  if (act === 'fbopen') { ui.logTab = 'aefingar'; ui.fbOpen = t.dataset.id; location.hash = '#dagbok';   // hashchange teiknar dagbókina með færsluna opna
+    setTimeout(() => document.querySelector(`details[data-ses="${CSS.escape(t.dataset.id)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 200); return; }
   if (act === 'caltoggle') { ui.calOpen = !ui.calOpen; return render(); }
   if (act === 'wkday') { const i = +t.dataset.i; ui.wkDay = ui.wkDay === i ? null : i; return render(); }
   if (act === 'wkset') { const me = cur(), d = { ...wkPlan() }, k = t.dataset.k, v = d[ui.wkDay] || '';

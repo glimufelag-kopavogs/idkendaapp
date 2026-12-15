@@ -364,6 +364,10 @@ details.lg.k-lift .lgdate span, details.lg.k-cond .lgdate span, details.lg.k-bjj
 .dots i { width: 16px; height: 16px; border-radius: 50%; border: 1.5px dashed var(--ink-2); }
 .misslink { display: block; margin: -4px 0 14px auto; padding: 4px 0; color: var(--ink-2); font-size: .85rem; font-weight: 600; }
 .stats[hidden] { display: none; }
+.card.fb { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.card.fb p { margin: 8px 0 12px; white-space: pre-line; font-size: .98rem; }
+.card.fb .sub, .card.fb .linkbtn { color: var(--paper); opacity: .8; } .card.fb .linkbtn { padding: 0; text-align: left; font-size: .82rem; }
+.card.fb .btn { background: var(--paper); color: var(--ink); border-color: var(--paper); flex: none; }
 .follow em { font-style: italic; font-weight: 800; color: var(--cond); }
 .fbars { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; align-items: end; margin-top: 12px; }
 .fbars > div { text-align: center; }
