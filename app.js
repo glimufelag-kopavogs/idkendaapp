@@ -52,6 +52,7 @@ const nextIndex = () => {            // dagurinn á eftir síðustu kláruðu æ
   return Math.max(i + 1, Math.max(0, days.findIndex(d => d.date && d.date >= today)));
 };
 const nextDay = () => allDays()[nextIndex()] || null;
+const bwDay = id => !!id && S.plan.weeks.flatMap(w => w.days)[0]?.id === id;   // vigtun: aðeins í fyrstu æfingu nýs prógramms (ákvörðun Eiðs 15.12.2026)
 
 function lastFor(name) {
   for (const s of [...S.sessions].sort((a, b) => b.date.localeCompare(a.date))) {
@@ -308,7 +309,7 @@ function liftPanel(id) {             // felligluggi undir vikunni: æfingin sem 
       <div class="row between"><h3>${esc(day.title)}</h3><button class="linkbtn" data-act="liftday" data-id="${esc(id)}" aria-label="Loka æfingunni" style="padding:0">Loka</button></div>
       <div class="sub">Vika ${vdOf(day)?.[0] ?? progWeeks().find(x => x.w.n === w.n)?.pw ?? esc(w.n)} · dagur ${dayNo(day, nr - 1)}</div>
       ${w.note ? `<div class="note">${esc(w.note)}</div>` : ''}
-      ${day.vigtun ? '<div class="note">Vigtun: skráðu líkamsþyngdina þína með æfingunni.</div>' : ''}
+      ${bwDay(day.id) ? '<div class="note">Nýtt prógram: skráðu líkamsþyngdina þína með þessari æfingu.</div>' : ''}
       ${was ? `<div class="note">Þú kláraðir þessa æfingu ${dstr(was.date, true).replace(/\.$/, '')}.</div>` : ''}
       <table class="plan" style="margin-top:8px">${planRows(day.items, true)}</table>
       ${other ? `<div class="note orig">Þú ert með aðra æfingu í gangi í dag (${esc(S.draft.title)}). Ef þú skráir þessa kemur hún í staðinn.</div>` : ''}
@@ -336,7 +337,7 @@ function viewToday() {
       ${day?.week.note ? `<div class="note">${esc(day.week.note)}</div>` : ''}
       <label class="row" style="margin-top:10px;gap:10px"><span class="sub">Dagsetning</span>
         ${dateField('data-date', d.date)}</label>
-      ${day?.vigtun ? `<label class="row bwrow"><span class="sub">Líkamsþyngd</span>
+      ${bwDay(day?.id) ? `<label class="row bwrow"><span class="sub">Líkamsþyngd</span>
         <span class="field"><input inputmode="decimal" data-bw value="${fmt(d.bw)}" placeholder="${(w => w != null ? 'síðast ' + fmt(w) : 'í dag')(lastBw())}" aria-label="Líkamsþyngd í dag, kíló"><span>kg</span></span></label>` : ''}
       ${(() => { const o = day && origDay(day.id); if (!o || itemsKey(o) === itemsKey(day)) return '';
         return `<details class="note orig"><summary><b>Þessari æfingu var breytt í prógramminu${S.plan.edited ? ' ' + dstr(S.plan.edited).replace(/\.$/, '') : ''}.</b> <span class="linkbtn" style="padding:0">Sjá upprunalegu</span></summary>
@@ -999,7 +1000,6 @@ function planCard() {
       <div class="sub">Breyttu æfingum, settum, endurtekningum og þyngd. Plúsinn milli æfinga gerir úr þeim superset. „85 %“ reiknast út frá max-tölunni þinni, „60 kg“ er föst þyngd. Þjálfarinn sér að þú breyttir. Upprunalega prógrammið geymist: þú getur alltaf skoðað það eða sótt það aftur.</div>
       ${E.weeks.map((w, wi) => `<details class="ex" data-pw="${wi}" ${ui.planWeek === wi ? 'open' : ''}><summary class="row between"><h3>${esc(w.label)}</h3><span class="sub">${w.days.length} æfingar</span></summary>
         ${w.days.map((d, di) => `<div class="pe-day">${esc(d.title)}</div>
-          ${ST.role === 'thjalfari' || !ST.cloud ? `<label class="row sub pe-bw"><input type="checkbox" data-pv="${wi},${di}" ${d.vigtun ? 'checked' : ''}> Vigtun: biðja um líkamsþyngd með þessari æfingu</label>` : ''}
           ${d.items.map((it, ii) => `<div class="pe${ssRole(d.items, ii) ? ' pe-ss' : ''}" data-pe="${wi},${di},${ii}">
             <input class="text" data-pf="name" value="${esc(it.name)}" placeholder="Nafn æfingar" aria-label="Nafn æfingar">
             <div class="pe-row">
@@ -1532,7 +1532,7 @@ document.addEventListener('click', async ev => {
     const entries = draftEntries(d);
     const media = d.media || [];
     if (!entries.length && !media.length) return toast('Hakaðu við sett eða bættu við mynd');
-    if (d.bw == null && allDays().find(x => x.id === d.dayId)?.vigtun && !confirm('Líkamsþyngdina vantar. Þjálfarinn bað um hana í dag.\n\nLjúka æfingunni án hennar?')) return;
+    if (d.bw == null && bwDay(d.dayId) && !confirm('Líkamsþyngdina vantar. Hún er skráð í byrjun á nýju prógrammi.\n\nLjúka æfingunni án hennar?')) return;
     S.sessions.push({ id: 's-' + Date.now(), date: d.date, dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), entries, media, seen: acting() });   // það sem þjálfari skráir sjálfur telst skoðað
     S.draft = null; ui.pickDay = null; ui.lift = null; ui.liftDay = null; persist(); toast('Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0);
   }
@@ -1770,7 +1770,6 @@ document.addEventListener('input', ev => {
     else e.sets.forEach(x => { x[f] = num(t.value); });
     return;
   }
-  if (t.dataset.pv) { const [wi, di] = t.dataset.pv.split(',').map(Number), dd = ui.planEdit.weeks[wi].days[di]; if (t.checked) dd.vigtun = true; else delete dd.vigtun; return; }   // vigtun með æfingunni
   if (t.dataset.pf) {                      // reitur í „Breyta prógrammi“
     const [wi, di, ii] = t.closest('[data-pe]').dataset.pe.split(',').map(Number), it = ui.planEdit.weeks[wi].days[di].items[ii], f = t.dataset.pf;
     if (f === 'name') it.name = t.value;

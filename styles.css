@@ -192,7 +192,6 @@ table.plan td:last-child { text-align: right; color: var(--ink-2); padding-left:
 .pe { margin: 8px 0 12px; }
 .pe input.text { height: 44px; font-weight: 700; }
 .pe-link { margin: -6px auto -6px; } .pe-ss { padding-left: 10px; border-left: 3px solid var(--accent); }
-.pe-bw { gap: 8px; margin: 0 0 8px; } .pe-bw input { width: 20px; height: 20px; }
 .pe-row { display: grid; grid-template-columns: 1fr 1fr 1.3fr 44px; gap: 6px; margin-top: 6px; }
 .pe-row .field input { height: 44px; font-size: 1rem; }
 .pe-row .field:nth-child(3) input { padding: 0 8px; }
