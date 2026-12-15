@@ -95,7 +95,7 @@ async function all(table) {            // Supabase skilar mest 1000 röðum í e
 const strip = s => { const { coach, seen, ...rest } = s; return 'seen' in s ? { ...rest, seen: false } : rest; };   // endurgjöf þjálfara er í sér töflu
 const fbOf = s => JSON.stringify([s.coach?.text || null, s.seen === true]);
 // Hver dálkur sér: aðeins það sem breyttist hér er sent. Annars skrifar opið app með eldra plani yfir plan sem þjálfarinn setti á meðan.
-const rowOf = a => ({ maxes: JSON.stringify(a.profile.maxes), plan: JSON.stringify(a.planOrig ? { ...a.plan, _orig: a.planOrig } : a.plan), drog: JSON.stringify(a.draft || null), glimuhak: JSON.stringify(a.bjjDone || {}), stodutekk: JSON.stringify(a.checkins || []), vikuplan: JSON.stringify(a.weekPlan || null) });
+const rowOf = a => ({ maxes: JSON.stringify(a.profile.maxes), plan: JSON.stringify(a.planOrig ? { ...a.plan, _orig: a.planOrig } : a.plan), drog: JSON.stringify(a.draft || null), glimuhak: JSON.stringify(a.bjjDone || {}), stodutekk: JSON.stringify(a.checkins || []), vikuplan: JSON.stringify(a.weekPlan || null), tholdrog: JSON.stringify(a.condDraft || null) });
 function snapshot(st) {
   const me = st.athletes.find(a => a.id === myId), fb = new Map();
   st.athletes.forEach(a => a.sessions.forEach(s => fb.set(a.id + '|' + s.id, fbOf(s))));
@@ -113,7 +113,7 @@ export async function pull() {
   const athletes = rows.sort((a, b) => a.nafn.localeCompare(b.nafn, 'is')).map(r => {
     const { _orig, ...plan } = r.plan || EMPTY_PLAN;
     return { id: r.id, role: r.hlutverk, email: r.netfang, code: r.skraningarkodi || null, linked: !!r.user_id, profile: { name: r.nafn, group: r.hopur, elite: !!r.afrek, maxes: r.maxes || {} },
-      plan, ...(_orig ? { planOrig: _orig } : {}), bjjOwn: r.glima || null, cond: r.threk || null, bjjDone: r.glimuhak || {}, draft: r.drog || null, checkins: r.stodutekk || [], weekPlan: r.vikuplan || null, attendance: r.maeting || { synced: null, items: [] },
+      plan, ...(_orig ? { planOrig: _orig } : {}), bjjOwn: r.glima || null, cond: r.threk || null, bjjDone: r.glimuhak || {}, draft: r.drog || null, checkins: r.stodutekk || [], weekPlan: r.vikuplan || null, condDraft: r.tholdrog || null, attendance: r.maeting || { synced: null, items: [] },
       sessions: lotur.filter(l => l.idkandi_id === r.id).map(l => {
         const s = { ...l.gogn, id: l.id, date: l.dags }, f = fb.get(r.id + '|' + l.id);
         if (f) { s.seen = f.sed; if (f.texti) s.coach = { text: f.texti, date: f.uppfaert.slice(0, 10), read: f.lesid || null }; }
