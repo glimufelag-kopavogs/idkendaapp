@@ -77,6 +77,9 @@ export async function addNotice(group, title, text, athleteId) { ok(await (await
 export async function removeNotice(id) { ok(await (await client()).from('tilkynningar').update({ fjarlaegd: new Date().toISOString() }).eq('id', id)); }
 export async function readNotice(id) { ok(await (await client()).from('tilkynning_lesin').upsert({ tilkynning_id: id, idkandi_id: selfId }, { onConflict: 'tilkynning_id,idkandi_id', ignoreDuplicates: true })); }
 export async function readFeedback(id) { ok(await (await client()).rpc('endurgjof_lesin', { p_lota: id })); }   // iðkandi merkir endurgjöf lesna
+// Notkunarskráning: atburðir iðkandans sjálfs (síða, hnappur, villa). Aldrei texti sem hann skrifar. Aðeins þjálfari les yfirlitið.
+export async function logEvents(rows) { if (!selfId || !rows.length) return; ok(await (await client()).from('atburdir').insert(rows.map(r => ({ ...r, idkandi_id: selfId })))); }
+export async function usage(days) { return ok(await (await client()).rpc('atburdir_yfirlit', { p_dagar: days })); }
 export async function teamWeek() { return ok(await (await client()).rpc('hopur_vikan')); }   // samtölur Afrekshópsins þessa viku, án nafna
 export async function resetLogin(id) { return ok(await (await client()).rpc('endurstilla_innskraningu', { p_id: id })); }
 export async function signOut() { await (await client()).auth.signOut(); localStorage.removeItem(MODE_KEY); }

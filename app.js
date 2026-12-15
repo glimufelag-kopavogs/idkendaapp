@@ -21,6 +21,14 @@ const MON = ['jan.', 'feb.', 'mars', 'apr.', 'maí', 'júní', 'júlí', 'ág.',
 const DAY = ['sun.', 'mán.', 'þri.', 'mið.', 'fim.', 'fös.', 'lau.'];
 const dstr = (d, withDay) => { const x = new Date(d + 'T12:00'); return (withDay ? DAY[x.getDay()] + ' ' : '') + x.getDate() + '. ' + MON[x.getMonth()]; };
 const e1rm = (kg, reps) => reps <= 1 ? kg : kg * (1 + reps / 30);
+// Notkunarskráning í hljóði: hvaða síða er opnuð, hvaða hnappur er notaður, sjálfvirk skráning og villur. Aldrei texti sem iðkandinn skrifar.
+// Aðeins í eigin iðkendasýn (ekki þjálfarasýn, ekki þegar þjálfari skoðar sem iðkandi). Sent í slumpum; ef sending bregst er því hent.
+const EVQ = []; let evPage = '';
+function track(tegund, stadur, gogn) {
+  try { if (!ST.cloud || ST.gate || !sky.logEvents || acting() || S.mode === 'coach') return;
+    EVQ.push({ tegund, stadur: String(stadur || '').slice(0, 200), ...(gogn ? { gogn } : {}), timi: new Date().toISOString() }); if (EVQ.length >= 40) flushEv(); } catch {}
+}
+function flushEv() { if (!EVQ.length) return; try { sky.logEvents(EVQ.splice(0)).catch(() => {}); } catch {} }
 const dsigs = {};                    // d.at = hvenær opna æfingin (drögin) var síðast snert; notað til að skrá gleymda æfingu sjálfkrafa
 const persist = () => {
   const k = ST.me || '', d = ST.athletes?.length ? cur()?.draft : null;
@@ -71,7 +79,7 @@ function autoLog() {                 // aðeins í eigin iðkendasýn; þjálfar
   const d = S.draft; if (!draftLive(d) || !d.at || Date.now() - d.at < AUTO_MS) return c;
   const entries = draftEntries(d), media = d.media || []; if (!entries.length && !media.length) return c;
   S.sessions.push({ id: 's-' + Date.now(), date: iso(new Date(d.at)), dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), entries, media, seen: false, auto: true });
-  S.draft = null; ui.pickDay = null; ui.lift = null; ui.liftDay = null; persist(); setTimeout(() => toast('Æfingin var skráð sjálfkrafa'), 300);
+  S.draft = null; ui.pickDay = null; ui.lift = null; ui.liftDay = null; persist(); setTimeout(() => toast('Æfingin var skráð sjálfkrafa'), 300); track('sjalfvirkt', 'lyftingar');
   return true;
 }
 function openBar(coach) {            // föst lína yfir flipunum meðan æfing er opin og iðkandinn er annars staðar í appinu
@@ -145,7 +153,7 @@ function autoCond() {                // þolæfing með mynd eða myndbandi sem 
   for (const r of skjar) for (const [k] of COND_F) if (k !== 'rpe' && r[k] != null && r[k] !== '' && (res[k] == null || res[k] === '')) res[k] = r[k];   // tölur lesnar af skjánum fylla í tóma reiti
   S.sessions.push({ id: 's-' + Date.now(), date: iso(new Date(cm.at)), cond: true, condId: day.id, title: `${day.week.label} · Æfing ${day.code} – ${day.name}`, plan: `${day.main} · RPE ${day.rpe}`, res, note: cm.note || '', entries: [], media: cm.list, ...(skjar.length ? { skjar } : {}), seen: false, auto: true });
   if (ui.condDay === cm.id) ui.condDay = null;
-  ui.condMedia = null; localStorage.removeItem(COND_KEY); persist(); setTimeout(() => toast('Þolæfingin var skráð sjálfkrafa'), 300);
+  ui.condMedia = null; localStorage.removeItem(COND_KEY); persist(); setTimeout(() => toast('Þolæfingin var skráð sjálfkrafa'), 300); track('sjalfvirkt', 'thol');
   return true;
 }
 function condMedia(id) {
@@ -1282,7 +1290,24 @@ function viewFeed() {
     <div class="card"><div class="sub">Æfingar sem iðkendur breyttu eða eyddu eftir að þær voru skráðar.</div><ul class="list">${chShow.map(changeRow).join('')}</ul>
       ${chNew.length ? '<button class="linkbtn" data-act="chseen">Merkja breytingarnar skoðaðar</button>' : ''}</div>
     <h2 class="h">Æfingar</h2>` : ''}
-    <div class="card">${show.length ? `<ul class="list">${show.map(([a, x]) => coachSession(a, x, true)).join('')}</ul>` : '<span class="sub">Engar óskoðaðar færslur. Vel gert.</span>'}</div>`;
+    <div class="card">${show.length ? `<ul class="list">${show.map(([a, x]) => coachSession(a, x, true)).join('')}</ul>` : '<span class="sub">Engar óskoðaðar færslur. Vel gert.</span>'}</div>` + usageCard();
+}
+// Notkun appsins (aðeins þjálfari): hverjir nota appið, hvað er notað mest og hvaða villur koma upp. Sótt þegar beðið er um það.
+let USE;
+const ACT_TXT = { finish: 'Ljúka lyftingaæfingu', condsave: 'Skrá þolæfingu', liftadd: 'Opna lyftingaæfingu', liftday: 'Skoða lyftingadag', liftfree: 'Frjáls æfing', condday: 'Skoða þolæfingu', exdone: 'Haka lyftu', check: 'Haka sett', addset: 'Bæta við setti', delset: 'Fjarlægja sett', addex: 'Bæta við lyftu', delex: 'Fjarlægja lyftu',
+  sesedit: 'Breyta æfingu í dagbók', sessave: 'Vista breytta æfingu', del: 'Eyða æfingu', wkday: 'Velja dag í vikunni', wkset: 'Setja æfingu á dag', tekk: 'Svara stöðutékki', tekkedit: 'Breyta stöðutékki', fbopen: 'Opna endurgjöf', fbread: 'Merkja endurgjöf lesna', caltoggle: 'Opna dagatal', calday: 'Velja dag í dagatali',
+  prog: 'Skipta um prógramm', logtab: 'Skipta um flipa í dagbók', opengo: 'Lína: opna æfingu í gangi', condgo: 'Lína: opna þolæfingu', bjjtick: 'Haka glímu', bjjuntick: 'Taka glímuhak af', miss: 'Komst ekki á æfingu', ntread: 'Merkja tilkynningu lesna', mode: 'Skipta um sýn' };
+const PG_TXT = { program: 'Prógröm', dagbok: 'Dagbók', eg: 'Ég', lyftingar: 'Lyftingar', conditioning: 'Þolæfingar', glima: 'Glíma', skra: 'skráning', aefingar: 'Æfingar', framfarir: 'Framfarir' };
+function usageCard() {
+  const U = USE, when = t => t ? dstr(iso(new Date(t)), true) + ' ' + new Date(t).toTimeString().slice(0, 5) : '';
+  const act = a => a.tegund === 'sida' ? 'Síða: ' + a.stadur.split('/').map(x => PG_TXT[x] || x).join(' › ') : a.tegund === 'sjalfvirkt' ? 'Skráð sjálfkrafa: ' + (a.stadur === 'thol' ? 'þol' : 'lyftingar') : ACT_TXT[a.stadur] || a.stadur;
+  return `<h2 class="h">Notkun appsins</h2><div class="card">${U === undefined ? `<div class="sub">Hvað strákarnir nota í appinu, hvar þeir hætta og hvaða villur koma upp. Texti sem þeir skrifa er ekki skráður.</div><button class="linkbtn" data-act="usage">Sýna síðustu 14 daga</button>`
+    : U === null ? '<span class="sub">Sæki…</span>' : U.err ? '<span class="sub">Tókst ekki að sækja notkunina.</span>'
+    : !U.idkendur.length ? '<span class="sub">Engin notkun skráð enn. Skráning hófst 15. des. 2026.</span>'
+    : `<div class="sub">Síðustu 14 dagar.</div>
+      <table class="plan use"><tr><th>Iðkandi</th><th>Síðast</th><th>Dagar</th><th>Smellir</th><th>Villur</th></tr>${U.idkendur.map(x => `<tr><td>${esc(x.nafn)}<div class="sub">${esc(x.taeki || '')}</div></td><td>${esc(when(x.sidast))}</td><td>${x.dagar}</td><td>${x.smellir}</td><td>${x.villur || ''}</td></tr>`).join('')}</table>
+      <details class="help"><summary>Hvað er notað (${U.adgerdir.length})</summary><table class="plan use"><tr><th>Aðgerð</th><th>Skipti</th><th>Iðkendur</th></tr>${U.adgerdir.map(a => `<tr><td>${esc(act(a))}</td><td>${a.n}</td><td>${a.folk}</td></tr>`).join('')}</table></details>
+      ${U.villur.length ? `<details class="help"><summary>Villur (${U.villur.length})</summary><table class="plan use"><tr><th>Villa</th><th>Skipti</th><th>Síðast</th></tr>${U.villur.map(v => `<tr><td>${esc(v.texti)}</td><td>${v.n}</td><td>${esc(when(v.sidast))}</td></tr>`).join('')}</table></details>` : ''}`}</div>`;
 }
 const TABS_COACH = [
   ['hopur', 'Hópar', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.7-3.5 3-5.5 6.5-5.5s5.800 2 6.500 5.500"/><circle cx="17" cy="9" r="2.500"/><path d="M17.500 14.500c2.200.300 3.500 1.800 4 4"/>'],
@@ -1301,6 +1326,7 @@ function render() {
     else if (tab === 'maeting') tab = 'eg';
   }
   if (!tabs.some(t => t[0] === tab)) tab = coach ? 'hopur' : 'program';
+  { const pg = tab + (tab === 'program' ? '/' + (ui.prog || 'lyftingar') + (ui.lift === 'skra' ? '/skra' : '') : tab === 'dagbok' ? '/' + (ui.logTab || 'aefingar') : ''); if (pg !== evPage) { evPage = pg; track('sida', pg); } }
   $('#view').innerHTML = (acting() ? `<div class="note coach" style="margin:0 0 12px">Þú sérð appið eins og <b>${esc(cur().profile.name)}</b> sér það. Það sem þú skráir vistast á þann iðkanda. Ýttu á „Hætta“ neðst til að fara til baka.</div>` : '') + (!coach && tab === 'program' ? coachCard() : '') + (!coach && ST.cloud && tab === 'program' ? noticeCard('new') : '') + VIEWS[tab]() + openBar(coach);
   if (ST.cloud && NT === undefined) loadNT();
   if (coach && ST.cloud && ui.changes === undefined) { ui.changes = null; sky.changes().then(x => { ui.changes = x; if (S.mode === 'coach') render(); }).catch(() => { ui.changes = []; }); }
@@ -1467,6 +1493,7 @@ document.addEventListener('click', async ev => {
     const nd = currentDraft(); if (act === 'liftfree') nd.added = true; persist();   // æfing úr prógramminu sést undir „Í dag“ um leið og einhverju er breytt í henni, eins og í þolæfingum er ekkert sérstakt skref
   }
   if (act === 'condgo') { tab = 'program'; ui.prog = 'conditioning'; ui.condDay = ui.condMedia?.id || null; history.replaceState(null, '', '#program'); render(); $('#condpanel')?.closest('.wk')?.scrollIntoView({ block: 'start' }); return; }
+  if (act === 'usage') { USE = null; render(); (sky.usage ? sky.usage(14) : Promise.reject()).then(x => { USE = x || { err: 1 }; render(); }).catch(() => { USE = { err: 1 }; render(); }); return; }
   if (act === 'opengo') { tab = 'program'; ui.prog = 'lyftingar'; ui.pickDay = S.draft?.key || null; ui.lift = 'skra'; history.replaceState(null, '', '#program'); window.scrollTo(0, 0); return render(); }
   if (act === 'finish') {
     const entries = draftEntries(d);
@@ -1897,6 +1924,11 @@ window.addEventListener('hashchange', () => { if (ST.gate) return; tab = locatio
 ST.gate ? gate() : render();
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ST.cloud && NT) loadNT(); });
+document.addEventListener('click', ev => { const t = ev.target.closest?.('[data-act]'); if (t) track('smellur', t.dataset.act, t.dataset.v || t.dataset.k ? { v: String(t.dataset.v || t.dataset.k).slice(0, 30) } : null); }, true);
+window.addEventListener('error', ev => track('villa', ev.message || 'villa'));
+window.addEventListener('unhandledrejection', ev => track('villa', String(ev.reason?.message || ev.reason || 'villa')));
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushEv(); }); window.addEventListener('pagehide', flushEv); setInterval(flushEv, 20000);
+track('opna', ((navigator.standalone || matchMedia('(display-mode: standalone)').matches) ? 'app' : 'vafri') + ' · ' + ((navigator.userAgent.match(/iPhone|iPad|Android|Macintosh|Windows/) || ['annað'])[0]), { w: innerWidth });
 const autoTick = () => { try { if (!document.hidden && autoLog()) render(); } catch {} };
 document.addEventListener('visibilitychange', autoTick); setInterval(autoTick, 300000);   // sækja nýjar tilkynningar þegar appið er opnað aftur
 
