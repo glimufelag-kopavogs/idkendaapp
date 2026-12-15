@@ -87,6 +87,8 @@ export async function pushKey() { return ok(await (await client()).rpc('push_opi
 export async function pushSave(sub) { const c = await client(); await c.from('push_askrift').delete().eq('endpoint', sub.endpoint); ok(await c.from('push_askrift').insert({ endpoint: sub.endpoint, idkandi_id: selfId, p256dh: sub.keys.p256dh, auth: sub.keys.auth })); }
 export async function pushRemove(endpoint) { ok(await (await client()).from('push_askrift').delete().eq('endpoint', endpoint)); }
 export async function pushTest() { const r = await (await client()).functions.invoke('senda-aminningar', { body: { profa: true } }); if (r.error) throw r.error; return r.data; }
+export async function liftChanges() { return ok(await (await client()).rpc('lyftitimar_breytingar')) || []; }   // þjálfari: breytingar iðkenda á lyftingatímum
+export async function liftSeen(nr) { ok(await (await client()).rpc('lyftitimar_skodad', { p_nr: nr })); }
 export async function teamWeek() { return ok(await (await client()).rpc('hopur_vikan')); }   // samtölur Afrekshópsins þessa viku, án nafna
 export async function resetLogin(id) { return ok(await (await client()).rpc('endurstilla_innskraningu', { p_id: id })); }
 export async function signOut() { await (await client()).auth.signOut(); localStorage.removeItem(MODE_KEY); }
@@ -102,7 +104,7 @@ async function all(table) {            // Supabase skilar mest 1000 röðum í e
 const strip = s => { const { coach, seen, ...rest } = s; return 'seen' in s ? { ...rest, seen: false } : rest; };   // endurgjöf þjálfara er í sér töflu
 const fbOf = s => JSON.stringify([s.coach?.text || null, s.seen === true]);
 // Hver dálkur sér: aðeins það sem breyttist hér er sent. Annars skrifar opið app með eldra plani yfir plan sem þjálfarinn setti á meðan.
-const rowOf = a => ({ maxes: JSON.stringify(a.profile.maxes), plan: JSON.stringify(a.planOrig ? { ...a.plan, _orig: a.planOrig } : a.plan), drog: JSON.stringify(a.draft || null), glimuhak: JSON.stringify(a.bjjDone || {}), stodutekk: JSON.stringify(a.checkins || []), vikuplan: JSON.stringify(a.weekPlan || null), tholdrog: JSON.stringify(a.condDraft || null), aminningar: JSON.stringify(a.reminders || null) });
+const rowOf = a => ({ maxes: JSON.stringify(a.profile.maxes), plan: JSON.stringify(a.planOrig ? { ...a.plan, _orig: a.planOrig } : a.plan), drog: JSON.stringify(a.draft || null), glimuhak: JSON.stringify(a.bjjDone || {}), stodutekk: JSON.stringify(a.checkins || []), vikuplan: JSON.stringify(a.weekPlan || null), tholdrog: JSON.stringify(a.condDraft || null), aminningar: JSON.stringify(a.reminders || null), lyftitimar: JSON.stringify(a.liftTimes || null) });
 function snapshot(st) {
   const me = st.athletes.find(a => a.id === myId), fb = new Map();
   st.athletes.forEach(a => a.sessions.forEach(s => fb.set(a.id + '|' + s.id, fbOf(s))));
@@ -121,7 +123,7 @@ export async function pull() {
   const athletes = rows.sort((a, b) => a.nafn.localeCompare(b.nafn, 'is')).map(r => {
     const { _orig, ...plan } = r.plan || EMPTY_PLAN;
     return { id: r.id, role: r.hlutverk, email: r.netfang, code: r.skraningarkodi || null, linked: !!r.user_id, profile: { name: r.nafn, group: r.hopur, elite: !!r.afrek, maxes: r.maxes || {} },
-      plan, ...(_orig ? { planOrig: _orig } : {}), bjjOwn: r.glima || null, cond: r.threk || null, bjjDone: r.glimuhak || {}, draft: r.drog || null, checkins: r.stodutekk || [], weekPlan: r.vikuplan || null, condDraft: r.tholdrog || null, reminders: r.aminningar || null, attendance: r.maeting || { synced: null, items: [] },
+      plan, ...(_orig ? { planOrig: _orig } : {}), bjjOwn: r.glima || null, cond: r.threk || null, bjjDone: r.glimuhak || {}, draft: r.drog || null, checkins: r.stodutekk || [], weekPlan: r.vikuplan || null, condDraft: r.tholdrog || null, reminders: r.aminningar || null, liftTimes: r.lyftitimar || null, attendance: r.maeting || { synced: null, items: [] },
       sessions: lotur.filter(l => l.idkandi_id === r.id).map(l => {
         const s = { ...l.gogn, id: l.id, date: l.dags }, f = fb.get(r.id + '|' + l.id);
         if (f) { s.seen = f.sed; if (f.texti) s.coach = { text: f.texti, date: f.uppfaert.slice(0, 10), read: f.lesid || null }; }

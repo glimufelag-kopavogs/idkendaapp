@@ -638,6 +638,35 @@ const HATID = { '2026-12-14': 'gcl', '2026-12-15': 'gl', '2026-12-16': 'gc', '20
 // Áminningar í símann (ákvörðun Eiðs 15.12.2026): 30 mín. eftir að æfing byrjar ef iðkandinn hefur ekki opnað hana. Appið sendir upp dagskrána
 // (dagur, tegund, klukkan) og þjónninn sér um rest. Tímar eru aðeins þekktir fyrir hátíðardagskrána: glíma 12 (10 um helgar), lyftingar 14:30 (12:30),
 // hjól á tíma lyftinganna þá daga sem er lyft (lyftingar hálftíma síðar), annars beint eftir glímu. Glíma aðeins ef æfingin er í glímuprógramminu og hægt að haka við hana.
+// Lyftingatímar (ákvörðun Eiðs 15.12.2026): iðkandi í Afrekshópnum stillir sjálfur hvaða daga og klukkan hvað hann lyftir. Þjálfari fær tilkynningu við hverja breytingu.
+// Læst meðan sérstakt tímabil frá þjálfara er í gangi (SERSTOK): þá gildir dagskrá þjálfarans.
+const SERSTOK = [['2026-12-14', '2027-01-03', 'Hátíðardagskráin', '14. des. – 3. jan.']];
+const ltLocked = (d = iso(new Date())) => SERSTOK.find(([a, b]) => d >= a && d <= b) || null;
+const ltDays = () => cur().profile.elite && !ltLocked() ? Object.keys(cur().liftTimes?.d || {}).map(Number).sort() : [];
+const ltText = d => Object.keys(d || {}).sort().map(i => `${WD[+i]} ${d[i]}`).join(' · ') || 'Engir dagar valdir';
+function liftTimesCard() {           // undir Ég hjá iðkanda í Afrekshópnum
+  if (!cur().profile.elite) return '';
+  const L = ltLocked(), cur_ = cur().liftTimes?.d || {}, E = ui.ltEdit;
+  if (L) return `<div class="card"><h2>Lyftingatímar</h2><div class="note"><b>Læst: ${esc(L[2])}</b> gildir ${esc(L[3])} Þú stillir þína tíma aftur þegar tímabilinu lýkur.</div>
+    ${Object.keys(cur_).length ? `<div class="sub" style="margin-top:8px">Þínir tímar utan tímabilsins: ${esc(ltText(cur_))}</div>` : ''}</div>`;
+  if (!E) return `<div class="card"><div class="row between"><h2>Lyftingatímar</h2><button class="btn small" data-act="ltedit">${Object.keys(cur_).length ? 'Breyta' : 'Stilla'}</button></div>
+    <div class="sub">${Object.keys(cur_).length ? `${Object.keys(cur_).length}× í viku · ${esc(ltText(cur_))}` : 'Veldu hvaða daga og klukkan hvað þú lyftir. Vikan þín og áminningar fara eftir því.'}</div></div>`;
+  const n = Object.keys(E).length;
+  return `<div class="card" id="ltcard"><h2>Lyftingatímar</h2><div class="sub">Veldu dagana og settu klukkuna. Þjálfarinn fær tilkynningu þegar þú vistar.</div>
+    ${WDL.map((nm, i) => `<div class="row between ltrow"><button class="chip" data-act="ltday" data-i="${i}" aria-pressed="${i in E}">${nm}</button>
+      ${i in E ? `<input type="time" data-lt="${i}" value="${esc(E[i])}" step="300" aria-label="Klukkan, ${nm}">` : ''}</div>`).join('')}
+    <div class="sub" style="margin-top:10px">${n ? n + '× í viku' : 'Enginn dagur valinn'}</div>
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary grow" data-act="ltsave">Vista</button><button class="btn" data-act="ltcancel">Hætta við</button></div></div>`;
+}
+function liftChangesCard() {         // Innsent hjá þjálfara: hver breytti lyftingatímunum sínum og í hvað
+  if (!ST.cloud) return '';
+  if (ui.ltCh === undefined) { ui.ltCh = null; sky.liftChanges().then(x => { ui.ltCh = x; if (S.mode === 'coach') render(); }).catch(() => { ui.ltCh = []; }); }
+  const C = ui.ltCh || [], nw = C.filter(c => c.oskodad).length; if (!C.length) return '';
+  return `<h2 class="h">Lyftingatímar${nw ? ` <span class="tag warn">${nw} ${nw === 1 ? 'ný breyting' : 'nýjar breytingar'}</span>` : ''}</h2>
+    <div class="card"><ul class="list">${C.slice(0, nw ? Math.max(nw, 5) : 5).map(c => `<li><div class="row between"><b>${esc(c.nafn)}</b><span class="sub">${dstr(String(c.timi).slice(0, 10))}</span></div>
+      <div class="sub">${esc(ltText(c.nytt))}${c.fyrra ? ` <span style="opacity:.7">(áður: ${esc(ltText(c.fyrra))})</span>` : ''}</div></li>`).join('')}</ul>
+      ${nw ? '<button class="btn small" style="margin-top:10px" data-act="ltseen">Merkja skoðað</button>' : ''}</div>`;
+}
 function remCalc() {
   if (!cur().profile.elite) return null;
   const today = iso(new Date()), m = monday(new Date()), wk = wkPlan(), out = [], own = cur().bjjOwn;
@@ -649,6 +678,8 @@ function remCalc() {
       else if (k === 'g') { for (const B of [own, own?.only ? null : S.bjj]) { const x = B?.sessions?.find(q => q.date === d); if (x) { out.push({ d, k, t: we ? '10:00' : '12:00', g: [bjjId(B), sCode(x)] }); break; } } }
     }
   }
+  const lt = cur().liftTimes?.d || {};   // utan sérstakra tímabila: lyftingatímarnir sem iðkandinn stillti sjálfur, tvær vikur fram í tímann
+  for (let i = 0; i < 14; i++) { const dt = addDays(new Date(), i), d = iso(dt), t = lt[(dt.getDay() + 6) % 7]; if (t && !ltLocked(d)) out.push({ d, k: 'l', t }); }
   return out.length ? out : null;
 }
 function remSync() { if (!ST.cloud || ST.gate || acting() || !ST.athletes?.length) return; try { const r = remCalc(); if (JSON.stringify(r) !== JSON.stringify(cur().reminders || null)) { cur().reminders = r; persist(); } } catch (e) { console.error(e); } }
@@ -689,7 +720,7 @@ function wkDefault() {
     [...hd('l'), ...[2, 5, 6, 0, 1, 3, 4].filter(i => !H[i].includes('l'))].slice(0, nl).forEach(i => add(i, 'l'));
     [...hd('c'), ...WK_C.filter(i => !H[i].includes('c'))].slice(0, nc).forEach(i => add(i, 'c'));
   } else {
-    (WK_L[nl] || (nl ? [0, 1, 2, 3, 4, 5, 6] : [])).forEach(i => add(i, 'l'));
+    const lt = ltDays(); (lt.length ? lt : WK_L[nl] || (nl ? [0, 1, 2, 3, 4, 5, 6] : [])).forEach(i => add(i, 'l'));   // dagarnir sem iðkandinn valdi sjálfur ganga fyrir
     [...WK_C.filter(i => !d[i]), ...WK_C.filter(i => d[i])].slice(0, nc).forEach(i => add(i, 'c'));
   }
   const own = cur().bjjOwn;
@@ -1069,6 +1100,7 @@ function viewMe() {
         <label class="field"><input inputmode="decimal" data-max="${esc(k)}" value="${fmt(v)}" aria-label="Max í ${esc(k)}"><span>kg</span></label></div>`).join('')}
     </div>
     ${planCard()}
+    ${liftTimesCard()}
     ${pushCard()}
     ${S.attendance.synced || S.demo ? `<h2 class="h">Mæting</h2>
     <div class="sub" style="margin:-4px 0 8px">${S.attendance.synced ? `Úr Abler · síðast uppfært ${dstr(S.attendance.synced)}` : 'Úr Abler'}</div>
@@ -1368,11 +1400,11 @@ function viewFeed() {
     <div class="card"><div class="sub">Æfingar sem iðkendur breyttu eða eyddu eftir að þær voru skráðar.</div><ul class="list">${chShow.map(changeRow).join('')}</ul>
       ${chNew.length ? '<button class="linkbtn" data-act="chseen">Merkja breytingarnar skoðaðar</button>' : ''}</div>
     <h2 class="h">Æfingar</h2>` : ''}
-    <div class="card">${show.length ? `<ul class="list">${show.map(([a, x]) => coachSession(a, x, true)).join('')}</ul>` : '<span class="sub">Engar óskoðaðar færslur. Vel gert.</span>'}</div>` + usageCard();
+    <div class="card">${show.length ? `<ul class="list">${show.map(([a, x]) => coachSession(a, x, true)).join('')}</ul>` : '<span class="sub">Engar óskoðaðar færslur. Vel gert.</span>'}</div>` + liftChangesCard() + usageCard();
 }
 // Notkun appsins (aðeins þjálfari): hverjir nota appið, hvað er notað mest og hvaða villur koma upp. Sótt þegar beðið er um það.
 let USE;
-const ACT_TXT = { pushon: 'Kveikja á áminningum', pushoff: 'Slökkva á áminningum', condcancel: 'Hætta við þolæfingu', condfin: 'Lína: ljúka þolæfingu', finish: 'Ljúka lyftingaæfingu', condsave: 'Skrá þolæfingu', liftadd: 'Opna lyftingaæfingu', liftday: 'Skoða lyftingadag', liftfree: 'Frjáls æfing', condday: 'Skoða þolæfingu', exdone: 'Haka lyftu', check: 'Haka sett', addset: 'Bæta við setti', delset: 'Fjarlægja sett', addex: 'Bæta við lyftu', delex: 'Fjarlægja lyftu',
+const ACT_TXT = { ltedit: 'Breyta lyftingatímum', ltsave: 'Vista lyftingatíma', pushon: 'Kveikja á áminningum', pushoff: 'Slökkva á áminningum', condcancel: 'Hætta við þolæfingu', condfin: 'Lína: ljúka þolæfingu', finish: 'Ljúka lyftingaæfingu', condsave: 'Skrá þolæfingu', liftadd: 'Opna lyftingaæfingu', liftday: 'Skoða lyftingadag', liftfree: 'Frjáls æfing', condday: 'Skoða þolæfingu', exdone: 'Haka lyftu', check: 'Haka sett', addset: 'Bæta við setti', delset: 'Fjarlægja sett', addex: 'Bæta við lyftu', delex: 'Fjarlægja lyftu',
   sesedit: 'Breyta æfingu í dagbók', sessave: 'Vista breytta æfingu', del: 'Eyða æfingu', wkday: 'Velja dag í vikunni', wkset: 'Setja æfingu á dag', tekk: 'Svara stöðutékki', tekkedit: 'Breyta stöðutékki', fbopen: 'Opna endurgjöf', fbread: 'Merkja endurgjöf lesna', caltoggle: 'Opna dagatal', calday: 'Velja dag í dagatali',
   prog: 'Skipta um prógramm', logtab: 'Skipta um flipa í dagbók', opengo: 'Lína: opna æfingu í gangi', condgo: 'Lína: opna þolæfingu', bjjtick: 'Haka glímu', bjjuntick: 'Taka glímuhak af', miss: 'Komst ekki á æfingu', ntread: 'Merkja tilkynningu lesna', mode: 'Skipta um sýn' };
 const PG_TXT = { program: 'Prógröm', dagbok: 'Dagbók', eg: 'Ég', lyftingar: 'Lyftingar', conditioning: 'Þolæfingar', glima: 'Glíma', skra: 'skráning', aefingar: 'Æfingar', framfarir: 'Framfarir' };
@@ -1545,6 +1577,14 @@ document.addEventListener('click', async ev => {
     const reading = !!cm?.reading;
     ui.condMedia = null; ui.condDay = null; cur().condDraft = null; persist(); toast(reading ? 'Æfing skráð 💪 Tölurnar af skjánum bætast við þegar lestri lýkur' : 'Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0);
   }
+  if (act === 'ltedit') ui.ltEdit = { ...(cur().liftTimes?.d || {}) };
+  if (act === 'ltcancel') ui.ltEdit = null;
+  if (act === 'ltday') { const i = +t.dataset.i; if (i in ui.ltEdit) delete ui.ltEdit[i]; else ui.ltEdit[i] = Object.values(ui.ltEdit)[0] || '17:00'; }
+  if (act === 'ltsave') { if (ltLocked()) return toast('Læst meðan sérstakt tímabil er í gangi');
+    const d = Object.fromEntries(Object.entries(ui.ltEdit).filter(([, v]) => /^\d\d:\d\d$/.test(v)));
+    if (JSON.stringify(d) !== JSON.stringify(cur().liftTimes?.d || {})) { cur().liftTimes = { d, breytt: new Date().toISOString() }; cur().weekPlan = null; toast('Lyftingatímar vistaðir. Þjálfarinn fær tilkynningu.'); }
+    ui.ltEdit = null; }
+  if (act === 'ltseen') { const mx = Math.max(...ui.ltCh.map(c => c.nr)); sky.liftSeen(mx).then(() => { ui.ltCh.forEach(c => { c.oskodad = false; }); render(); }).catch(() => toast('Tókst ekki')); return; }
   if (act === 'pushon') return pushOn();
   if (act === 'pushoff') return pushOff();
   if (act === 'pushtest') { sky.pushTest().then(r => toast(r?.send ? 'Prufa send. Hún á að birtast eftir augnablik.' : 'Prufan fór ekki. Slökktu og kveiktu aftur.')).catch(() => toast('Prufan fór ekki')); return; }
@@ -1831,6 +1871,7 @@ document.addEventListener('input', ev => {
     else e.sets.forEach(x => { x[f] = num(t.value); });
     return;
   }
+  if (t.dataset.lt) { if (ui.ltEdit) ui.ltEdit[+t.dataset.lt] = t.value; return; }   // klukkan á lyftingadegi
   if (t.dataset.pf) {                      // reitur í „Breyta prógrammi“
     const [wi, di, ii] = t.closest('[data-pe]').dataset.pe.split(',').map(Number), it = ui.planEdit.weeks[wi].days[di].items[ii], f = t.dataset.pf;
     if (f === 'name') it.name = t.value;
@@ -2046,4 +2087,4 @@ document.addEventListener('visibilitychange', autoTick); setInterval(autoTick, 3
   check(); document.addEventListener('visibilitychange', check); setInterval(check, 180000);
 })();
 
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__rem = remCalc; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__rem = remCalc; window.__ser = SERSTOK; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt

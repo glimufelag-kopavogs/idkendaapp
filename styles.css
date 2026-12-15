@@ -191,6 +191,7 @@ table.plan td:last-child { text-align: right; color: var(--ink-2); padding-left:
 .pe-day { margin: 16px 0 6px; font-size: .82rem; font-weight: 800; }
 .pe { margin: 8px 0 12px; }
 .pe input.text { height: 44px; font-weight: 700; }
+.ltrow { margin-top: 8px; min-height: 44px; } .ltrow input[type=time] { height: 40px; padding: 0 10px; border: 1.5px solid var(--hair); border-radius: 10px; background: var(--card); color: inherit; font: inherit; font-weight: 700; }
 .pe-link { margin: -6px auto -6px; } .pe-ss { padding-left: 10px; border-left: 3px solid var(--accent); }
 .pe-row { display: grid; grid-template-columns: 1fr 1fr 1.3fr 44px; gap: 6px; margin-top: 6px; }
 .pe-row .field input { height: 44px; font-size: 1rem; }
