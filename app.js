@@ -445,28 +445,33 @@ function logRow(s) {
     <summary><span class="lgdate"><b>${x.getDate()}</b><span>${DAY[x.getDay()].replace('.', '')}</span></span>
       <span class="lgmain"><b>${esc(s.title)}</b><span class="sub">${esc(s.label)}</span></span>
       <span class="tag k-bjj">Glíma</span><span class="lgarrow" aria-hidden="true">›</span></summary>
-    <div class="lgbody"><div class="sub">${esc(s.prog)}. Merkt kláruð í glímuprógramminu.</div></div>
+    <div class="lgbody"><div class="sub">${esc(s.prog)}. Merkt kláruð í glímuprógramminu.</div>
+      <div class="row between lgacts"><span></span><button class="linkbtn danger" data-act="bjjuntick" data-b="${s.b}" data-code="${esc(s.code)}">Taka hakið af</button></div></div>
   </details></li>`;
-  if (s.cond) return `<li><details class="lg k-cond" data-ses="${esc(s.id)}" ${ui.fbOpen === s.id ? 'open' : ''}>
+  const ed = ui.editSes?.id === s.id ? ui.editSes : null;
+  if (s.cond) return `<li><details class="lg k-cond" data-ses="${esc(s.id)}" ${ed || ui.fbOpen === s.id ? 'open' : ''}>
     <summary><span class="lgdate"><b>${x.getDate()}</b><span>${DAY[x.getDay()].replace('.', '')}</span></span>
       <span class="lgmain"><b>${esc(s.title)}</b><span class="sub">${esc([condRes(s.res) || s.plan || '', s.media?.length ? `📎 ${s.media.length}` : ''].filter(Boolean).join(' · '))}</span></span>
       <span class="tag k-cond">Þol</span>${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
-    <div class="lgbody"><table class="plan"><tr><td>Samkvæmt prógrammi</td><td>${esc(s.plan || '')}</td></tr>
+    <div class="lgbody">${ed ? sesEditForm(ed) : `<table class="plan"><tr><td>Samkvæmt prógrammi</td><td>${esc(s.plan || '')}</td></tr>
       ${COND_F.filter(([k]) => s.res?.[k] != null && s.res[k] !== '').map(([k, l, u]) => `<tr><td>${l}</td><td>${esc(k === 'time' ? s.res[k] : fmt(s.res[k]) + (k === 'rpe' ? '/10' : ' ' + u))}</td></tr>`).join('')}</table>
       ${mediaGrid(s.media, false, s.id)}
       ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
       ${s.coach ? `<div class="note coach"><b>Þjálfari:</b> ${esc(s.coach.text)}</div>` : ''}
-      <div class="row between lgacts"><span></span><button class="linkbtn danger" data-act="del" data-id="${esc(s.id)}">Eyða æfingu</button></div></div>
+      ${s.edited ? `<div class="sub" style="margin-top:8px">Breytt eftir á ${dstr(s.edited.slice(0, 10)).replace(/\.$/, '')}.</div>` : ''}
+      <div class="row between lgacts"><button class="linkbtn" data-act="sesedit" data-id="${esc(s.id)}">Breyta æfingu</button>
+        <button class="linkbtn danger" data-act="del" data-id="${esc(s.id)}">Eyða æfingu</button></div>`}</div>
   </details></li>`;
-  if (s.skipped) return `<li><details class="lg" data-ses="${esc(s.id)}" ${ui.fbOpen === s.id ? 'open' : ''}>
+  if (s.skipped) return `<li><details class="lg" data-ses="${esc(s.id)}" ${ed || ui.fbOpen === s.id ? 'open' : ''}>
     <summary><span class="lgdate skip"><b>${x.getDate()}</b><span>${DAY[x.getDay()].replace('.', '')}</span></span>
       <span class="lgmain"><b>Komst ekki á æfingu</b><span class="sub">${esc(kindTxt(s.kind) || s.title)}</span></span>
       <span class="tag">Fjarvera</span>${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
-    <div class="lgbody"><div class="note"><b>Ástæða:</b> ${esc(s.reason)}</div>
+    <div class="lgbody">${ed ? sesEditForm(ed) : `<div class="note"><b>Ástæða:</b> ${esc(s.reason)}</div>
       ${s.coach ? `<div class="note coach"><b>Þjálfari:</b> ${esc(s.coach.text)}</div>` : ''}
-      <div class="row between lgacts"><span></span><button class="linkbtn danger" data-act="del" data-id="${esc(s.id)}">Eyða færslu</button></div></div>
+      <div class="row between lgacts"><button class="linkbtn" data-act="sesedit" data-id="${esc(s.id)}">Breyta færslu</button>
+        <button class="linkbtn danger" data-act="del" data-id="${esc(s.id)}">Eyða færslu</button></div>`}</div>
   </details></li>`;
-  const n = s.entries.length, ed = ui.editSes?.id === s.id ? ui.editSes : null;
+  const n = s.entries.length;
   const meta = [n ? `${n} ${n === 1 ? 'lyfta' : 'lyftur'}` : 'Aðeins mynd', s.media?.length ? `📎 ${s.media.length}` : '', s.note ? 'athugasemd' : ''].filter(Boolean).join(' · ');
   return `<li><details class="lg k-lift" data-ses="${esc(s.id)}" ${ed || ui.fbOpen === s.id ? 'open' : ''}>
     <summary><span class="lgdate"><b>${x.getDate()}</b><span>${DAY[x.getDay()].replace('.', '')}</span></span>
@@ -485,10 +490,10 @@ function logRow(s) {
 }
 function bjjLog() {                 // glímuæfingar sem iðkandinn hefur merkt kláraðar, fyrir dagbókina
   const own = cur().bjjOwn, out = [];
-  for (const B of [own, own?.only ? null : S.bjj]) {
+  for (const [b, B] of [own, own?.only ? null : S.bjj].entries()) {
     if (!B?.sessions) continue;
     const set = ticks(B);
-    B.sessions.forEach(x => { if (x.date && set.has(sCode(x))) out.push({ glima: true, date: x.date, title: x.title, label: x.label, prog: B.title }); });
+    B.sessions.forEach(x => { if (x.date && set.has(sCode(x))) out.push({ glima: true, date: x.date, title: x.title, label: x.label, prog: B.title, b, code: sCode(x) }); });
   }
   return out;
 }
@@ -498,14 +503,16 @@ function sesEditForm(E) {
   return `<div class="sesedit">
     <label class="row" style="gap:10px"><span class="sub">Dagsetning</span>
       ${dateField('data-ed="date"', E.date)}</label>
-    ${E.entries.map((e, i) => `<div class="ex">
+    ${E.res ? `<div class="edrow" style="grid-template-columns:repeat(2,1fr)">${COND_F.map(([k, l, u, m]) => `<label class="field"><input inputmode="${m}" data-ed="res" data-rk="${k}" value="${esc(k === 'time' ? E.res[k] || '' : fmt(E.res[k]))}" aria-label="${l}"><span>${l}</span></label>`).join('')}</div>` : ''}
+    ${E.reason != null ? `<label class="sub" for="edreason" style="display:block;margin-top:12px">Ástæða</label><textarea id="edreason" data-ed="reason">${esc(E.reason)}</textarea>` : ''}
+    ${(E.entries || []).map((e, i) => `<div class="ex">
       <input class="text" data-ed="name" data-i="${i}" value="${esc(e.name)}" aria-label="Heiti lyftu" style="width:100%;height:44px">
       ${e.txt || !e.sets.length ? `<input class="text" data-ed="txt" data-i="${i}" value="${esc(e.txt || '')}" aria-label="Það sem var gert" style="width:100%;height:44px;margin-top:6px">`
       : uniform(e.sets) ? `<div class="edrow">${f(`data-ed="n" data-i="${i}"`, e.sets.length, 'sett', 'numeric')}${f(`data-ed="reps" data-i="${i}"`, e.sets[0].reps, 'endurt.', 'numeric')}${f(`data-ed="kg" data-i="${i}"`, e.sets[0].kg, 'kg')}</div>`
       : e.sets.map((x, k) => `<div class="edrow"><span class="sub">Sett ${k + 1}</span>${f(`data-ed="reps" data-i="${i}" data-k="${k}"`, x.reps, 'endurt.', 'numeric')}${f(`data-ed="kg" data-i="${i}" data-k="${k}"`, x.kg, 'kg')}</div>`).join('')}
       <button class="linkbtn" data-act="sesrm" data-i="${i}" style="font-weight:600">Fjarlægja lyftuna</button></div>`).join('')}
-    <label class="sub" for="ednote" style="display:block;margin-top:12px">Athugasemd til þjálfara</label>
-    <textarea id="ednote" data-ed="note">${esc(E.note || '')}</textarea>
+    ${E.reason != null ? '' : `<label class="sub" for="ednote" style="display:block;margin-top:12px">Athugasemd til þjálfara</label>
+    <textarea id="ednote" data-ed="note">${esc(E.note || '')}</textarea>`}
     <div class="sub" style="margin-top:8px">Þjálfarinn fær að vita að æfingunni var breytt eftir á.</div>
     <div class="row between" style="margin-top:12px"><button class="btn small ghost" data-act="sescancel">Hætta við</button>
       <button class="btn small primary" data-act="sessave">Vista breytingar</button></div>
@@ -1513,12 +1520,23 @@ document.addEventListener('click', async ev => {
       x.coach = { text, date: iso(new Date()) }; toast('Athugasemd send'); }
     x.seen = true;
   }
-  if (act === 'sesedit') { const x = S.sessions.find(q => q.id === t.dataset.id); ui.editSes = JSON.parse(JSON.stringify({ id: x.id, date: x.date, note: x.note || '', entries: x.entries })); }
+  if (act === 'sesedit') { const x = S.sessions.find(q => q.id === t.dataset.id); ui.editSes = JSON.parse(JSON.stringify(x.skipped ? { id: x.id, date: x.date, reason: x.reason || '' } : x.cond ? { id: x.id, date: x.date, note: x.note || '', res: x.res || {} } : { id: x.id, date: x.date, note: x.note || '', entries: x.entries })); }
+  if (act === 'bjjuntick') {        // glímuæfing úr dagbókinni: hakið tekið af í glímuprógramminu
+    if (!confirm('Taka hakið af þessari glímuæfingu?')) return;
+    const own = cur().bjjOwn, B = [own, own?.only ? null : S.bjj][+t.dataset.b]; if (!B) return;
+    const set = ticks(B); set.delete(t.dataset.code); saveTicks(B, set); toast('Hakið tekið af'); return render(); }
   if (act === 'sescancel') ui.editSes = null;
   if (act === 'sesrm') { ui.editSes.entries.splice(+t.dataset.i, 1); }
   if (act === 'sessave') {
     const E = ui.editSes, x = S.sessions.find(q => q.id === E.id);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(E.date) || E.date > iso(new Date())) return toast('Veldu gilda dagsetningu');
+    if (!E.entries) {                 // þolæfing eða fjarvera
+      const res = E.res && Object.fromEntries(Object.entries(E.res).filter(([, v]) => v != null && v !== ''));
+      if (E.reason != null && !E.reason.trim()) return toast('Skrifaðu ástæðu');
+      const was = JSON.stringify([x.date, x.note || '', x.res || null, x.reason || '']), now = JSON.stringify([E.date, E.note || '', res || x.res || null, E.reason != null ? E.reason.trim() : x.reason || '']);
+      if (was !== now) { x.date = E.date; if (E.reason != null) x.reason = E.reason.trim(); else { x.note = E.note; x.res = res; } x.edited = new Date().toISOString(); toast('Breytingar vistaðar'); }
+      ui.editSes = null; persist(); return render();
+    }
     const entries = E.entries.filter(e => e.name.trim()).map(e => ({ ...e, name: e.name.trim() }));
     if (!entries.length && !x.media?.length) return toast('Æfingin þarf að hafa minnst eina lyftu');
     const was = JSON.stringify([x.date, x.note || '', x.entries]), now = JSON.stringify([E.date, E.note, entries]);
@@ -1634,8 +1652,9 @@ document.addEventListener('click', async ev => {
 document.addEventListener('input', ev => {
   const t = ev.target; if (ST.gate) return;
   if (t.dataset.ed) {                      // reitur í „Breyta æfingu“ í dagbók; vistast ekki fyrr en ýtt er á „Vista breytingar“
-    const E = ui.editSes, f = t.dataset.ed, e = E.entries[+t.dataset.i];
-    if (f === 'date' || f === 'note') E[f] = t.value;
+    const E = ui.editSes, f = t.dataset.ed, e = E.entries?.[+t.dataset.i];
+    if (f === 'date' || f === 'note' || f === 'reason') E[f] = t.value;
+    else if (f === 'res') E.res[t.dataset.rk] = t.dataset.rk === 'time' ? t.value.trim() : num(t.value);
     else if (f === 'name' || f === 'txt') e[f] = t.value;
     else if (f === 'n') { const n = Math.round(num(t.value) || 0); if (n >= 1 && n <= 30) e.sets = Array.from({ length: n }, () => ({ ...e.sets[0] })); }
     else if (t.dataset.k != null) e.sets[+t.dataset.k][f] = num(t.value);
