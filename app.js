@@ -385,7 +385,9 @@ async function hydrateMedia() {
       node.src = urls.get(id);
       if (node.tagName === 'VIDEO') { node.controls = true; node.playsInline = true; node.preload = 'metadata'; } else node.alt = 'Mynd úr æfingu';
       el.prepend(node);
-    } catch (e) { el.insertAdjacentHTML('afterbegin', '<span class="sub">Skrá fannst ekki</span>'); }
+    } catch (e) { const r = ST.cloud ? sky.mediaInfo(id) : null, vid = el.dataset.kind === 'video';   // flutt á Drive þjálfara eða eytt eftir 7 daga
+      el.insertAdjacentHTML('afterbegin', r?.flutt ? (ST.role === 'thjalfari' && /^https:\/\/drive\.google\.com\//.test(r.drive_slod || '') ? `<a class="sub" href="${esc(r.drive_slod)}" target="_blank" rel="noopener">Opna á Drive</a>` : '<span class="sub">Geymt hjá þjálfara</span>')
+        : r?.eytt ? `<span class="sub">${vid ? 'Myndbandi' : 'Mynd'} eytt eftir 7 daga</span>` : '<span class="sub">Skrá fannst ekki</span>'); }
   }
 }
 const uniform = sets => sets.every(x => x.kg === sets[0].kg && x.reps === sets[0].reps);

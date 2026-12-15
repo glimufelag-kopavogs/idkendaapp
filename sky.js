@@ -9,6 +9,8 @@ const EMPTY_PLAN = { title: 'Ekkert prógram skráð', rules: [], weeks: [] };
 const EMPTY_BJJ = { title: 'Ekkert glímuprógram skráð', sub: '', periods: [], sessions: [] };
 
 let sb = null, selfId = null, myId = null, role = null, synced = null, onError = () => {};
+let stada = new Map(), tidied = 0;   // staða miðla: á leið á Drive, komnir þangað eða eyddir úr geymslunni
+export const mediaInfo = id => stada.get(id) || null;
 export const setErrorHandler = fn => { onError = fn; };
 
 async function client() {
@@ -107,6 +109,7 @@ export async function pull() {
   const c = await client();
   myId = selfId = ok(await c.rpc('tengja_mig'));
   if (!myId) return null;
+  all('midlar_stada').then(r => { stada = new Map(r.map(x => [x.midill, x])); }).catch(e => console.error(e));
   const [rows, lotur, endurgjof, glima] = await Promise.all([all('idkendur'), all('lotur'), all('endurgjof'),
     c.from('glimuprogram').select('gogn').maybeSingle().then(ok)]);
   const fb = new Map(endurgjof.map(x => [x.idkandi_id + '|' + x.lota_id, x]));
@@ -125,6 +128,7 @@ export async function pull() {
     mode: role === 'thjalfari' ? (localStorage.getItem(MODE_KEY) || 'coach') : 'athlete',
     bjj: glima?.gogn || EMPTY_BJJ, athletes };
   synced = snapshot(st);
+  setTimeout(() => tidyMedia(st).catch(e => console.error(e)), 5000);
   return st;
 }
 
@@ -148,12 +152,14 @@ async function sync(st) {
     ok(await c.from('idkendur').update({ ...Object.fromEntries(diff.map(k => [k, JSON.parse(now.row[k])])), uppfaert: new Date().toISOString() }).eq('id', myId));
     synced.row = now.row;
   }
+  let sent = false;
   for (const s of me.sessions) {
     const j = now.lot.get(s.id); if (synced.lot.get(s.id) === j) continue;
-    await uploadMedia(c, s);
+    await uploadMedia(c, s); if (s.media?.length) sent = true;
     ok(await c.from('lotur').upsert({ idkandi_id: myId, id: s.id, dags: s.date, gogn: JSON.parse(j), uppfaert: new Date().toISOString() }));
     synced.lot.set(s.id, j);
   }
+  if (sent) { tidied = 0; setTimeout(() => tidyMedia(st).catch(e => console.error(e)), 3000); }
   for (const [id, j] of [...synced.lot]) {
     if (now.lot.has(id)) continue;
     ok(await c.from('lotur').delete().eq('idkandi_id', myId).eq('id', id));
@@ -175,8 +181,37 @@ export function push(st) {             // kallað við hverja breytingu; sendir 
   timer = setTimeout(() => { running = running.then(() => sync(st)).catch(e => { console.error(e); onError(e); }); }, 700);
 }
 
+// Tiltekt í geymslunni (ákvörðun Eiðs 15.12.2026). Myndbönd úr lyftingaæfingum: beðið um flutning á Drive þjálfara og eytt héðan þegar hann er staðfestur.
+// Myndir og myndbönd af skjá hjólsins og töflumyndir sem æfing var lesin af: eytt 7 dögum eftir æfinguna. Gagnagrunnurinn ræður hvort eyða má (midill_eyda).
+async function tidyMedia(st) {
+  if (Date.now() - tidied < 6e5) return; tidied = Date.now();
+  const c = await client(), ago = t => Date.now() - new Date(t).getTime();
+  const cut = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  for (const a of role === 'thjalfari' ? st.athletes : st.athletes.filter(x => x.id === selfId)) for (const s of a.sessions) for (const m of s.media || []) {
+    try {
+      const row = stada.get(m.id), text = !!s.cond || /-s$/.test(m.id), path = `${a.id}/${m.id}`;
+      if (row?.eytt && ago(row.eytt) > 2 * 864e5) continue;
+      const drop = async () => {
+        if (!ok(await c.rpc('midill_eyda', { p_idkandi: a.id, p_lota: s.id, p_midill: m.id }))) return;
+        const r = await c.storage.from(BUCKET).remove([path]); if (r.error) throw r.error;
+        stada.set(m.id, { ...(row || { midill: m.id, tegund: 'texti' }), eytt: row?.eytt || new Date().toISOString() });
+      };
+      if (text) { if (s.date >= '2026-12-15' && s.date <= cut) await drop(); }
+      else if (m.kind === 'video') {
+        if (row?.flutt) { if (ago(row.flutt) > 36e5) await drop(); }
+        else if (!row || ago(row.bedid) > 5 * 864e5) {   // slóðin gildir í viku; beðið aftur ef ekkert gerðist í 5 daga
+          const u = await c.storage.from(BUCKET).createSignedUrl(path, 7 * 86400); if (u.error) continue;   // ekki komið upp enn
+          const heiti = [m.ex || s.title || 'Lyftingar', m.text].filter(Boolean).join(' – ');
+          if (ok(await c.rpc('midill_a_drive', { p_idkandi: a.id, p_lota: s.id, p_midill: m.id, p_slod: u.data.signedUrl, p_heiti: heiti }))) stada.set(m.id, { midill: m.id, tegund: 'drive', bedid: new Date().toISOString() });
+        }
+      }
+    } catch (e) { console.error(e); }
+  }
+}
+
 // Mynd eða myndband sem er ekki til í þessu tæki: sótt úr lokuðu geymslunni.
 export async function fetchMedia(id, st) {
+  if (stada.get(id)?.eytt) return null;
   const owner = st.athletes.find(a => a.sessions.some(s => s.media?.some(m => m.id === id)))?.id || myId;
   const r = await (await client()).storage.from(BUCKET).download(`${owner}/${id}`);
   if (r.error) return null;
