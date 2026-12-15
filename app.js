@@ -640,6 +640,9 @@ const HATID = { '2026-12-14': 'gcl', '2026-12-15': 'gl', '2026-12-16': 'gc', '20
 // hjól á tíma lyftinganna þá daga sem er lyft (lyftingar hálftíma síðar), annars beint eftir glímu. Glíma aðeins ef æfingin er í glímuprógramminu og hægt að haka við hana.
 // Lyftingatímar (ákvörðun Eiðs 15.12.2026): iðkandi í Afrekshópnum stillir sjálfur hvaða daga og klukkan hvað hann lyftir. Þjálfari fær tilkynningu við hverja breytingu.
 // Læst meðan sérstakt tímabil frá þjálfara er í gangi (SERSTOK): þá gildir dagskrá þjálfarans.
+// Almenna starfið utan sérstakra tímabila. Glíma: BJJ 9–13 og BJJ 14–17 í Abler (haust 2026): mán., mið., fös. 16:30–19:00 og lau. 13:00–14:00.
+// Þol: einhvern tíma milli 18 og 19 mán., mið. og fös.; áminningin miðast við 18:30 og kemur því kl. 19:00, þegar glugginn lokast.
+const ALM = { g: { 0: '16:30', 2: '16:30', 4: '16:30', 5: '13:00' }, c: [0, 2, 4], ct: '18:30' };
 const SERSTOK = [['2026-12-14', '2027-01-03', 'Hátíðardagskráin', '14. des. – 3. jan.']];
 const ltLocked = (d = iso(new Date())) => SERSTOK.find(([a, b]) => d >= a && d <= b) || null;
 const ltDays = () => cur().profile.elite && !ltLocked() ? Object.keys(cur().liftTimes?.d || {}).map(Number).sort() : [];
@@ -679,7 +682,9 @@ function remCalc() {
     }
   }
   const lt = cur().liftTimes?.d || {};   // utan sérstakra tímabila: lyftingatímarnir sem iðkandinn stillti sjálfur, tvær vikur fram í tímann
-  for (let i = 0; i < 14; i++) { const dt = addDays(new Date(), i), d = iso(dt), t = lt[(dt.getDay() + 6) % 7]; if (t && !ltLocked(d)) out.push({ d, k: 'l', t }); }
+  for (let i = 0; i < 14; i++) { const dt = addDays(new Date(), i), d = iso(dt), wd = (dt.getDay() + 6) % 7, t = lt[wd], j = Math.round((new Date(d + 'T12:00') - m) / 864e5); if (ltLocked(d)) continue;
+    if (t) out.push({ d, k: 'l', t });
+    if (ALM.c.includes(wd) && condOf() && (j > 6 || (wk[j] || '').includes('c'))) out.push({ d, k: 'c', t: ALM.ct }); }   // glíma: engin áminning, appið veit ekki hver mætti
   return out.length ? out : null;
 }
 function remSync() { if (!ST.cloud || ST.gate || acting() || !ST.athletes?.length) return; try { const r = remCalc(); if (JSON.stringify(r) !== JSON.stringify(cur().reminders || null)) { cur().reminders = r; persist(); } } catch (e) { console.error(e); } }
@@ -721,7 +726,10 @@ function wkDefault() {
     [...hd('c'), ...WK_C.filter(i => !H[i].includes('c'))].slice(0, nc).forEach(i => add(i, 'c'));
   } else {
     const lt = ltDays(); (lt.length ? lt : WK_L[nl] || (nl ? [0, 1, 2, 3, 4, 5, 6] : [])).forEach(i => add(i, 'l'));   // dagarnir sem iðkandinn valdi sjálfur ganga fyrir
-    [...WK_C.filter(i => !d[i]), ...WK_C.filter(i => d[i])].slice(0, nc).forEach(i => add(i, 'c'));
+    if (cur().profile.elite) {   // almenna starfið (Eiður 15.12.2026): þol mán., mið. og fös. kl. 18–19; glíma 9–13 og 14–17 ára samkvæmt Abler
+      [...ALM.c, ...WK_C.filter(i => !ALM.c.includes(i))].slice(0, nc).forEach(i => add(i, 'c'));
+      Object.keys(ALM.g).forEach(i => add(+i, 'g'));
+    } else [...WK_C.filter(i => !d[i]), ...WK_C.filter(i => d[i])].slice(0, nc).forEach(i => add(i, 'c'));
   }
   const own = cur().bjjOwn;
   for (const B of [own, own?.only ? null : S.bjj]) (B?.sessions || []).forEach(x => { if (x.date >= a0 && x.date < a1) add(Math.round((new Date(x.date + 'T12:00') - m) / 864e5), 'g'); });
