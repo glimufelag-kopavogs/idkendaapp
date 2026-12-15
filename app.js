@@ -1015,7 +1015,7 @@ function focusCard(n, a) {
 const FB_KEY = 'gfk-endurgjof-lesin', fbKey = s => `${s.id}|${s.coach.date}|${s.coach.text.length}`, fbRead = () => new Set(JSON.parse(localStorage.getItem(FB_KEY) || '[]'));
 function coachCard() {
   const since = iso(addDays(new Date(), -14)), read = fbRead();
-  return S.sessions.filter(s => s.coach?.text && s.coach.date >= since && !read.has(fbKey(s))).sort((a, b) => b.coach.date.localeCompare(a.coach.date)).slice(0, 3).map(s =>
+  return S.sessions.filter(s => s.coach?.text && s.coach.date >= since && !s.coach.read && !read.has(fbKey(s))).sort((a, b) => b.coach.date.localeCompare(a.coach.date)).slice(0, 3).map(s =>
     `<div class="card fb"><div class="row between"><b>Nýtt frá þjálfara</b><span class="sub">${dstr(s.coach.date)}</span></div>
       <p>${esc(s.coach.text)}</p>
       <div class="row between"><button class="linkbtn" data-act="fbopen" data-id="${esc(s.id)}">${esc(s.skipped ? 'Komst ekki á æfingu' : s.title || 'Æfing')} · ${dstr(s.date).replace(/\.$/, '')} ›</button>${acting() ? '' : `<button class="btn small" data-act="fbread" data-id="${esc(s.id)}">Lesið</button>`}</div></div>`).join('');
@@ -1167,7 +1167,7 @@ function coachSession(a, x, feed) {
     ${x.cond ? `<table class="plan"><tr><td>Samkvæmt prógrammi</td><td>${esc(x.plan || '')}</td></tr><tr><td>Skráð</td><td>${esc(condRes(x.res) || 'Engar tölur')}</td></tr></table>` : ''}
     ${x.skipped ? `<div class="note"><b>${esc(a.name)} komst ekki á æfingu${x.kind ? ' (' + esc(kindTxt(x.kind).toLowerCase()) + ')' : ''}.</b> Ástæða: ${esc(x.reason)}</div>` : ''}
     ${x.note ? `<div class="note"><b>${esc(a.name)}:</b> ${esc(x.note)}</div>` : ''}
-    ${x.coach ? `<div class="note coach"><b>Þú:</b> ${esc(x.coach.text)}</div>` : ''}
+    ${x.coach ? `<div class="note coach"><b>Þú:</b> ${esc(x.coach.text)}${ST.cloud ? `<div style="opacity:.75;font-size:.78rem;margin-top:4px">${x.coach.read ? 'Lesið ✓ ' + dstr(x.coach.read.slice(0, 10)) : 'Ólesið'}</div>` : ''}</div>` : ''}
     <div class="row reply"><input class="text grow" data-reply placeholder="Athugasemd til iðkanda" aria-label="Athugasemd til ${esc(a.name)}">
       <button class="btn small" data-act="comment" data-aid="${esc(a.id)}" data-sid="${esc(x.id)}">Senda</button></div>
     ${isNew ? `<button class="linkbtn" data-act="seen" data-aid="${esc(a.id)}" data-sid="${esc(x.id)}">Merkja skoðað</button>` : ''}
@@ -1431,7 +1431,9 @@ document.addEventListener('click', async ev => {
   if (act === 'batchcancel') ui.batch = null;
   if (act === 'batchsave') { if (!ui.saving) saveBatch(); return; }
   if (act === 'ntgroup') { ui.ntTitle = $('#nttitle')?.value || ''; ui.ntText = $('#nttext')?.value || ''; ui.ntGroup = t.dataset.v; ui.ntOne = null; return render(); }
-  if (act === 'fbread') { const x = S.sessions.find(x => x.id === t.dataset.id); if (x?.coach) localStorage.setItem(FB_KEY, JSON.stringify([...fbRead(), fbKey(x)].slice(-200))); return render(); }
+  if (act === 'fbread') { const x = S.sessions.find(x => x.id === t.dataset.id); if (x?.coach) { localStorage.setItem(FB_KEY, JSON.stringify([...fbRead(), fbKey(x)].slice(-200))); x.coach.read = new Date().toISOString();
+      if (ST.cloud && sky.readFeedback) sky.readFeedback(x.id).catch(() => toast('Náði ekki að vista. Reyndu aftur.')); }
+    return render(); }
   if (act === 'fbopen') { ui.logTab = 'aefingar'; ui.fbOpen = t.dataset.id; location.hash = '#dagbok';   // hashchange teiknar dagbókina með færsluna opna
     setTimeout(() => document.querySelector(`details[data-ses="${CSS.escape(t.dataset.id)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 200); return; }
   if (act === 'caltoggle') { ui.calOpen = !ui.calOpen; return render(); }

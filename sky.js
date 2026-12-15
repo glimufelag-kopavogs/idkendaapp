@@ -76,6 +76,7 @@ export async function notices() { const c = await client(); const [list, read] =
 export async function addNotice(group, title, text, athleteId) { ok(await (await client()).from('tilkynningar').insert({ hopur: group, titill: title, texti: text, idkandi_id: athleteId || null })); }   // athleteId: aðeins sá iðkandi sér hana
 export async function removeNotice(id) { ok(await (await client()).from('tilkynningar').update({ fjarlaegd: new Date().toISOString() }).eq('id', id)); }
 export async function readNotice(id) { ok(await (await client()).from('tilkynning_lesin').upsert({ tilkynning_id: id, idkandi_id: selfId }, { onConflict: 'tilkynning_id,idkandi_id', ignoreDuplicates: true })); }
+export async function readFeedback(id) { ok(await (await client()).rpc('endurgjof_lesin', { p_lota: id })); }   // iðkandi merkir endurgjöf lesna
 export async function teamWeek() { return ok(await (await client()).rpc('hopur_vikan')); }   // samtölur Afrekshópsins þessa viku, án nafna
 export async function resetLogin(id) { return ok(await (await client()).rpc('endurstilla_innskraningu', { p_id: id })); }
 export async function signOut() { await (await client()).auth.signOut(); localStorage.removeItem(MODE_KEY); }
@@ -112,7 +113,7 @@ export async function pull() {
       plan, ...(_orig ? { planOrig: _orig } : {}), bjjOwn: r.glima || null, cond: r.threk || null, bjjDone: r.glimuhak || {}, draft: r.drog || null, checkins: r.stodutekk || [], weekPlan: r.vikuplan || null, attendance: r.maeting || { synced: null, items: [] },
       sessions: lotur.filter(l => l.idkandi_id === r.id).map(l => {
         const s = { ...l.gogn, id: l.id, date: l.dags }, f = fb.get(r.id + '|' + l.id);
-        if (f) { s.seen = f.sed; if (f.texti) s.coach = { text: f.texti, date: f.uppfaert.slice(0, 10) }; }
+        if (f) { s.seen = f.sed; if (f.texti) s.coach = { text: f.texti, date: f.uppfaert.slice(0, 10), read: f.lesid || null }; }
         return s;
       }) };
   });
@@ -160,7 +161,8 @@ async function sync(st) {
   if (role === 'thjalfari') for (const a of st.athletes) for (const s of a.sessions) {
     const k = a.id + '|' + s.id, j = now.fb.get(k);
     if (synced.fb.get(k) === j || (!s.coach && s.seen !== true)) continue;
-    ok(await c.from('endurgjof').upsert({ idkandi_id: a.id, lota_id: s.id, texti: s.coach?.text || null, sed: s.seen === true, uppfaert: new Date().toISOString() }));
+    const fresh = JSON.parse(synced.fb.get(k) || '[null]')[0] !== (s.coach?.text || null);   // nýr eða breyttur texti: iðkandinn á eftir að lesa hann
+    ok(await c.from('endurgjof').upsert({ idkandi_id: a.id, lota_id: s.id, texti: s.coach?.text || null, sed: s.seen === true, uppfaert: new Date().toISOString(), ...(fresh ? { lesid: null } : {}) }));
     synced.fb.set(k, j);
   }
 }
