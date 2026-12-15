@@ -642,7 +642,8 @@ const HATID = { '2026-12-14': 'gcl', '2026-12-15': 'gl', '2026-12-16': 'gc', '20
 // Læst meðan sérstakt tímabil frá þjálfara er í gangi (SERSTOK): þá gildir dagskrá þjálfarans.
 // Almenna starfið utan sérstakra tímabila. Glíma: BJJ 9–13 og BJJ 14–17 í Abler (haust 2026): mán., mið., fös. 16:30–19:00 og lau. 13:00–14:00.
 // Þol: einhvern tíma milli 18 og 19 mán., mið. og fös.; áminningin miðast við 18:30 og kemur því kl. 19:00, þegar glugginn lokast.
-const ALM = { g: { 0: '16:30', 2: '16:30', 4: '16:30', 5: '13:00' }, c: [0, 2, 4], ct: '18:30' };
+// Afreksæfing (Afrekshópur 12–17 í Abler): þri. og fim. 18:00–19:00, bætt við að ósk Eiðs 15.12.2026.
+const ALM = { g: { 0: '16:30', 1: '18:00', 2: '16:30', 3: '18:00', 4: '16:30', 5: '13:00' }, c: [0, 2, 4], ct: '18:30' };
 const SERSTOK = [['2026-12-14', '2027-01-03', 'Hátíðardagskráin', '14. des. – 3. jan.']];
 const ltLocked = (d = iso(new Date())) => SERSTOK.find(([a, b]) => d >= a && d <= b) || null;
 const ltDays = () => cur().profile.elite && !ltLocked() ? Object.keys(cur().liftTimes?.d || {}).map(Number).sort() : [];
