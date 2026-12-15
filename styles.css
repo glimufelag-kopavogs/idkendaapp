@@ -432,3 +432,9 @@ ol.focus li i { font-style: italic; font-weight: 800; width: 14px; flex: none; }
 
 /* Mótsvikan: heiti mótsins inni í vikukassanum */
 .wkcomp { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ink); border: 2px solid var(--ink); border-radius: 999px; padding: 3px 9px; }
+
+/* Opin æfing: föst lína yfir flipunum */
+.openbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(72px + env(safe-area-inset-bottom)); width: min(calc(100% - 24px), 528px); z-index: 5;
+  display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; background: var(--card); border: 2px solid var(--ink); border-radius: 14px; }
+.openbar .linkbtn { padding: 6px 0; text-align: left; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.openbar .linkbtn i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 8px; vertical-align: 1px; }

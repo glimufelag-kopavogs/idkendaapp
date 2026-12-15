@@ -21,7 +21,12 @@ const MON = ['jan.', 'feb.', 'mars', 'apr.', 'maí', 'júní', 'júlí', 'ág.',
 const DAY = ['sun.', 'mán.', 'þri.', 'mið.', 'fim.', 'fös.', 'lau.'];
 const dstr = (d, withDay) => { const x = new Date(d + 'T12:00'); return (withDay ? DAY[x.getDay()] + ' ' : '') + x.getDate() + '. ' + MON[x.getMonth()]; };
 const e1rm = (kg, reps) => reps <= 1 ? kg : kg * (1 + reps / 30);
-const persist = () => save(ST);
+const dsigs = {};                    // d.at = hvenær opna æfingin (drögin) var síðast snert; notað til að skrá gleymda æfingu sjálfkrafa
+const persist = () => {
+  const k = ST.me || '', d = ST.athletes?.length ? cur()?.draft : null;
+  if (d) { const { at, ...rest } = d, g = JSON.stringify(rest); if ((k in dsigs && g !== dsigs[k]) || (!d.at && !acting())) d.at = Date.now(); dsigs[k] = g; } else dsigs[k] = '';
+  save(ST);
+};
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 1800); }
 
 const TABS = [
@@ -56,6 +61,21 @@ function makeDraft(day) {
     entries: day.items.map(it => { const base = baseOf(it);
       return { name: it.name, target: it, base, ...(it.ss ? { ss: 'p-' + it.ss } : {}), sets: Array.from({ length: base.n }, () => ({ kg: base.kg, reps: base.reps, done: true })) };
     }) };
+}
+const draftEntries = d => d.entries.map(x => ({ name: x.name, sets: x.sets.filter(s => s.done).map(s => ({ kg: s.kg, reps: s.reps, done: true })), ...(x.ss ? { ss: x.ss } : {}), ...(x.target && changed(x) ? { orig: targetText(x.target) } : {}), ...(x.note?.trim() ? { note: x.note.trim() } : {}) })).filter(x => x.sets.length);
+const draftLive = d => !!d && !!(d.edited || d.note || d.media?.length || d.bw != null || d.entries?.some(e => e.note?.trim()) || (d.added && d.entries?.length));   // iðkandinn hefur byrjað á æfingunni
+const AUTO_MS = 3 * 36e5;            // gleymd æfing: skráð sjálfkrafa þremur tímum eftir síðustu snertingu
+function autoLog() {                 // aðeins í eigin iðkendasýn; þjálfari sem skoðar sem iðkandi skráir ekkert sjálfkrafa
+  if (ST.gate || S.mode === 'coach' || acting()) return false;
+  const d = S.draft; if (!draftLive(d) || !d.at || Date.now() - d.at < AUTO_MS) return false;
+  const entries = draftEntries(d), media = d.media || []; if (!entries.length && !media.length) return false;
+  S.sessions.push({ id: 's-' + Date.now(), date: iso(new Date(d.at)), dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), entries, media, seen: false, auto: true });
+  S.draft = null; ui.pickDay = null; ui.lift = null; ui.liftDay = null; persist(); setTimeout(() => toast('Æfingin var skráð sjálfkrafa'), 300);
+  return true;
+}
+function openBar(coach) {            // föst lína yfir flipunum meðan æfing er opin og iðkandinn er annars staðar í appinu
+  const d = S.draft; if (coach || !draftLive(d) || (tab === 'program' && ui.lift === 'skra')) return '';
+  return `<div class="openbar"><button class="linkbtn grow" data-act="opengo"><i></i>${esc(d.title)}<span class="sub"> · í gangi</span></button><button class="btn small primary" data-act="finish">Ljúka</button></div>`;
 }
 function currentDraft() {
   const want = ui.pickDay || S.draft?.key || nextDay()?.id || 'frjals';
@@ -476,8 +496,8 @@ function logRow(s) {
   return `<li><details class="lg k-lift" data-ses="${esc(s.id)}" ${ed || ui.fbOpen === s.id ? 'open' : ''}>
     <summary><span class="lgdate"><b>${x.getDate()}</b><span>${DAY[x.getDay()].replace('.', '')}</span></span>
       <span class="lgmain"><b>${esc(s.title)}</b><span class="sub">${esc(meta)}</span></span>
-      ${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
-    <div class="lgbody">
+      ${s.auto ? '<span class="tag warn">Sjálfvirkt</span>' : ''}${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
+    <div class="lgbody">${s.auto ? '<div class="note">Þú gleymdir að ljúka þessari æfingu, svo appið skráði hana eins og hún stóð. Farðu yfir hana og breyttu ef eitthvað er rangt.</div>' : ''}
       ${ed ? sesEditForm(ed) : `${n || s.bw != null ? `<table class="plan">${bwRow(s)}${ssRows(s.entries, esCell)}</table>` : ''}
       ${mediaGrid(s.media, false, s.id)}
       ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
@@ -1195,7 +1215,7 @@ function viewAthlete(a) {
 function coachSession(a, x, feed) {
   const isNew = x.seen === false;
   return `<li><details ${feed && isNew ? 'open' : ''}>
-    <summary class="row between"><span class="grow"><b>${esc(feed ? a.name : x.title)}</b> ${x.cond ? '<span class="tag">Þol</span> ' : ''}${x.skipped ? '<span class="tag warn">Komst ekki</span> ' : ''}${isNew ? '<span class="tag pr">Nýtt</span>' : ''}${x.edited ? ' <span class="tag">Breytt eftir á</span>' : ''}<br>
+    <summary class="row between"><span class="grow"><b>${esc(feed ? a.name : x.title)}</b> ${x.cond ? '<span class="tag">Þol</span> ' : ''}${x.skipped ? '<span class="tag warn">Komst ekki</span> ' : ''}${x.auto ? '<span class="tag warn">Skráð sjálfkrafa</span> ' : ''}${isNew ? '<span class="tag pr">Nýtt</span>' : ''}${x.edited ? ' <span class="tag">Breytt eftir á</span>' : ''}<br>
       <span class="sub">${esc((feed ? x.title + ' · ' : '') + (x.cond ? [x.plan, condRes(x.res)].filter(Boolean).join(' · ') : x.skipped ? (x.kind ? kindTxt(x.kind) + ' · ' : '') + 'Ástæða: ' + x.reason : x.entries.map(e => e.name).join(' · ') || 'Mynd send'))}${x.media?.length ? ` · 📎 ${x.media.length}` : ''}</span></span>
       <span class="sub">${dstr(x.date, true)}</span></summary>
     <table class="plan">${bwRow(x)}${ssRows(x.entries, esCell)}</table>
@@ -1248,6 +1268,7 @@ const TABS_ACT = [...TABS, ['haetta', 'Hætta', '<path d="M15 6l-6 6 6 6"/>']];
 const VIEWS = { program: viewProgram, dagbok: viewLog, eg: viewMe, hopur: viewTeam, innsent: viewFeed };
 
 function render() {
+  autoLog();
   const coach = S.mode === 'coach', tabs = acting() ? TABS_ACT : coach ? TABS_COACH : TABS;
   if (!coach) {                                       // eldri slóðir: Í dag, Glíma og Mæting eru nú undir Prógröm og Ég
     if (tab === 'idag') { tab = 'program'; ui.prog = 'lyftingar'; }
@@ -1255,7 +1276,7 @@ function render() {
     else if (tab === 'maeting') tab = 'eg';
   }
   if (!tabs.some(t => t[0] === tab)) tab = coach ? 'hopur' : 'program';
-  $('#view').innerHTML = (acting() ? `<div class="note coach" style="margin:0 0 12px">Þú sérð appið eins og <b>${esc(cur().profile.name)}</b> sér það. Það sem þú skráir vistast á þann iðkanda. Ýttu á „Hætta“ neðst til að fara til baka.</div>` : '') + (!coach && tab === 'program' ? coachCard() : '') + (!coach && ST.cloud && tab === 'program' ? noticeCard('new') : '') + VIEWS[tab]();
+  $('#view').innerHTML = (acting() ? `<div class="note coach" style="margin:0 0 12px">Þú sérð appið eins og <b>${esc(cur().profile.name)}</b> sér það. Það sem þú skráir vistast á þann iðkanda. Ýttu á „Hætta“ neðst til að fara til baka.</div>` : '') + (!coach && tab === 'program' ? coachCard() : '') + (!coach && ST.cloud && tab === 'program' ? noticeCard('new') : '') + VIEWS[tab]() + openBar(coach);
   if (ST.cloud && NT === undefined) loadNT();
   if (coach && ST.cloud && ui.changes === undefined) { ui.changes = null; sky.changes().then(x => { ui.changes = x; if (S.mode === 'coach') render(); }).catch(() => { ui.changes = []; }); }
   const badge = coach ? unseenCount() + (ui.changes || []).filter(c => c.nytt).length : 0;
@@ -1420,8 +1441,9 @@ document.addEventListener('click', async ev => {
     ui.pickDay = id; ui.liftDay = null; ui.lift = 'skra'; ui.openEx = null; ui.perSet = false; window.scrollTo(0, 0);
     const nd = currentDraft(); if (act === 'liftfree') nd.added = true; persist();   // æfing úr prógramminu sést undir „Í dag“ um leið og einhverju er breytt í henni, eins og í þolæfingum er ekkert sérstakt skref
   }
+  if (act === 'opengo') { tab = 'program'; ui.prog = 'lyftingar'; ui.pickDay = S.draft?.key || null; ui.lift = 'skra'; history.replaceState(null, '', '#program'); window.scrollTo(0, 0); return render(); }
   if (act === 'finish') {
-    const entries = d.entries.map(x => ({ name: x.name, sets: x.sets.filter(s => s.done).map(s => ({ kg: s.kg, reps: s.reps, done: true })), ...(x.ss ? { ss: x.ss } : {}), ...(x.target && changed(x) ? { orig: targetText(x.target) } : {}), ...(x.note?.trim() ? { note: x.note.trim() } : {}) })).filter(x => x.sets.length);
+    const entries = draftEntries(d);
     const media = d.media || [];
     if (!entries.length && !media.length) return toast('Hakaðu við sett eða bættu við mynd');
     if (d.bw == null && allDays().find(x => x.id === d.dayId)?.vigtun && !confirm('Líkamsþyngdina vantar. Þjálfarinn bað um hana í dag.\n\nLjúka æfingunni án hennar?')) return;
@@ -1540,7 +1562,7 @@ document.addEventListener('click', async ev => {
     const entries = E.entries.filter(e => e.name.trim()).map(e => ({ ...e, name: e.name.trim() }));
     if (!entries.length && !x.media?.length) return toast('Æfingin þarf að hafa minnst eina lyftu');
     const was = JSON.stringify([x.date, x.note || '', x.entries]), now = JSON.stringify([E.date, E.note, entries]);
-    if (was !== now) { x.date = E.date; x.note = E.note; x.entries = entries; x.edited = new Date().toISOString(); toast('Breytingar vistaðar'); }
+    if (was !== now) { x.date = E.date; x.note = E.note; x.entries = entries; x.edited = new Date().toISOString(); delete x.auto; toast('Breytingar vistaðar'); }
     ui.editSes = null;
   }
   if (act === 'del') { if (!confirm('Eyða þessari æfingu úr dagbókinni?\n\nEkki er hægt að taka það til baka. Þjálfarinn fær að vita að æfingunni var eytt.')) return; if (ui.editSes?.id === t.dataset.id) ui.editSes = null; S.sessions.find(s => s.id === t.dataset.id)?.media?.forEach(m => mediaDel(m.id));
@@ -1845,7 +1867,9 @@ window.addEventListener('hashchange', () => { if (ST.gate) return; tab = locatio
 
 ST.gate ? gate() : render();
 
-document.addEventListener('visibilitychange', () => { if (!document.hidden && ST.cloud && NT) loadNT(); });   // sækja nýjar tilkynningar þegar appið er opnað aftur
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ST.cloud && NT) loadNT(); });
+const autoTick = () => { try { if (!document.hidden && autoLog()) render(); } catch {} };
+document.addEventListener('visibilitychange', autoTick); setInterval(autoTick, 300000);   // sækja nýjar tilkynningar þegar appið er opnað aftur
 
 // Ný útgáfa: appið athugar þegar það kemur aftur á skjáinn (og á nokkurra mínútna fresti) hvort skrárnar á þjóninum hafi breyst
 // og endurhleður sig þá sjálft, svo enginn sitji fastur í gamalli útgáfu. Ekki á meðan verið er að slá inn í reit.
