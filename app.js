@@ -67,13 +67,17 @@ const draftLive = d => !!d && !!(d.edited || d.note || d.media?.length || d.bw !
 const AUTO_MS = 3 * 36e5;            // gleymd æfing: skráð sjálfkrafa þremur tímum eftir síðustu snertingu
 function autoLog() {                 // aðeins í eigin iðkendasýn; þjálfari sem skoðar sem iðkandi skráir ekkert sjálfkrafa
   if (ST.gate || S.mode === 'coach' || acting()) return false;
-  const d = S.draft; if (!draftLive(d) || !d.at || Date.now() - d.at < AUTO_MS) return false;
-  const entries = draftEntries(d), media = d.media || []; if (!entries.length && !media.length) return false;
+  const c = autoCond();
+  const d = S.draft; if (!draftLive(d) || !d.at || Date.now() - d.at < AUTO_MS) return c;
+  const entries = draftEntries(d), media = d.media || []; if (!entries.length && !media.length) return c;
   S.sessions.push({ id: 's-' + Date.now(), date: iso(new Date(d.at)), dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), entries, media, seen: false, auto: true });
   S.draft = null; ui.pickDay = null; ui.lift = null; ui.liftDay = null; persist(); setTimeout(() => toast('Æfingin var skráð sjálfkrafa'), 300);
   return true;
 }
 function openBar(coach) {            // föst lína yfir flipunum meðan æfing er opin og iðkandinn er annars staðar í appinu
+  const cm = ui.condMedia;
+  if (!coach && !acting() && cm?.list.length && !(tab === 'program' && ui.condDay === cm.id)) { const day = condOf() && condDays(condOf()).find(x => x.id === cm.id);
+    if (day) return `<div class="openbar"><button class="linkbtn grow" data-act="condgo"><i></i>${esc('Æfing ' + day.code + ' – ' + day.name)}<span class="sub"> · óskráð</span></button><button class="btn small primary" data-act="condgo">Opna</button></div>`; }
   const d = S.draft; if (coach || !draftLive(d) || (tab === 'program' && ui.lift === 'skra')) return '';
   return `<div class="openbar"><button class="linkbtn grow" data-act="opengo"><i></i>${esc(d.title)}<span class="sub"> · í gangi</span></button><button class="btn small primary" data-act="finish">Ljúka</button></div>`;
 }
@@ -124,11 +128,32 @@ const condDone = () => new Set([...(condOf()?.before || []), ...S.sessions.filte
 const COND_F = [['time', 'Tími', 'mín:sek', 'text'], ['kal', 'Kaloríur', 'kal', 'decimal'], ['watts', 'Meðalvött', 'W', 'decimal'], ['maxw', 'Hámarksvött', 'W', 'decimal'], ['hr', 'Púls í lok', 'slög', 'numeric'], ['rpe', 'Hversu erfitt', '1–10', 'numeric']];
 const condRes = r => COND_F.filter(([k]) => r?.[k] != null && r[k] !== '').map(([k, l, u]) => k === 'time' ? `${r[k]}` : k === 'rpe' ? `erfiðleiki ${fmt(r[k])}/10` : k === 'hr' ? `púls ${fmt(r[k])}` : k === 'watts' ? `meðal ${fmt(r[k])} W` : k === 'maxw' ? `hámark ${fmt(r[k])} W` : `${fmt(r[k])} ${u}`).join(' · ');
 // Myndir og myndbönd sem bíða með þolæfingunni sem er opin (fylgja henni þegar hún er skráð).
+// Hún geymist líka á tækinu (COND_KEY) svo hún lifi af endurhleðslu og skráist sjálfkrafa ef iðkandinn gleymir að ljúka henni.
+const COND_KEY = 'gfk-thol-bid';
+function condPend() {                // kallað þegar mynd bætist við eða fer, eða slegið er í reit
+  const cm = ui.condMedia; if (!cm || acting()) return;
+  if ($('#condpanel')) { cm.vals = {}; document.querySelectorAll('[data-cond]').forEach(el => { const v = el.value.trim(); if (v) cm.vals[el.dataset.cond] = el.dataset.cond === 'time' ? v : num(v); }); cm.note = $('#condnote')?.value.trim() || ''; }
+  cm.at = Date.now();
+  try { cm.list.length ? localStorage.setItem(COND_KEY, JSON.stringify({ me: ST.me, id: cm.id, list: cm.list, read: cm.read || [], at: cm.at, vals: cm.vals || {}, note: cm.note || '' })) : localStorage.removeItem(COND_KEY); } catch {}
+}
+try { const p = JSON.parse(localStorage.getItem(COND_KEY) || 'null'); if (p && p.me === ST.me && p.list?.length) ui.condMedia = { id: p.id, list: p.list, read: p.read, at: p.at, vals: p.vals, note: p.note }; } catch {}
+function autoCond() {                // þolæfing með mynd eða myndbandi sem var aldrei lokið: skráð eftir AUTO_MS
+  const cm = ui.condMedia; if (!cm?.list.length || !cm.at || cm.reading || Date.now() - cm.at < AUTO_MS) return false;
+  const C = condOf(), day = C && condDays(C).find(x => x.id === cm.id); if (!day) return false;
+  const res = { ...(cm.vals || {}) }; if (res.rpe != null && (res.rpe < 1 || res.rpe > 10)) delete res.rpe;
+  const skjar = (cm.read || []).filter(x => cm.list.some(m => m.id === x.media));
+  for (const r of skjar) for (const [k] of COND_F) if (k !== 'rpe' && r[k] != null && r[k] !== '' && (res[k] == null || res[k] === '')) res[k] = r[k];   // tölur lesnar af skjánum fylla í tóma reiti
+  S.sessions.push({ id: 's-' + Date.now(), date: iso(new Date(cm.at)), cond: true, condId: day.id, title: `${day.week.label} · Æfing ${day.code} – ${day.name}`, plan: `${day.main} · RPE ${day.rpe}`, res, note: cm.note || '', entries: [], media: cm.list, ...(skjar.length ? { skjar } : {}), seen: false, auto: true });
+  if (ui.condDay === cm.id) ui.condDay = null;
+  ui.condMedia = null; localStorage.removeItem(COND_KEY); persist(); setTimeout(() => toast('Þolæfingin var skráð sjálfkrafa'), 300);
+  return true;
+}
 function condMedia(id) {
-  if (ui.condMedia?.id !== id) { ui.condMedia?.list.forEach(m => mediaDel(m.id)); ui.condMedia = { id, list: [] }; }
+  if (ui.condMedia?.id !== id) { ui.condMedia?.list.forEach(m => mediaDel(m.id)); ui.condMedia = { id, list: [] }; localStorage.removeItem(COND_KEY); }
   return ui.condMedia.list;
 }
 function condPanel(C, id) {          // felligluggi: æfingin sem var valin og skráning á henni
+  const pv = k => { const v = ui.condMedia?.id === id ? ui.condMedia.vals?.[k] : null; return v == null ? '' : k === 'time' ? v : fmt(v); };   // tölur sem voru komnar inn fyrir endurhleðslu
   const d = condDays(C).find(x => x.id === id);
   const was = [...S.sessions].sort((a, b) => b.date.localeCompare(a.date)).find(x => x.cond && x.condId === id);
   return `<div class="wkpanel" id="condpanel">
@@ -146,9 +171,9 @@ function condPanel(C, id) {          // felligluggi: æfingin sem var valin og s
     <label class="row" style="margin-top:8px;gap:10px"><span class="sub">Dagsetning</span>
       ${dateField('id="conddate"', iso(new Date()))}</label>
     <details class="help"><summary>Hvernig skrái ég?</summary>Tölurnar eru valfrjálsar. Skráðu það sem skjárinn á hjólinu sýnir. Taktu mynd eða myndband af skjánum í lok æfingar og settu það inn hér fyrir neðan. Það geymist með æfingunni og þjálfarinn sér það.${ST.cloud ? ' Appið les tölurnar af skjánum og fyllir í reitina sem eru tómir.' : ''}</details>
-    <div class="condgrid">${COND_F.map(([k, l, u, m]) => `<label><span class="sub">${l}</span><span class="field"><input inputmode="${m}" data-cond="${k}" aria-label="${l}"><span>${u}</span></span></label>`).join('')}</div>
+    <div class="condgrid">${COND_F.map(([k, l, u, m]) => `<label><span class="sub">${l}</span><span class="field"><input inputmode="${m}" data-cond="${k}" aria-label="${l}" value="${esc(pv(k))}"><span>${u}</span></span></label>`).join('')}</div>
     <label class="sub" for="condnote" style="display:block;margin-top:12px">Athugasemd til þjálfara</label>
-    <textarea id="condnote" placeholder="T.d. hvernig loturnar gengu"></textarea>
+    <textarea id="condnote" placeholder="T.d. hvernig loturnar gengu">${esc(ui.condMedia?.id === id ? ui.condMedia.note || '' : '')}</textarea>
     <div id="condmedia">${mediaGrid(condMedia(id), true, null, 'delcondmedia')}</div>
     <div class="sub" id="condscan" role="status" style="margin-top:6px"></div>
     <label class="btn block" style="margin-top:10px">Bæta við mynd eða myndbandi af skjánum
@@ -472,8 +497,8 @@ function logRow(s) {
   if (s.cond) return `<li><details class="lg k-cond" data-ses="${esc(s.id)}" ${ed || ui.fbOpen === s.id ? 'open' : ''}>
     <summary><span class="lgdate"><b>${x.getDate()}</b><span>${DAY[x.getDay()].replace('.', '')}</span></span>
       <span class="lgmain"><b>${esc(s.title)}</b><span class="sub">${esc([condRes(s.res) || s.plan || '', s.media?.length ? `📎 ${s.media.length}` : ''].filter(Boolean).join(' · '))}</span></span>
-      <span class="tag k-cond">Þol</span>${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
-    <div class="lgbody">${ed ? sesEditForm(ed) : `<table class="plan"><tr><td>Samkvæmt prógrammi</td><td>${esc(s.plan || '')}</td></tr>
+      <span class="tag k-cond">Þol</span>${s.auto ? '<span class="tag warn">Sjálfvirkt</span>' : ''}${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
+    <div class="lgbody">${s.auto ? '<div class="note">Þú gleymdir að ljúka þessari æfingu, svo appið skráði hana eins og hún stóð. Farðu yfir hana og breyttu ef eitthvað er rangt.</div>' : ''}${ed ? sesEditForm(ed) : `<table class="plan"><tr><td>Samkvæmt prógrammi</td><td>${esc(s.plan || '')}</td></tr>
       ${COND_F.filter(([k]) => s.res?.[k] != null && s.res[k] !== '').map(([k, l, u]) => `<tr><td>${l}</td><td>${esc(k === 'time' ? s.res[k] : fmt(s.res[k]) + (k === 'rpe' ? '/10' : ' ' + u))}</td></tr>`).join('')}</table>
       ${mediaGrid(s.media, false, s.id)}
       ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
@@ -1400,7 +1425,7 @@ document.addEventListener('click', async ev => {
   if (act === 'condday') { ui.condDay = ui.condDay === t.dataset.id && !t.dataset.open ? null : t.dataset.id; render(); $('#condpanel')?.closest('.wk')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   if (act === 'delcondmedia') {      // aðeins myndareiturinn er teiknaður upp á nýtt, svo tölurnar sem búið er að slá inn haldist
     const L = ui.condMedia?.list || [], i = L.findIndex(m => m.id === t.dataset.id);
-    if (i >= 0) { L.splice(i, 1); mediaDel(t.dataset.id); }
+    if (i >= 0) { L.splice(i, 1); mediaDel(t.dataset.id); condPend(); }
     const box = $('#condmedia'); if (box) { box.innerHTML = mediaGrid(L, true, null, 'delcondmedia'); hydrateMedia(); }
     return;
   }
@@ -1412,7 +1437,7 @@ document.addEventListener('click', async ev => {
     const cm = ui.condMedia?.id === day.id ? ui.condMedia : null, ses = { id: 's-' + Date.now(), date, cond: true, condId: day.id, title: `${day.week.label} · Æfing ${day.code} – ${day.name}`, plan: `${day.main} · RPE ${day.rpe}`, res, note: $('#condnote').value.trim(), entries: [], media: ui.condMedia?.id === day.id ? ui.condMedia.list : [], ...(ui.condMedia?.id === day.id && ui.condMedia.read?.length ? { skjar: ui.condMedia.read.filter(x => ui.condMedia.list.some(m => m.id === x.media)) } : {}), seen: acting() };
     S.sessions.push(ses); if (cm) cm.session = ses;   // lestur af skjánum sem er enn í gangi skilar sér í þessa æfingu
     const reading = !!cm?.reading;
-    ui.condMedia = null; ui.condDay = null; persist(); toast(reading ? 'Æfing skráð 💪 Tölurnar af skjánum bætast við þegar lestri lýkur' : 'Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0);
+    ui.condMedia = null; ui.condDay = null; localStorage.removeItem(COND_KEY); persist(); toast(reading ? 'Æfing skráð 💪 Tölurnar af skjánum bætast við þegar lestri lýkur' : 'Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0);
   }
   if (act === 'missopen') { ui.miss = true; render(); $('#misswhy')?.focus(); return; }
   if (act === 'misscancel') ui.miss = false;
@@ -1441,6 +1466,7 @@ document.addEventListener('click', async ev => {
     ui.pickDay = id; ui.liftDay = null; ui.lift = 'skra'; ui.openEx = null; ui.perSet = false; window.scrollTo(0, 0);
     const nd = currentDraft(); if (act === 'liftfree') nd.added = true; persist();   // æfing úr prógramminu sést undir „Í dag“ um leið og einhverju er breytt í henni, eins og í þolæfingum er ekkert sérstakt skref
   }
+  if (act === 'condgo') { tab = 'program'; ui.prog = 'conditioning'; ui.condDay = ui.condMedia?.id || null; history.replaceState(null, '', '#program'); render(); $('#condpanel')?.closest('.wk')?.scrollIntoView({ block: 'start' }); return; }
   if (act === 'opengo') { tab = 'program'; ui.prog = 'lyftingar'; ui.pickDay = S.draft?.key || null; ui.lift = 'skra'; history.replaceState(null, '', '#program'); window.scrollTo(0, 0); return render(); }
   if (act === 'finish') {
     const entries = draftEntries(d);
@@ -1556,7 +1582,7 @@ document.addEventListener('click', async ev => {
       const res = E.res && Object.fromEntries(Object.entries(E.res).filter(([, v]) => v != null && v !== ''));
       if (E.reason != null && !E.reason.trim()) return toast('Skrifaðu ástæðu');
       const was = JSON.stringify([x.date, x.note || '', x.res || null, x.reason || '']), now = JSON.stringify([E.date, E.note || '', res || x.res || null, E.reason != null ? E.reason.trim() : x.reason || '']);
-      if (was !== now) { x.date = E.date; if (E.reason != null) x.reason = E.reason.trim(); else { x.note = E.note; x.res = res; } x.edited = new Date().toISOString(); toast('Breytingar vistaðar'); }
+      if (was !== now) { x.date = E.date; if (E.reason != null) x.reason = E.reason.trim(); else { x.note = E.note; x.res = res; } x.edited = new Date().toISOString(); delete x.auto; toast('Breytingar vistaðar'); }
       ui.editSes = null; persist(); return render();
     }
     const entries = E.entries.filter(e => e.name.trim()).map(e => ({ ...e, name: e.name.trim() }));
@@ -1673,6 +1699,7 @@ document.addEventListener('click', async ev => {
 });
 document.addEventListener('input', ev => {
   const t = ev.target; if (ST.gate) return;
+  if ('cond' in t.dataset || t.id === 'condnote') { condPend(); return; }
   if (t.dataset.ed) {                      // reitur í „Breyta æfingu“ í dagbók; vistast ekki fyrr en ýtt er á „Vista breytingar“
     const E = ui.editSes, f = t.dataset.ed, e = E.entries?.[+t.dataset.i];
     if (f === 'date' || f === 'note' || f === 'reason') E[f] = t.value;
@@ -1770,6 +1797,7 @@ async function condRead(cm, items) {
     } catch (e) { cm.session ? toast('Tókst ekki að lesa tölurnar af skjánum') : say((e.message || 'Tókst ekki að lesa af skjánum') + '. Sláðu tölurnar inn.'); }
   }
   cm.reading--;
+  if (ui.condMedia === cm) condPend();   // lesnu tölurnar geymast með æfingunni sem bíður
 }
 async function scanPhoto(file) {
   const d = currentDraft();
@@ -1816,6 +1844,7 @@ document.addEventListener('change', async ev => {
     }
     t.value = '';
     const box = $('#condmedia'); if (box) { box.innerHTML = mediaGrid(L, true, null, 'delcondmedia'); hydrateMedia(); }
+    condPend();
     if (ST.cloud && added.length) condRead(ui.condMedia, added);
     return;
   }
