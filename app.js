@@ -538,21 +538,34 @@ const WDL = ['Mánudagur', 'Þriðjudagur', 'Miðvikudagur', 'Fimmtudagur', 'Fö
 // Vikan er sett upp fyrirfram: lyftingar og þol úr plani almanaksvikunnar á fasta daga, glíma á dagana í glímuprógramminu.
 // Iðkandinn getur fært æfingar milli daga; þá gildir hans uppsetning þá viku.
 const WK_L = { 1: [2], 2: [1, 3], 3: [0, 2, 4], 4: [0, 1, 3, 4], 5: [0, 1, 2, 3, 4], 6: [0, 1, 2, 3, 4, 5] }, WK_C = [2, 5, 6, 1, 3, 0, 4];   // þol fyrst á daga án lyftinga: mið., lau., sun.
+// Hátíðardagskrá keppnishóps 14.12.2026–2.1.2027 (útgáfa 13.12 b): g = glíma, c = assault bike, l = lyftingar. Hjól er á undan lyftingum.
+const HATID = { '2026-12-14': 'gcl', '2026-12-15': 'gl', '2026-12-16': 'gc', '2026-12-17': 'gl', '2026-12-18': 'gl', '2026-12-19': 'gc',
+  '2026-12-21': 'gcl', '2026-12-22': 'gl', '2026-12-23': 'gcl', '2026-12-27': 'gcl', '2026-12-28': 'gcl', '2026-12-29': 'gl', '2026-12-30': 'gcl', '2027-01-02': 'gcl' };
 function wkDefault() {
   const m = monday(new Date()), a0 = iso(m), a1 = iso(addDays(m, 7)), d = {}, add = (i, k) => { if (!(d[i] || '').includes(k)) d[i] = (d[i] || '') + k; };
   const wkOf = X => X?.start && X.weeks ? X.weeks[Math.round((m - monOf(X.start)) / 6048e5)] : null, C = condOf();
-  const nl = Math.min(7, wkOf(S.plan)?.days.length || 0), nc = Math.min(7, wkOf(C)?.days.length || 0);
-  (WK_L[nl] || (nl ? [0, 1, 2, 3, 4, 5, 6] : [])).forEach(i => add(i, 'l'));
-  [...WK_C.filter(i => !d[i]), ...WK_C.filter(i => d[i])].slice(0, nc).forEach(i => add(i, 'c'));
+  const done = C ? condDone() : null, cw = wkOf(C) || (C && !C.start ? C.weeks?.find(w => w.days.some(x => !done.has(x.id))) : null);   // ódagsett þolprógram: það sem er eftir af vikunni sem er í gangi
+  const nl = Math.min(7, wkOf(S.plan)?.days.length || 0), nc = Math.min(7, (C?.start ? cw?.days.length : cw?.days.filter(x => !done.has(x.id)).length) || 0);
+  const H = [0, 1, 2, 3, 4, 5, 6].map(i => HATID[iso(addDays(m, i))] || ''), hd = k => [0, 1, 2, 3, 4, 5, 6].filter(i => H[i].includes(k));
+  if (cur().profile.elite && H.some(Boolean)) {   // dagarnir koma úr hátíðardagskránni; fjöldinn úr plani iðkandans
+    hd('g').forEach(i => add(i, 'g'));
+    [...hd('l'), ...[2, 5, 6, 0, 1, 3, 4].filter(i => !H[i].includes('l'))].slice(0, nl).forEach(i => add(i, 'l'));
+    [...hd('c'), ...WK_C.filter(i => !H[i].includes('c'))].slice(0, nc).forEach(i => add(i, 'c'));
+  } else {
+    (WK_L[nl] || (nl ? [0, 1, 2, 3, 4, 5, 6] : [])).forEach(i => add(i, 'l'));
+    [...WK_C.filter(i => !d[i]), ...WK_C.filter(i => d[i])].slice(0, nc).forEach(i => add(i, 'c'));
+  }
   const own = cur().bjjOwn;
   for (const B of [own, own?.only ? null : S.bjj]) (B?.sessions || []).forEach(x => { if (x.date >= a0 && x.date < a1) add(Math.round((new Date(x.date + 'T12:00') - m) / 864e5), 'g'); });
+  for (const i in d) d[i] = [...d[i]].sort((a, b) => 'gcl'.indexOf(a) - 'gcl'.indexOf(b)).join('');   // röð dagsins: glíma, hjól, lyftingar
   return d;
 }
 const wkPlan = () => { const p = cur().weekPlan; return p?.vika === iso(monday(new Date())) && Object.values(p.d || {}).some(Boolean) ? p.d : wkDefault(); };
+// Glímumæting er ekki skráð í appinu, svo liðin glíma er ekki merkt sem „ekki tekin“.
 function weekStrip() {               // vikan mín: ○ áætluð · ● búin · strikaður hringur = dagurinn leið án æfingar · hringur utan um punkt = æfing á degi sem var ekki áætlaður
   const m = monday(new Date()), today = iso(new Date()), all = [...S.sessions.filter(s => !s.skipped), ...bjjLog()], P = wkPlan(), sel = ui.wkDay; let miss = 0, extra = 0;
   const html = WD.map((d, i) => { const dt = iso(addDays(m, i)), left = all.filter(s => s.date === dt).map(s => s.glima ? 'g' : s.cond ? 'c' : 'l'), pl = [...(P[i] || '')];
-    const marks = pl.map(k => { const j = left.indexOf(k); if (j >= 0) { left.splice(j, 1); return `<i class="${k}"></i>`; } if (dt < today) { miss++; return `<i class="${k} plan miss"></i>`; } return `<i class="${k} plan"></i>`; })
+    const marks = pl.map(k => { const j = left.indexOf(k); if (j >= 0) { left.splice(j, 1); return `<i class="${k}"></i>`; } if (dt < today && k !== 'g') { miss++; return `<i class="${k} plan miss"></i>`; } return `<i class="${k} plan"></i>`; })
       .concat(left.map(k => { extra++; return `<i class="${k} extra"></i>`; }));
     return `<button data-act="wkday" data-i="${i}" class="${dt === today ? 'today' : ''}" aria-pressed="${sel === i}" aria-label="${WDL[i]} ${+dt.slice(8)}: ${pl.length} áætlaðar, ${all.filter(s => s.date === dt).length} skráðar"><span>${d}</span><b>${+dt.slice(8)}</b><em>${marks.join('')}</em></button>`; }).join('');
   return `<div class="wkstrip">${html}</div>` +
