@@ -535,14 +535,29 @@ function compRows() {                // dagbók: stórmót fram undan og vikur f
 }
 const WD = ['mán', 'þri', 'mið', 'fim', 'fös', 'lau', 'sun'];
 const WDL = ['Mánudagur', 'Þriðjudagur', 'Miðvikudagur', 'Fimmtudagur', 'Föstudagur', 'Laugardagur', 'Sunnudagur'], WKK = [['l', 'Lyftingar'], ['c', 'Þol'], ['g', 'Glíma']];
-const wkPlan = () => { const p = cur().weekPlan; return p?.vika === iso(monday(new Date())) ? p.d || {} : {}; };
-function weekStrip() {               // vikan mín: mán. til sun. Iðkandinn setur æfingar á daga (punktalínuhringur); hringurinn fyllist þegar æfingin er skráð
-  const m = monday(new Date()), today = iso(new Date()), all = [...S.sessions.filter(s => !s.skipped), ...bjjLog()], P = wkPlan(), sel = ui.wkDay;
-  return `<div class="wkstrip">${WD.map((d, i) => { const dt = iso(addDays(m, i)), left = all.filter(s => s.date === dt).map(s => s.glima ? 'g' : s.cond ? 'c' : 'l'), pl = [...(P[i] || '')];
-    const marks = pl.map(k => { const j = left.indexOf(k); if (j < 0) return `<i class="${k} plan"></i>`; left.splice(j, 1); return `<i class="${k}"></i>`; }).concat(left.map(k => `<i class="${k}"></i>`));
-    return `<button data-act="wkday" data-i="${i}" class="${dt === today ? 'today' : ''}" aria-pressed="${sel === i}" aria-label="${WDL[i]} ${+dt.slice(8)}: ${pl.length} áætlaðar, ${marks.length - pl.filter((k, n) => marks[n].includes('plan')).length} skráðar"><span>${d}</span><b>${+dt.slice(8)}</b><em>${marks.join('')}</em></button>`; }).join('')}</div>` +
+// Vikan er sett upp fyrirfram: lyftingar og þol úr plani almanaksvikunnar á fasta daga, glíma á dagana í glímuprógramminu.
+// Iðkandinn getur fært æfingar milli daga; þá gildir hans uppsetning þá viku.
+const WK_L = { 1: [2], 2: [1, 3], 3: [0, 2, 4], 4: [0, 1, 3, 4], 5: [0, 1, 2, 3, 4], 6: [0, 1, 2, 3, 4, 5] }, WK_C = [2, 5, 6, 1, 3, 0, 4];   // þol fyrst á daga án lyftinga: mið., lau., sun.
+function wkDefault() {
+  const m = monday(new Date()), a0 = iso(m), a1 = iso(addDays(m, 7)), d = {}, add = (i, k) => { if (!(d[i] || '').includes(k)) d[i] = (d[i] || '') + k; };
+  const wkOf = X => X?.start && X.weeks ? X.weeks[Math.round((m - monOf(X.start)) / 6048e5)] : null, C = condOf();
+  const nl = Math.min(7, wkOf(S.plan)?.days.length || 0), nc = Math.min(7, wkOf(C)?.days.length || 0);
+  (WK_L[nl] || (nl ? [0, 1, 2, 3, 4, 5, 6] : [])).forEach(i => add(i, 'l'));
+  [...WK_C.filter(i => !d[i]), ...WK_C.filter(i => d[i])].slice(0, nc).forEach(i => add(i, 'c'));
+  const own = cur().bjjOwn;
+  for (const B of [own, own?.only ? null : S.bjj]) (B?.sessions || []).forEach(x => { if (x.date >= a0 && x.date < a1) add(Math.round((new Date(x.date + 'T12:00') - m) / 864e5), 'g'); });
+  return d;
+}
+const wkPlan = () => { const p = cur().weekPlan; return p?.vika === iso(monday(new Date())) && Object.values(p.d || {}).some(Boolean) ? p.d : wkDefault(); };
+function weekStrip() {               // vikan mín: ○ áætluð · ● búin · strikaður hringur = dagurinn leið án æfingar · hringur utan um punkt = æfing á degi sem var ekki áætlaður
+  const m = monday(new Date()), today = iso(new Date()), all = [...S.sessions.filter(s => !s.skipped), ...bjjLog()], P = wkPlan(), sel = ui.wkDay; let miss = 0, extra = 0;
+  const html = WD.map((d, i) => { const dt = iso(addDays(m, i)), left = all.filter(s => s.date === dt).map(s => s.glima ? 'g' : s.cond ? 'c' : 'l'), pl = [...(P[i] || '')];
+    const marks = pl.map(k => { const j = left.indexOf(k); if (j >= 0) { left.splice(j, 1); return `<i class="${k}"></i>`; } if (dt < today) { miss++; return `<i class="${k} plan miss"></i>`; } return `<i class="${k} plan"></i>`; })
+      .concat(left.map(k => { extra++; return `<i class="${k} extra"></i>`; }));
+    return `<button data-act="wkday" data-i="${i}" class="${dt === today ? 'today' : ''}" aria-pressed="${sel === i}" aria-label="${WDL[i]} ${+dt.slice(8)}: ${pl.length} áætlaðar, ${all.filter(s => s.date === dt).length} skráðar"><span>${d}</span><b>${+dt.slice(8)}</b><em>${marks.join('')}</em></button>`; }).join('');
+  return `<div class="wkstrip">${html}</div>` +
     (sel != null ? `<div class="wkpick"><span class="sub">${WDL[sel]}</span>${WKK.map(([k, t]) => `<button class="chip" data-act="wkset" data-k="${k}" aria-pressed="${(P[sel] || '').includes(k)}">${t}</button>`).join('')}</div>`
-      : Object.values(P).some(Boolean) ? '' : '<div class="sub wkhint">Ýttu á dag til að setja æfingu á hann.</div>');
+      : `<div class="wkkey sub"><span><i class="plan"></i>áætluð</span><span><i></i>búin</span>${miss ? '<span><i class="plan miss"></i>ekki tekin</span>' : ''}${extra ? '<span><i class="extra"></i>á öðrum degi</span>' : ''}</div>`);
 }
 // Stöðutékk: þrjár spurningar á viku (1–5). Geymt á iðkandanum; aðeins hann og þjálfari sjá svörin.
 const TEKK = [['svefn', 'Svefn', 'slæmur', 'góður'], ['orka', 'Orka á æfingum', 'lítil', 'mikil'], ['eymsli', 'Eymsli eða verkir', 'engin', 'mikil']];

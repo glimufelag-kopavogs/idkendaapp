@@ -394,6 +394,14 @@ details.lg.k-lift .lgdate span, details.lg.k-cond .lgdate span, details.lg.k-bjj
 .wkstrip em i { width: 12px; height: 12px; border-radius: 50%; background: var(--ink); border: 1.5px solid var(--ink); }
 .wkstrip em i.c { background: var(--cond); border-color: var(--cond); } .wkstrip em i.g { background: var(--bjj); border-color: var(--bjj); }
 .wkstrip em i.plan { background: none; border-style: dashed; }
+.wkstrip em i.l, .wkkey i { color: var(--ink); } .wkstrip em i.c { color: var(--cond); } .wkstrip em i.g { color: var(--bjj); }
+.wkstrip em i.miss, .wkkey i.miss { background: linear-gradient(135deg, transparent 42%, currentColor 42% 58%, transparent 58%); border-style: solid; opacity: .6; }
+.wkstrip em i.extra, .wkkey i.extra { box-shadow: 0 0 0 1.5px var(--card), 0 0 0 3px currentColor; margin: 0 2px; }
+.wkstrip > button.today em i.extra { box-shadow: 0 0 0 1.5px var(--paper-2), 0 0 0 3px currentColor; }
+.wkkey { display: flex; flex-wrap: wrap; gap: 4px 12px; padding-top: 6px; font-size: .72rem; }
+.wkkey i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); border: 1.5px solid var(--ink); margin-right: 5px; vertical-align: -1px; }
+.wkkey i.plan { background: none; border-style: dashed; } .wkkey i.plan.miss { background: linear-gradient(135deg, transparent 42%, currentColor 42% 58%, transparent 58%); border-style: solid; }
+.comps .wkkey + .row { border-top: 1px solid var(--hair); margin-top: 10px; padding-top: 10px; }
 .wkpick { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 0 2px; } .wkpick .sub { margin-right: 4px; }
 .wkhint { padding-top: 4px; font-size: .78rem; }
 .comps .wkstrip + .row, .comps .wkpick + .row, .comps .wkhint + .row { border-top: 1px solid var(--hair); margin-top: 10px; padding-top: 10px; }
