@@ -234,6 +234,79 @@ function condMedia(id) {             // kallað þegar æfing er opnuð: hún ve
   if (ui.condMedia?.id !== id) { ui.condMedia?.list.forEach(m => mediaDel(m.id)); ui.condMedia = { me: ST.me, id, list: [], at: Date.now() }; cmStore(); }
   return ui.condMedia.list;
 }
+// Klukka fyrir þolæfingar (16.12.2026): les loturnar úr texta prógrammsins („6 × 30 sek / 90 sek“, pýramídi, sett með hvíld á milli, sprettir í byrjun hverrar mínútu)
+// og telur niður hverja lotu og hvíld með hljóðmerki. Stemmi samtalan ekki við tímann sem prógrammið gefur upp birtist engin klukka, frekar en röng.
+const CT_T = '\\d+:\\d\\d|\\d+(?:[.,]\\d+)?\\s*(?:sek|mín)';
+const ctSec = x => { x = String(x || '').trim(); let m; return (m = x.match(/^(\d+):(\d\d)/)) ? +m[1] * 60 + +m[2] : (m = x.match(/^(\d+(?:[.,]\d+)?)\s*(sek|mín)/)) ? Math.round(parseFloat(m[1].replace(',', '.')) * (m[2] === 'mín' ? 60 : 1)) : null; };
+const ctClock = t => { t = Math.max(0, Math.ceil(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+function ctMain(d) {
+  const main = String(d.main || '').replace(/\(.*?\)/g, '').trim(), out = [], R = x => new RegExp(x);
+  const spr = +(main.match(/(\d+) sek sprettur í byrjun hverrar mínútu/) || [])[1] || 0, fin = +(main.match(/síðustu (\d+) sek lotunnar allt út/) || [])[1] || 0;
+  let m = main.match(R('·\\s*(' + CT_T + ')\\s*(?:létt\\s*)?milli setta')); const setRest = m ? ctSec(m[1]) : 0;
+  const work = (t, lota) => {
+    if (!spr && !fin) return out.push({ t, k: 'work', l: 'Vinna', lota });
+    const marks = []; if (spr) for (let a = 0; a < t; a += 60) { marks.push([a, 'Sprettur']); if (a + spr < t) marks.push([a + spr, 'Jafnt']); } else marks.push([0, 'Vinna']);
+    const cut = fin ? t - fin : t, ms = marks.filter(x => x[0] < cut); if (fin) ms.push([cut, 'Allt út']);
+    ms.forEach((x, i) => out.push({ t: (ms[i + 1]?.[0] ?? t) - x[0], k: x[1] === 'Jafnt' ? 'steady' : 'work', l: x[1], lota }));
+  };
+  const reps = (n, w, r, set, sets) => { for (let i = 1; i <= n; i++) { work(w, `Lota ${i} af ${n}` + (sets ? ` · sett ${set} af ${sets}` : '')); if (i < n) out.push({ t: r, k: 'rest', l: 'Hvíld', lota: `Næst: lota ${i + 1} af ${n}` }); } };
+  if ((m = main.match(/^Pýramídi ([\d-]+) sek, (\d+) sek hvíld/))) { const w = m[1].split('-').map(Number); w.forEach((x, i) => { work(x, `Lota ${i + 1} af ${w.length}`); if (i < w.length - 1) out.push({ t: +m[2], k: 'rest', l: 'Hvíld', lota: `Næst: ${w[i + 1]} sek` }); }); }
+  else if ((m = main.match(R('^(\\d+)\\s*(?:sett\\s*)?×\\s*(\\d+)\\s*×\\s*(' + CT_T + ')\\s*(?:allt út\\s*)?/\\s*(' + CT_T + ')')))) { const S = +m[1]; for (let i = 1; i <= S; i++) { reps(+m[2], ctSec(m[3]), ctSec(m[4]), i, S); if (i < S) out.push({ t: setRest, k: 'rest', l: 'Hvíld milli setta', lota: `Næst: sett ${i + 1} af ${S}` }); } }
+  else if ((m = main.match(R('^(\\d+)\\s*×\\s*(' + CT_T + ')\\s*(?:allt út\\s*)?/\\s*(' + CT_T + ')')))) reps(+m[1], ctSec(m[2]), ctSec(m[3]));
+  else if ((m = main.match(/^(\d+) mín jafnt álag/))) work(+m[1] * 60, 'Jafnt álag');
+  const sum = out.reduce((a, x) => a + x.t, 0);
+  return out.length && out.every(x => x.t > 0) && (/^um /.test(d.mainTime || '') ? Math.abs(sum - ctSec(d.mainTime.slice(3))) <= 60 : sum === ctSec(d.mainTime)) ? out.map(x => ({ ...x, part: 'Aðalhluti' })) : null;
+}
+function ctSide(C, rx, part, k) {     // upphitun og lok úr töflu prógrammsins; skipt í skref þegar þau stemma við tímann
+  const row = (C.info || []).flatMap(b => b.rows || []).find(r => rx.test(r[0] || '')); const tot = row ? ctSec(row[2]) : null; if (!tot) return [];
+  const out = []; for (const x of String(row[1]).split(' · ')) { let m;
+    if ((m = x.match(/^(\d+) × \((\d+) sek (.*?) \/ (\d+) sek (.*?)\)/))) for (let i = 0; i < +m[1]; i++) out.push({ t: +m[2], l: m[3] }, { t: +m[4], l: m[5] });
+    else if ((m = x.match(/^(\d+) mín (.*)/))) out.push({ t: +m[1] * 60, l: m[2].replace(/,.*/, '') }); else { out.length = 0; break; } }
+  const segs = out.length && out.reduce((a, x) => a + x.t, 0) === tot ? out : [{ t: tot, l: row[1] }];
+  return segs.map(x => ({ t: x.t, k, l: part, lota: x.l.charAt(0).toUpperCase() + x.l.slice(1), part }));
+}
+function ctSegs(C, d) { const main = ctMain(d); if (!main) return null;
+  const warm = ctSide(C, /^upphitun/i, 'Upphitun', 'warm'), cool = ctSide(C, /^(niðurl|lok|róleg)/i, 'Lok', 'cool');
+  return [{ t: 10, k: 'ready', l: 'Tilbúinn', lota: 'Byrjar eftir smástund', part: 'Byrjun' }, ...warm, ...main, ...cool]; }
+let CT = null, ctIv = null, ctAudio = null, ctLock = null;      // CT: { id, segs, t0, pause, i, sec }
+const ctBeep = (f, len, at = 0) => { try { const a = ctAudio; if (!a) return; const o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; o.connect(g); g.connect(a.destination);
+  const t = a.currentTime + at; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.6, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + len); o.start(t); o.stop(t + len + .02); } catch {} };
+const ctWake = async () => { try { if (CT && !CT.pause && !ctLock && navigator.wakeLock) { ctLock = await navigator.wakeLock.request('screen'); ctLock.addEventListener('release', () => { ctLock = null; }); } } catch {} };
+const ctSave = () => { try { CT ? localStorage.setItem('gfk-klukka', JSON.stringify({ id: CT.id, t0: CT.t0, pause: CT.pause, who: ST.me })) : localStorage.removeItem('gfk-klukka'); } catch {} };
+function ctPos() { let e = ((CT.pause ?? Date.now()) - CT.t0) / 1000, i = 0; while (i < CT.segs.length && e >= CT.segs[i].t) e -= CT.segs[i++].t; return { i, left: i < CT.segs.length ? CT.segs[i].t - e : 0 }; }
+function ctStop(keep) { clearInterval(ctIv); ctIv = null; ctLock?.release?.().catch(() => {}); ctLock = null; if (!keep) { CT = null; ctSave(); } }
+function ctTick() {
+  if (!CT) return; const { i, left } = ctPos(), box = document.getElementById('ctbox'), seg = CT.segs[i];
+  if (i !== CT.i) { if (CT.i != null && !CT.pause) { if (!seg) [0, .25, .5].forEach(a => ctBeep(1320, .18, a)); else ctBeep(seg.k === 'work' ? 1320 : 660, .55); navigator.vibrate?.(seg && seg.k === 'work' ? [250, 80, 250] : 250); } CT.i = i; CT.sec = null; }
+  const sec = Math.ceil(left); if (seg && !CT.pause && sec <= 3 && sec >= 1 && sec !== CT.sec && seg.t > 4) { CT.sec = sec; ctBeep(880, .09); }
+  if (!seg) { ctStop(true); CT.done = true; ctSave(); }
+  if (!box || box.dataset.id !== CT.id) return;
+  const nx = CT.segs[i + 1], tot = CT.segs.reduce((a, x) => a + x.t, 0), gone = tot - CT.segs.slice(i).reduce((a, x) => a + x.t, 0) + (seg ? seg.t - left : 0);
+  box.dataset.k = seg ? seg.k : 'done';
+  box.querySelector('.ctphase').textContent = seg ? seg.l : 'Búið';
+  box.querySelector('.cttime').textContent = seg ? ctClock(left) : '0:00';
+  box.querySelector('.ctlota').textContent = seg ? seg.lota || '' : 'Vel gert. Skráðu æfinguna hér fyrir neðan.';
+  box.querySelector('.ctnext').textContent = seg ? (nx ? `Næst: ${nx.l.toLowerCase()} ${ctClock(nx.t)}` : 'Síðasti kaflinn') + ` · ${ctClock(tot - gone)} eftir af æfingunni` : '';
+  const pb = box.querySelector('[data-act=ctpause]'), sb = box.querySelector('[data-act=ctskip]'), eb = box.querySelector('[data-act=ctend]');   // hnapparnir uppfærðir á staðnum: spjaldið er ekki teiknað upp á nýtt, svo það sem er komið í skráningarreitina helst
+  if (!seg) { pb?.remove(); sb?.remove(); if (eb) eb.textContent = 'Loka klukku'; } else { if (pb) pb.textContent = CT.pause ? 'Halda áfram' : 'Hlé'; if (sb) sb.textContent = seg.part === 'Byrjun' || seg.part === 'Upphitun' ? 'Beint í aðalhluta' : 'Næsti kafli'; }
+  box.querySelector('.ctbar i').style.width = (100 * gone / tot).toFixed(1) + '%';
+}
+function ctStart(C, d, at) { const segs = ctSegs(C, d); if (!segs) return;
+  try { ctAudio ||= new (window.AudioContext || window.webkitAudioContext)(); ctAudio.resume?.(); } catch {}
+  ctStop(); CT = { id: d.id, segs, t0: at?.t0 ?? Date.now(), pause: at?.pause ?? null, i: at ? ctPosOf(segs, at) : null, sec: null }; ctSave(); ctIv = setInterval(ctTick, 200); ctWake(); }
+const ctPosOf = (segs, at) => { let e = ((at.pause ?? Date.now()) - at.t0) / 1000, i = 0; while (i < segs.length && e >= segs[i].t) e -= segs[i++].t; return i; };
+function ctResume() { try { const v = JSON.parse(localStorage.getItem('gfk-klukka') || 'null'); if (!v || CT || v.who !== ST.me) return; const C = condOf(), d = C && condDays(C).find(x => x.id === v.id);
+  if (!d || Date.now() - v.t0 > 3 * 3600e3) return localStorage.removeItem('gfk-klukka'); ctStart(C, d, v); } catch {} }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { ctWake(); ctTick(); } });
+function condTimer(C, d) {
+  const segs = ctSegs(C, d); if (!segs) return '';
+  const sum = p => segs.filter(x => x.part === p).reduce((a, x) => a + x.t, 0), parts = ['Upphitun', 'Aðalhluti', 'Lok'].filter(sum).map(p => `${p.toLowerCase()} ${ctClock(sum(p))}`).join(' · ');
+  if (CT?.id !== d.id) return `<div class="ctstart"><button class="btn primary block" data-act="ctgo" data-id="${esc(d.id)}">Ræsa klukku</button><div class="sub" style="margin-top:6px">${esc(parts.charAt(0).toUpperCase() + parts.slice(1))}. Hljóðmerki við hverja lotu. Hafðu símann ólæstan.</div></div>`;
+  const warm = !CT.done && CT.segs[ctPos().i]?.part !== 'Aðalhluti' && CT.segs[ctPos().i]?.part !== 'Lok';
+  return `<div class="ctbox" id="ctbox" data-id="${esc(d.id)}" data-k="ready" role="timer" aria-live="off">
+    <div class="ctphase"></div><div class="cttime">0:00</div><div class="ctlota"></div><div class="ctbar"><i></i></div><div class="ctnext"></div>
+    <div class="row" style="gap:8px;margin-top:12px">${CT.done ? '' : `<button class="btn small" data-act="ctpause" style="flex:1">${CT.pause ? 'Halda áfram' : 'Hlé'}</button><button class="btn small" data-act="ctskip" style="flex:1">${warm ? 'Beint í aðalhluta' : 'Næsti kafli'}</button>`}<button class="btn small" data-act="ctend" style="flex:1">${CT.done ? 'Loka klukku' : 'Hætta'}</button></div></div>`;
+}
 function condPanel(C, id) {          // felligluggi: æfingin sem var valin og skráning á henni
   const pv = k => { const v = ui.condMedia?.id === id ? ui.condMedia.vals?.[k] : null; return v == null ? '' : k === 'time' ? v : fmt(v); };   // tölur sem voru komnar inn fyrir endurhleðslu
   const d = condDays(C).find(x => x.id === id);
@@ -247,6 +320,7 @@ function condPanel(C, id) {          // felligluggi: æfingin sem var valin og s
       <tr><td>Álag í vinnu</td><td>RPE ${esc(d.rpe)}</td></tr>
       <tr><td>Tími</td><td>${esc(d.mainTime)} · ${esc(d.total)} með upphitun og lokum</td></tr></table>
     ${d.tip ? `<div class="note">${esc(d.tip)}</div>` : ''}
+    ${condTimer(C, d)}
     ${was ? `<div class="sub" style="margin-top:10px">Æfingin er í dagbókinni${was.media?.length ? ` með ${was.media.length === 1 ? (was.media[0].kind === 'video' ? 'myndbandi' : 'mynd') : was.media.length + ' skrám'}` : ''}. Þú þarft ekki að skrá hana aftur.</div>
     <details class="ex" style="margin-top:12px"><summary><h3>Skrá æfinguna aftur</h3></summary>` : ''}
     <h3 style="margin-top:16px">${was ? 'Ný skráning' : 'Skrá æfinguna'}</h3>
@@ -1495,7 +1569,7 @@ const VIEWS = { program: viewProgram, dagbok: viewLog, eg: viewMe, hopur: viewTe
 function render() {
   if (!ui.booted) { ui.booted = true; const f = new URLSearchParams(location.search).get('fjarvera');   // opnað úr áminningu: fjarveruformið með óskráðu æfingarnar valdar
     if (f != null && !ST.gate) { ui.miss = true; ui.missPre = f; tab = 'dagbok'; history.replaceState(null, '', location.pathname + '#dagbok'); } }
-  cmSync(); autoLog(); remSync(); maxSync();
+  cmSync(); autoLog(); remSync(); maxSync(); ctResume();
   const coach = S.mode === 'coach', tabs = acting() ? TABS_ACT : coach ? TABS_COACH : TABS;
   if (!coach) {                                       // eldri slóðir: Í dag, Glíma og Mæting eru nú undir Prógröm og Ég
     if (tab === 'idag') { tab = 'program'; ui.prog = 'lyftingar'; }
@@ -1623,6 +1697,11 @@ document.addEventListener('click', async ev => {
   if (act === 'condcancel') { const cm = ui.condMedia;
     if (cmLive(cm) && !confirm('Hætta við þessa þolæfingu?\n\nTölur og myndir sem þú settir inn eyðast.')) return;
     cm?.list.forEach(m => mediaDel(m.id)); ui.condMedia = null; cur().condDraft = null; ui.condDay = null; persist(); return render(); }
+  if (act === 'ctgo') { const C = condOf(), d = condDays(C).find(x => x.id === t.dataset.id); ctStart(C, d); const el = t.closest('.ctstart'); if (el) el.outerHTML = condTimer(C, d); else render(); ctTick(); return; }
+  if (act === 'ctpause' && CT) { if (CT.pause) { CT.t0 += Date.now() - CT.pause; CT.pause = null; ctAudio?.resume?.(); ctWake(); } else { CT.pause = Date.now(); ctLock?.release?.().catch(() => {}); } ctSave(); ctTick(); return; }
+  if (act === 'ctskip' && CT) { const { i, left } = ctPos(), part = CT.segs[i]?.part; let j = i + 1; if (part === 'Byrjun' || part === 'Upphitun') while (j < CT.segs.length && CT.segs[j].part !== 'Aðalhluti') j++;
+    CT.t0 -= (left + CT.segs.slice(i + 1, j).reduce((a, x) => a + x.t, 0)) * 1000; ctSave(); ctTick(); return; }
+  if (act === 'ctend' && CT) { if (!CT.done && !confirm('Hætta og núllstilla klukkuna?')) return; const id = CT.id, C = condOf(), d = condDays(C).find(x => x.id === id), el = document.getElementById('ctbox'); ctStop(); if (el && d) el.outerHTML = condTimer(C, d); else render(); return; }
   if (act === 'condday') { const cm = cmSync();   // vörn: ekki opna aðra þolæfingu meðan önnur er hálfskráð
     if (cm && cm.id !== t.dataset.id && cmLive(cm)) { const dd = condOf() && condDays(condOf()).find(x => x.id === cm.id); return alert(`Þú átt eftir að ljúka ${dd ? 'Æfingu ' + dd.code + ' – ' + dd.name : 'þolæfingu'}.\n\nLjúktu henni fyrst eða hættu við hana. Hún er á línunni neðst.`); }
     ui.condDay = ui.condDay === t.dataset.id && !t.dataset.open ? null : t.dataset.id; render(); $('#condpanel')?.closest('.wk')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
@@ -2154,4 +2233,4 @@ document.addEventListener('visibilitychange', autoTick); setInterval(autoTick, 3
   check(); document.addEventListener('visibilitychange', check); setInterval(check, 180000);
 })();
 
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt

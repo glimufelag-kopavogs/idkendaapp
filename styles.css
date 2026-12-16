@@ -445,3 +445,19 @@ ol.focus li i { font-style: italic; font-weight: 800; width: 14px; flex: none; }
 /* Notkun appsins (þjálfari) */
 table.use { margin-top: 10px; } table.use th { text-align: left; font-size: .72rem; font-weight: 600; color: var(--ink-2); padding-bottom: 4px; }
 table.use td:not(:first-child), table.use th:not(:first-child) { text-align: right; white-space: nowrap; }
+
+/* Klukka fyrir þolæfingar */
+.ctstart { margin-top: 14px; }
+.ctbox { margin-top: 14px; padding: 16px; border-radius: 16px; background: var(--paper-2); text-align: center; border: 2px solid transparent; }
+.ctbox .ctphase { font-size: .8rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.ctbox .cttime { font-size: 4.6rem; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.ctbox .ctlota { font-weight: 700; min-height: 1.45em; }
+.ctbox .ctnext { font-size: .82rem; color: var(--ink-2); min-height: 1.3em; }
+.ctbox .ctbar { height: 4px; background: var(--hair); border-radius: 2px; margin: 10px 0 8px; overflow: hidden; }
+.ctbox .ctbar i { display: block; height: 100%; width: 0; background: var(--ink); }
+.ctbox[data-k=work] { background: var(--cond); color: #fff; }
+.ctbox[data-k=work] .ctnext { color: rgba(255,255,255,.85); }
+.ctbox[data-k=work] .ctbar { background: rgba(255,255,255,.35); } .ctbox[data-k=work] .ctbar i { background: #fff; }
+.ctbox[data-k=work] .btn { background: transparent; color: #fff; border-color: rgba(255,255,255,.7); }
+.ctbox[data-k=steady] { border-color: var(--cond); }
+.ctbox[data-k=done] { border-color: var(--ok); }
