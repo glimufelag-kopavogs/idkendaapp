@@ -461,6 +461,7 @@ const weeksLeft = (start, i, comp) => Math.round((monOf(comp) - monOf(iso(addDay
 // Vikur lyftingaplansins flokkaðar eftir prógrammi (nafnið er fremst í heiti dags: „Nafn · vika N, dagur M“).
 // pw = vika prógrammsins eins og hún stendur í heiti dagsins („9“, eða „9–10“ ef röðin nær yfir tvær vikur); án þess talin innan prógrammsins. left = vikur fram að næsta stórmóti.
 const vdOf = d => { const m = (d?.title || '').match(/· vika (\d+), dagur (\d+)/); return m ? [+m[1], +m[2]] : null; };   // [vika, dagur] úr heiti dags
+const wkOf = d => { const m = (d?.title || '').match(/· vika (\d+)(?=\s*(?:,|·|$))/); return m ? +m[1] : null; };   // vikunúmerið N úr heiti dags, líka þegar „, dagur M“ vantar
 const dayNo = (d, i) => vdOf(d)?.[1] ?? i + 1;
 function progWeeks() {
   // Dagar án „· vika N“ (viðhald, niðurtröppun) fá heiti úr merki vikunnar, svo þeir teljist ekki til prógrammsins á undan.
@@ -471,8 +472,8 @@ function progWeeks() {
   const comps = (P.comps?.length ? P.comps : P.comp ? [P.comp] : []).filter(c => c?.date).sort((a, b) => a.date.localeCompare(b.date)), ok = P.start && comps.length;
   let c = 0, blk = -1;
   return W.map((w, i) => { const first = i === 0 || nm[i] !== nm[i - 1]; if (first) { blk++; c = 0; }
-    const v = w.days.map(d => vdOf(d)?.[0]), all = v.length && v.every(Boolean), a = Math.min(...v), b = Math.max(...v);
-    const pw = !w.days.length ? '' : all ? (a === b ? `${a}` : `${a}–${b}`) : `${++c}`;
+    const v = w.days.map(wkOf).filter(x => x != null), a = Math.min(...v), b = Math.max(...v);   // N í heitinu ræður; talið er aðeins ef það vantar
+    const pw = !w.days.length ? '' : v.length ? (a === b ? `${a}` : `${a}–${b}`) : `${++c}`;
     const comp = ok ? comps.find(c => weeksLeft(P.start, i, c.date) >= 0) || null : null;
     return { w, name: nm[i], first, pw, blk, comp, left: comp ? weeksLeft(P.start, i, comp.date) : ok ? -1 : null }; });
 }
