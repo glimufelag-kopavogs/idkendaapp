@@ -475,3 +475,11 @@ table.use td:not(:first-child), table.use th:not(:first-child) { text-align: rig
 /* RPE 1–10 þegar æfing er vistuð */
 .topts.ten { grid-template-columns: repeat(10, 1fr); gap: 4px; } .topts.ten button { padding: 0; font-size: .9rem; border-radius: 8px; }
 .rpebox { border-top: 0; padding: 0; }
+
+/* Upptökur (16.12.2026): lyftur sem á að taka upp */
+.exrow.g3.nocam { grid-template-columns: 34px 1fr 40px; }
+.uppinfo { margin: 8px 0 0 44px; padding: 8px 10px; border-radius: 10px; background: var(--paper-2); font-size: .84rem; line-height: 1.35; }
+.uppinfo.ok b { color: var(--accent); }
+.upplist { margin-top: 10px; display: grid; gap: 6px; }
+.upprow { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; font-size: .88rem; }
+.upprow .linkbtn { padding: 2px 0; flex-basis: 100%; text-align: left; cursor: pointer; }

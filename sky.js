@@ -116,9 +116,9 @@ export async function pull() {
   const c = await client();
   myId = selfId = ok(await c.rpc('tengja_mig'));
   if (!myId) return null;
-  all('midlar_stada').then(r => { stada = new Map(r.map(x => [x.midill, x])); }).catch(e => console.error(e));
-  const [rows, lotur, endurgjof, glima] = await Promise.all([all('idkendur'), all('lotur'), all('endurgjof'),
-    c.from('glimuprogram').select('gogn').maybeSingle().then(ok)]);
+  const [rows, lotur, endurgjof, glima, ms] = await Promise.all([all('idkendur'), all('lotur'), all('endurgjof'),
+    c.from('glimuprogram').select('gogn').maybeSingle().then(ok), all('midlar_stada').catch(e => { console.error(e); return []; })]);
+  stada = new Map(ms.map(x => [x.midill, x]));
   const fb = new Map(endurgjof.map(x => [x.idkandi_id + '|' + x.lota_id, x]));
   const athletes = rows.sort((a, b) => a.nafn.localeCompare(b.nafn, 'is')).map(r => {
     const { _orig, ...plan } = r.plan || EMPTY_PLAN;
@@ -135,21 +135,41 @@ export async function pull() {
     mode: role === 'thjalfari' ? (localStorage.getItem(MODE_KEY) || 'coach') : 'athlete',
     bjj: glima?.gogn || EMPTY_BJJ, athletes };
   synced = snapshot(st);
-  setTimeout(() => tidyMedia(st).catch(e => console.error(e)), 5000);
+  // Myndband sem er komið á Drive: færslan geymir Drive-auðkennið. Sett eftir að staðan er tekin, svo færsla sem vantar það sendist upp með næstu breytingu.
+  for (const a of athletes) for (const s of a.sessions) for (const m of s.media || []) { const d = stada.get(m.id)?.drive_id; if (d && m.drive !== d) m.drive = d; }
+  setTimeout(() => retryMedia(st, true).catch(e => console.error(e)), 5000);
   return st;
 }
 
 // ---------- Vista ----------
 const uploaded = () => new Set(JSON.parse(localStorage.getItem(UP_KEY) || '[]'));
-async function uploadMedia(c, s) {
-  const done = uploaded();
+// Skrá sem fer ekki upp stöðvar aldrei vistun æfingarinnar: hún er merkt, iðkandinn látinn vita og reynt aftur seinna (16.12.2026).
+const failed = new Set(); let onMedia = () => {};
+export const setMediaHandler = fn => { onMedia = fn; };
+export const mediaUp = id => uploaded().has(id) ? 'done' : failed.has(id) ? 'fail' : 'wait';
+export const mediaFailed = () => [...failed];
+async function uploadMedia(c, s, quiet) {
+  const done = uploaded(); let bad = 0;
   for (const m of s.media || []) {
     if (done.has(m.id)) continue;
-    const blob = await mediaGet(m.id); if (!blob) continue;
-    const r = await c.storage.from(BUCKET).upload(`${myId}/${m.id}`, blob, { contentType: blob.type || undefined });
-    if (r.error && !/exists/i.test(r.error.message)) throw r.error;
-    done.add(m.id); localStorage.setItem(UP_KEY, JSON.stringify([...done]));
+    try {
+      const blob = await mediaGet(m.id); if (!blob) continue;
+      const r = await c.storage.from(BUCKET).upload(`${myId}/${m.id}`, blob, { contentType: blob.type || undefined });
+      if (r.error && !/exists/i.test(r.error.message)) throw r.error;
+      done.add(m.id); failed.delete(m.id); localStorage.setItem(UP_KEY, JSON.stringify([...done]));
+    } catch (e) { console.error(e); failed.add(m.id); bad++; }
   }
+  if (bad && !quiet) onMedia(bad);
+  return bad;
+}
+// Reynir aftur við skrár sem eru í þessu tæki en ekki komnar upp (síðustu 30 dagar). Skilar fjölda sem fór ekki.
+export async function retryMedia(st, quiet) {
+  const c = await client(), me = st.athletes.find(a => a.id === myId), cut = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+  let bad = 0;
+  for (const s of me?.sessions || []) if (s.date >= cut && s.media?.length) bad += await uploadMedia(c, s, true);
+  if (bad && !quiet) onMedia(bad);
+  tidied = 0; setTimeout(() => tidyMedia(st).catch(e => console.error(e)), 2000);
+  return bad;
 }
 async function sync(st) {
   const c = await client(), me = st.athletes.find(a => a.id === myId), now = snapshot(st);
@@ -196,7 +216,7 @@ async function tidyMedia(st) {
   const cut = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
   for (const a of role === 'thjalfari' ? st.athletes : st.athletes.filter(x => x.id === selfId)) for (const s of a.sessions) for (const m of s.media || []) {
     try {
-      const row = stada.get(m.id), text = !!s.cond || /-s$/.test(m.id), path = `${a.id}/${m.id}`;
+      const row = stada.get(m.id), vid = m.kind === 'video' && !/-s$/.test(m.id), text = !vid && (!!s.cond || /-s$/.test(m.id)), path = `${a.id}/${m.id}`;
       if (row?.eytt && ago(row.eytt) > 2 * 864e5) continue;
       const drop = async () => {
         if (!ok(await c.rpc('midill_eyda', { p_idkandi: a.id, p_lota: s.id, p_midill: m.id }))) return;
@@ -204,12 +224,16 @@ async function tidyMedia(st) {
         stada.set(m.id, { ...(row || { midill: m.id, tegund: 'texti' }), eytt: row?.eytt || new Date().toISOString() });
       };
       if (text) { if (s.date >= '2026-12-15' && s.date <= cut) await drop(); }
-      else if (m.kind === 'video') {
+      else if (vid) {
+        if (row?.tegund === 'texti') continue;   // eldra: þegar eytt eftir 7 daga
         if (row?.flutt) { if (ago(row.flutt) > 36e5) await drop(); }
         else if (!row || ago(row.bedid) > 5 * 864e5) {   // slóðin gildir í viku; beðið aftur ef ekkert gerðist í 5 daga
           const u = await c.storage.from(BUCKET).createSignedUrl(path, 7 * 86400); if (u.error) continue;   // ekki komið upp enn
-          const heiti = [m.ex || s.title || 'Lyftingar', m.text].filter(Boolean).join(' – ');
-          if (ok(await c.rpc('midill_a_drive', { p_idkandi: a.id, p_lota: s.id, p_midill: m.id, p_slod: u.data.signedUrl, p_heiti: heiti }))) stada.set(m.id, { midill: m.id, tegund: 'drive', bedid: new Date().toISOString() });
+          const up = m.ex ? s.upp?.[m.ex] : null;   // flokkur ræður möppu á Drive: Lyftingar › Upptökur › Banki | Greining | Þol | Aukaprógröm
+          const [flokkur, heiti] = s.cond ? ['thol', s.condId || 'thol'] : s.aux ? ['auka', [s.auxId, m.ex].filter(Boolean).join('_')]
+            : up ? [up.t === 'banki' ? 'banki' : 'greining', m.ex + (up.t !== 'banki' && up.pct ? `_${up.pct}%` : '')]
+            : ['annad', [m.ex || s.title || 'Lyftingar', m.text].filter(Boolean).join(' – ')];
+          if (ok(await c.rpc('midill_a_drive', { p_idkandi: a.id, p_lota: s.id, p_midill: m.id, p_slod: u.data.signedUrl, p_heiti: heiti, p_flokkur: flokkur }))) stada.set(m.id, { midill: m.id, tegund: 'drive', bedid: new Date().toISOString() });
         }
       }
     } catch (e) { console.error(e); }

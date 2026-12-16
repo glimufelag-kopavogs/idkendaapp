@@ -110,6 +110,7 @@ function sesPut(ses) {
     old.entries = [...old.entries.map(o => { const n = nw.get(o.name); return n ? { ...n, ...(n.orig == null && o.orig ? { orig: o.orig } : {}) } : o; }), ...ses.entries.filter(e => !had.has(e.name))]; }
   old.media = [...(old.media || []), ...(ses.media || []).filter(m => !(old.media || []).some(o => o.id === m.id))];   // myndbönd beggja haldast
   if (ses.note) old.note = ses.note; if (ses.bw != null) old.bw = ses.bw; if (ses.rpe != null) old.rpe = ses.rpe;
+  if (ses.upp) old.upp = { ...(old.upp || {}), ...Object.fromEntries(Object.entries(ses.upp).map(([k, v]) => [k, { ...v, ...(old.upp?.[k]?.g ? { g: true } : {}) }])) };
   old.edited = new Date().toISOString(); if (!ses.auto) delete old.auto; if (!acting()) old.seen = false;
   return old;
 }
@@ -124,6 +125,42 @@ function makeDraft0(day) {
       return { name: it.name, target: it, base, ...(it.ss ? { ss: 'p-' + it.ss } : {}), sets: Array.from({ length: base.n }, () => ({ kg: base.kg, reps: base.reps, done: true })) };
     }) };
 }
+// Upptökur (16.12.2026): lyfta með "upptaka" í prógramminu á að vera tekin upp. Færslan geymir s.upp = { [lyfta]: { t: 'banki' | 'greining', pct, g } };
+// g = iðkandinn sagðist hafa gleymt að taka upp. Myndbandið sjálft er í s.media (ex = heiti lyftu) og fer á Drive þjálfara.
+const uppT = u => u?.tilgangur === 'banki' ? 'banki' : 'greining';
+const uppTxt = u => [u?.hvad, u?.sjonarhorn].map(x => String(x || '').trim()).filter(Boolean).join(' · ');
+const uppVid = (x, name) => (x.media || []).filter(m => m.ex === name && m.kind === 'video');
+const uppMissing = x => Object.keys(x.upp || {}).filter(n => !uppVid(x, n).length && !x.upp[n].g);
+const uppOf = (d, entries) => { const o = {}; for (const e of d.entries || []) { const u = e.target?.upptaka; if (u && typeof u === 'object' && entries.some(x => x.name === e.name)) o[e.name] = { t: uppT(u), ...(e.target.pct ? { pct: e.target.pct } : {}) }; } return Object.keys(o).length ? { upp: o } : {}; };
+const uppItem = (x, name) => pDays().find(d => d.id === x.dayId)?.items.find(it => it.name === name)?.upptaka || null;
+const uppInput = (sid, name) => `<input type="file" accept="video/*" data-uppvid="${esc(sid)}" data-ex="${esc(name)}" hidden>`;
+function uppState(m, own) {
+  if (m.drive) return ST.role === 'thjalfari' ? `<a href="https://drive.google.com/file/d/${esc(m.drive)}/view" target="_blank" rel="noopener">Opna á Drive</a>` : 'komið til þjálfara ✓';
+  if (!ST.cloud) return 'vistað í þessu tæki';
+  if (!own) return 'á leið á Drive';
+  const u = sky.mediaUp(m.id);
+  return u === 'fail' ? '<span class="chg">fór ekki upp</span> · <button class="linkbtn" data-act="upretry" style="padding:0">Reyna aftur</button>' : u === 'done' ? 'komið upp, á leið til þjálfara' : 'hleðst upp…';
+}
+function uppList(x, own) {           // ein lína á hverja lyftu sem átti að taka upp: myndband, „gleymdi“ eða vantar
+  const names = Object.keys(x.upp || {}); if (!names.length) return '';
+  return `<div class="upplist">${names.map(n => { const v = uppVid(x, n), u = x.upp[n];
+    return `<div class="upprow"><span>🎥 <b>${esc(n)}</b> <span class="sub">${u.t === 'banki' ? 'æfingabanki' : 'greining'}</span></span>
+      <span class="sub">${v.length ? v.map(m => uppState(m, own)).join(' · ') : `<span class="chg">${u.g ? 'gleymdi að taka upp' : 'myndband vantar'}</span>`}</span>
+      ${own && !v.length ? `<label class="linkbtn">Setja inn myndband${uppInput(x.id, n)}</label>` : ''}</div>`; }).join('')}</div>`;
+}
+function uppGate(x) {                // strax eftir að æfing er skráð: myndbönd sem vantar. Æfingin er þegar vistuð.
+  const miss = uppMissing(x), rest = Object.keys(x.upp).filter(n => !miss.includes(n));
+  return head('Upptökur', dstr(x.date, true)) + `<div class="card">
+    <h2>Æfingin er skráð 💪</h2>
+    <div class="sub">Þú átt eftir að setja inn myndband á: <b>${esc(miss.join(', '))}</b>.</div>
+    ${miss.map(n => { const t = uppTxt(uppItem(x, n)); return `<div class="ex"><h3>🎥 ${esc(n)}</h3>${t ? `<div class="sub">${esc(t)}</div>` : ''}
+      <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><label class="btn small primary" style="min-height:44px;font-size:.92rem">Setja inn myndband${uppInput(x.id, n)}</label>
+      <button class="btn small ghost" data-act="uppgl" data-id="${esc(x.id)}" data-ex="${esc(n)}">Ég gleymdi að taka upp</button></div></div>`; }).join('')}
+    ${rest.length ? `<div class="sub" style="margin-top:12px">${rest.map(n => `${esc(n)}: ${uppVid(x, n).length ? 'myndband komið ✓' : 'gleymdi að taka upp'}`).join('<br>')}</div>` : ''}
+    ${miss.length > 1 ? `<button class="btn block" style="margin-top:14px" data-act="uppglall" data-id="${esc(x.id)}">Ég gleymdi að taka upp, allar ${miss.length}</button>` : ''}
+    <div class="sub" style="margin-top:12px">Þú getur bætt myndbandi við seinna undir Dagbók.</div>
+  </div>`;
+}
 const draftEntries = d => d.entries.map(x => ({ name: x.name, sets: x.sets.filter(s => s.done).map(s => ({ kg: s.kg, reps: s.reps, done: true })), ...(x.ss ? { ss: x.ss } : {}), ...(x.target && changed(x) ? { orig: targetText(x.target) } : {}), ...(x.note?.trim() ? { note: x.note.trim() } : {}) })).filter(x => x.sets.length);
 const draftLive = d => !!d && !!(d.edited || d.note || d.rpe != null || d.media?.length || d.bw != null || d.entries?.some(e => e.note?.trim()) || (d.added && d.entries?.length));   // iðkandinn hefur byrjað á æfingunni
 const AUTO_MS = 3 * 36e5;            // gleymd æfing: skráð sjálfkrafa þremur tímum eftir síðustu snertingu
@@ -132,7 +169,7 @@ function autoLog() {                 // aðeins í eigin iðkendasýn; þjálfar
   const c = autoCond();
   const d = S.draft; if (!draftLive(d) || !d.at || Date.now() - d.at < AUTO_MS) return c;
   const entries = draftEntries(d), media = d.media || []; if (!entries.length && !media.length) return c;
-  maxFromSession(sesPut({ id: 's-' + Date.now(), date: iso(new Date(d.at)), dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), entries, media, seen: false, auto: true }));
+  maxFromSession(sesPut({ id: 's-' + Date.now(), date: iso(new Date(d.at)), dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), ...uppOf(d, entries), entries, media, seen: false, auto: true }));
   S.draft = null; ui.pickDay = null; ui.lift = null; ui.liftDay = null; persist(); setTimeout(() => toast('Æfingin var skráð sjálfkrafa'), 300); track('sjalfvirkt', 'lyftingar');
   return true;
 }
@@ -528,7 +565,7 @@ function viewToday() {
           <table class="plan">${planRows(o.items)}</table></details>`; })()}
       ${(() => { const gone = day ? day.items.filter(it => !d.entries.some(e => e.name === it.name)) : []; if (!gone.length) return '';
         return `<div class="note orig"><b>Sleppt úr prógramminu:</b> ${gone.map(it => `${esc(it.name)} (${esc(targetText(it))})`).join(', ')}<br><button class="linkbtn" data-act="exrestore">Setja aftur inn</button></div>`; })()}
-      ${d.entries.length ? '<details class="help"><summary>Hvernig skrái ég?</summary>Allar æfingar eru merktar búnar. Taktu hakið af þeirri sem þú kláraðir ekki. Ýttu á æfingu til að breyta henni eða skrifa athugasemd. Myndavélin setur mynd eða myndband á þá lyftu. Dragðu stafinn til að færa hana. Ýttu á + milli æfinga til að gera superset.</details>' : ''}
+      ${d.entries.length ? '<details class="help"><summary>Hvernig skrái ég?</summary>Allar æfingar eru merktar búnar. Taktu hakið af þeirri sem þú kláraðir ekki. Ýttu á æfingu til að breyta henni eða skrifa athugasemd. Lyftur merktar 🎥 áttu að taka upp: ýttu á myndavélina við lyftuna. Dragðu stafinn til að færa hana. Ýttu á + milli æfinga til að gera superset.</details>' : ''}
       ${d.entries.map((e, i) => exBlock(e, i)).join('') || '<div class="sub" style="margin-top:8px">Bættu við æfingunum sem þú tókst, eða sendu bara mynd.</div>'}
       <div class="ex">
         <div class="row"><input class="text grow" id="newex" placeholder="Bæta við æfingu, t.d. Dýfur" aria-label="Nafn æfingar">
@@ -540,10 +577,10 @@ function viewToday() {
     </div>
     ${!day || (d.media || []).some(m => !m.ex) ? `<div class="card">
       <h2>Mynd eða myndband</h2>
-      <div class="sub">Mynd af töflunni eða myndband sem á við alla æfinguna. Myndband af einni lyftu seturðu á lyftuna sjálfa með myndavélinni við hana. Þú getur skrifað texta með hverju.</div>
+      <div class="sub">Mynd af töflunni eða myndband sem á við alla æfinguna. Lyftur sem á að taka upp eru merktar 🎥 í æfingunni. Þú getur skrifað texta með hverju.</div>
       ${mediaGrid((d.media || []).filter(m => !m.ex), true)}
       <label class="btn block" style="margin-top:10px">Bæta við mynd eða myndbandi
-        <input type="file" accept="image/*,video/*" multiple data-media hidden></label>
+        <input type="file" accept="video/*" multiple data-media hidden></label>
     </div>` : ''}
     <div class="card">
       <label class="sub" for="note">Athugasemd til þjálfara</label>
@@ -619,7 +656,7 @@ function exLabels(E) { let n = -1, k = 0; return E.map((_, i) => { const r = ssR
 const ssRows = (E, cell) => { const lab = exLabels(E); return E.map((e, i) => { const r = ssRole(E, i); return `<tr${r ? ` class="ss ss${r}"` : ''}><td><b class="exl">${lab[i]}</b>${esc(e.name)}</td><td>${cell(e)}</td></tr>`; }).join(''); };
 const LINK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>';
 // Lyftur dags í plani sem töflulínur; lyftur með sama „ss“ sem standa saman eru superset frá þjálfara.
-const planRows = (items, hints) => items.map((it, i) => { const r = ssRole(items, i); return `<tr${r ? ` class="ss ss${r}"` : ''}><td><b class="exl">${exLabels(items)[i]}</b>${nm(it)}${hints && hint(it) ? `<br><span class="sub">${esc(hint(it))}</span>` : ''}</td><td>${esc(targetText(it))}</td></tr>`; }).join('');
+const planRows = (items, hints) => items.map((it, i) => { const r = ssRole(items, i); return `<tr${r ? ` class="ss ss${r}"` : ''}><td><b class="exl">${exLabels(items)[i]}</b>${nm(it)}${it.upptaka ? ' <span title="Taka upp">🎥</span>' : ''}${hints && hint(it) ? `<br><span class="sub">${esc(hint(it))}</span>` : ''}</td><td>${esc(targetText(it))}</td></tr>`; }).join('');
 const lastBw = () => [...S.sessions].sort((a, b) => b.date.localeCompare(a.date)).find(x => x.bw != null)?.bw ?? null;   // síðasta skráða líkamsþyngd
 const bwRow = s => s.bw != null ? `<tr><td>Líkamsþyngd</td><td>${fmt(s.bw)} kg</td></tr>` : '';
 function chgMark(i) {                // uppfærir rauða litinn á reitum lyftu um leið og slegið er inn
@@ -646,17 +683,19 @@ function exBlock(e, i) {
       <label><span class="sub">Kíló</span><input class="text${D.kg ? ' chg' : ''}" inputmode="decimal" data-q="kg" data-e="${i}" value="${fmt(e.sets[0]?.kg)}" aria-label="${esc(e.name)}, kíló"></label>
     </div>
     <div class="row between"><button class="linkbtn" data-act="perset" data-e="${i}">Settin voru ólík</button><button class="linkbtn" data-act="delex" data-e="${i}">Fjarlægja æfingu</button></div>`;
+  const upt = e.target?.upptaka && typeof e.target.upptaka === 'object' ? e.target.upptaka : null, vids = mine.filter(m => m.kind === 'video').length;
   return `<div class="ex${all ? ' exdone' : ''}${ss ? ' ss ss' + ss : ''}" data-exi="${i}">
-    <div class="exrow g3">
+    <div class="exrow g3${upt || mine.length ? '' : ' nocam'}">
       <span class="exgrip" data-grip="${i}" role="button" aria-label="Færa ${esc(e.name)}: haltu og dragðu upp eða niður" title="Haltu og dragðu til að færa">${lab}</span>
       <button class="exhead" data-act="exopen" data-e="${i}" aria-expanded="${open}">
         <h3>${nm(e.target, e.name)} <span class="tag warn" id="chg-${i}" ${e.target && changed(e) ? '' : 'hidden'}>Breytt</span>${!e.target && S.draft?.dayId ? ' <span class="tag">Aukaæfing</span>' : ''}</h3>
         <span class="exsum"><b id="sum-${i}">${setsHtml(e)}</b>${some && !all ? ` · ${some}/${e.sets.length} búin` : ''}${e.note ? ' · athugasemd' : ''}</span>
       </button>
-      <label class="excam${mine.length ? ' has' : ''}" aria-label="Mynd eða myndband af ${esc(e.name)}" title="Mynd eða myndband"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>${mine.length ? `<b>${mine.length}</b>` : ''}
-        <input type="file" accept="image/*,video/*" multiple data-media data-ex="${i}" hidden></label>
+      ${upt || mine.length ? `<label class="excam${mine.length ? ' has' : ''}" aria-label="Myndband af ${esc(e.name)}" title="Taka upp eða velja myndband"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>${mine.length ? `<b>${mine.length}</b>` : ''}
+        <input type="file" accept="video/*" multiple data-media data-ex="${i}" hidden></label>` : ''}
       <button class="check" data-act="exdone" data-e="${i}" aria-pressed="${all}" aria-label="${esc(e.name)} búin">✓</button>
     </div>
+    ${upt ? `<div class="uppinfo${vids ? ' ok' : ''}">🎥 <b>${vids ? 'Myndband komið ✓' : 'Taktu upp'}</b>${uppTxt(upt) ? ' · ' + esc(uppTxt(upt)) : ''}</div>` : ''}
     ${open ? `<div class="exbody">
       ${e.target ? `<button class="linkbtn" data-act="exreset" data-e="${i}" id="rst-${i}" style="padding:0" ${changed(e) ? '' : 'hidden'}>Setja aftur eins og prógrammið (${esc(targetText(e.target))})</button>` : ''}
       <div class="sub" style="margin-top:8px">${esc(lastTxt)}</div>
@@ -766,6 +805,7 @@ function logRow(s) {
       ${s.aux ? '<span class="tag">Auka</span>' : ''}${s.auto ? '<span class="tag warn">Sjálfvirkt</span>' : ''}${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
     <div class="lgbody">${s.auto ? '<div class="note">Þú gleymdir að ljúka þessari æfingu, svo appið skráði hana eins og hún stóð. Farðu yfir hana og breyttu ef eitthvað er rangt.</div>' : ''}
       ${ed ? sesEditForm(ed) : `${n || s.bw != null ? `<table class="plan">${bwRow(s)}${ssRows(s.entries, esCell)}</table>` : ''}
+      ${uppList(s, !acting())}
       ${mediaGrid(s.media, false, s.id, undefined, { map: s.gr })}
       ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
       ${s.coach ? `<div class="note coach"><b>Þjálfari:</b> ${esc(s.coach.text)}</div>` : ''}
@@ -1030,6 +1070,7 @@ function viewLog() {
   const gl = bjjLog();
   if (!S.sessions.length && !gl.length) return head('Dagbók', 'Engin æfing skráð enn') + weekCard() + missCard() + tekkCard() + roadCard() + `<div class="card sub">Skráðu fyrstu æfinguna undir „Prógröm“.</div>`;
   const by = exerciseStats();
+  const upFail = ST.cloud && !acting() ? sky.mediaFailed().length : 0;
   const names = Object.keys(by).sort((a, b) => by[b].length - by[a].length);
   const sessions = [...S.sessions, ...gl].sort((a, b) => b.date.localeCompare(a.date));
   const trained = sessions.filter(s => !s.skipped), cutoff = iso(addDays(new Date(), -28)), recent = trained.filter(s => s.date >= cutoff).length;
@@ -1080,7 +1121,7 @@ function viewLog() {
       <div class="card"><ul class="list">${g.items.map(logRow).join('')}</ul></div>`).join('') +
       (sessions.length > max ? `<button class="btn block" data-act="logmore">Sýna eldri æfingar (${sessions.length - max})</button>` : '');
   }
-  return head('Dagbók', trained.length ? `Síðasta æfing ${dstr(trained[0].date, true)}` : 'Engin æfing skráð enn') + weekCard() + missCard() + tekkCard() + roadCard() + `
+  return head('Dagbók', trained.length ? `Síðasta æfing ${dstr(trained[0].date, true)}` : 'Engin æfing skráð enn') + weekCard() + missCard() + (upFail ? `<div class="card"><h3>${upFail === 1 ? 'Eitt myndband fór ekki upp' : upFail + ' skrár fóru ekki upp'}</h3><div class="sub">Æfingin er skráð. Skráin er enn í þessu tæki.</div><button class="btn block" style="margin-top:10px" data-act="upretry">Reyna aftur</button></div>` : '') + tekkCard() + roadCard() + `
     <div class="seg" role="group" aria-label="Velja sýn"><button data-act="logtab" data-v="aefingar" aria-pressed="${!prog && !cal && !grTab}">Æfingar</button>${names.length ? `<button data-act="logtab" data-v="framfarir" aria-pressed="${!!prog && !cal}">Framfarir</button>` : ''}${grs.length ? `<button data-act="logtab" data-v="endurgjof" aria-pressed="${!!grTab}">Endurgjöf</button>` : ''}</div>
     ${prog ? '' : `<button class="linkbtn misslink" data-act="caltoggle" aria-expanded="${!!ui.calOpen}">${ui.calOpen ? 'Loka dagatali' : 'Dagatal'}</button>${ui.calOpen ? calCard() : ''}`}
     ${body}`;
@@ -1588,6 +1629,7 @@ function coachSession(a, x, feed) {
       <span class="sub">${esc((feed ? x.title + ' · ' : '') + (x.cond ? [x.plan, condRes(x.res)].filter(Boolean).join(' · ') : x.skipped ? (x.kind ? kindTxt(x.kind) + ' · ' : '') + 'Ástæða: ' + x.reason : x.entries.map(e => e.name).join(' · ') || 'Mynd send'))}${!x.cond && x.rpe != null ? ` · RPE ${x.rpe}` : ''}${x.media?.length ? ` · 📎 ${x.media.length}` : ''}</span></span>
       <span class="sub">${dstr(x.date, true)}</span></summary>
     <table class="plan">${bwRow(x)}${ssRows(x.entries, esCell)}</table>
+    ${uppList(x, false)}
     ${mediaGrid(x.media, false, null, undefined, { map: x.gr, edit: true })}
     ${x.media?.length ? `<button class="btn small" style="margin-top:8px" data-act="grsave" data-aid="${esc(a.id)}" data-sid="${esc(x.id)}">Vista greiningu</button><div class="sub" style="margin-top:4px">Iðkandinn sér greininguna undir myndbandinu sínu. Hlekkurinn þarf að vera deildur þannig að hann geti opnað hann.</div>` : ''}
     ${x.cond ? `<table class="plan"><tr><td>Samkvæmt prógrammi</td><td>${esc(x.plan || '')}</td></tr><tr><td>Skráð</td><td>${esc(condRes(x.res) || 'Engar tölur')}</td></tr></table>` : ''}
@@ -1667,6 +1709,7 @@ function render() {
   if (!tabs.some(t => t[0] === tab)) tab = coach ? 'hopur' : 'program';
   { const pg = tab + (tab === 'program' ? '/' + (ui.prog || 'lyftingar') + (ui.lift === 'skra' ? '/skra' : '') : tab === 'dagbok' ? '/' + (ui.logTab || 'aefingar') : ''); if (pg !== evPage) { evPage = pg; track('sida', pg); } }
   if (tekkNeed()) { $('#view').innerHTML = tekkGate(); $('#tabs').innerHTML = ''; return; }
+  if (ui.uppAsk) { const x = !coach && !acting() ? S.sessions.find(q => q.id === ui.uppAsk) : null; if (x && uppMissing(x).length) { $('#view').innerHTML = uppGate(x); $('#tabs').innerHTML = ''; return; } ui.uppAsk = null; }
   $('#view').innerHTML = (acting() ? `<div class="note coach" style="margin:0 0 12px">Þú sérð appið eins og <b>${esc(cur().profile.name)}</b> sér það. Það sem þú skráir vistast á þann iðkanda. Ýttu á „Hætta“ neðst til að fara til baka.</div>` : '') + (!coach && tab === 'program' ? coachCard() : '') + (!coach && ST.cloud && tab === 'program' ? noticeCard('new') : '') + VIEWS[tab]() + openBar(coach);
   if (ST.cloud && NT === undefined) loadNT();
   if (coach && ST.cloud && ui.changes === undefined) { ui.changes = null; sky.changes().then(x => { ui.changes = x; if (S.mode === 'coach') render(); }).catch(() => { ui.changes = []; }); }
@@ -1739,6 +1782,7 @@ async function gateClick(ev) {
 }
 document.addEventListener('submit', ev => { if (ev.target.id === 'gateform') ev.preventDefault(); });
 sky.setErrorHandler(() => toast('Tókst ekki að vista á netið'));
+sky.setMediaHandler(n => { toast(n === 1 ? 'Myndbandið fór ekki upp. Æfingin er skráð. Reyndu aftur undir Dagbók.' : `${n} skrár fóru ekki upp. Æfingin er skráð. Reyndu aftur undir Dagbók.`); render(); });
 
 // ---------- Atburðir ----------
 document.addEventListener('click', async ev => {
@@ -1874,9 +1918,14 @@ document.addEventListener('click', async ev => {
     if (!entries.length && !media.length) return toast('Hakaðu við sett eða bættu við mynd');
     if (d.rpe == null && !acting()) { if (!(tab === 'program' && ui.lift === 'skra')) { tab = 'program'; ui.prog = 'lyftingar'; ui.pickDay = d.key || null; ui.lift = 'skra'; history.replaceState(null, '', '#program'); render(); } return rpeAsk(); }
     if (d.bw == null && bwDay(d.dayId) && !confirm('Líkamsþyngdina vantar. Hún er skráð í byrjun á nýju prógrammi.\n\nLjúka æfingunni án hennar?')) return;
-    const nyMax = maxFromSession(sesPut({ id: 's-' + Date.now(), date: d.date, dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), ...(d.rpe != null ? { rpe: d.rpe } : {}), entries, media, seen: acting() }));   // það sem þjálfari skráir sjálfur telst skoðað
+    const sv = sesPut({ id: 's-' + Date.now(), date: d.date, dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), ...(d.rpe != null ? { rpe: d.rpe } : {}), ...uppOf(d, entries), entries, media, seen: acting() });
+    const nyMax = maxFromSession(sv); if (!acting() && uppMissing(sv).length) ui.uppAsk = sv.id;   // æfingin er vistuð; næst er spurt um myndböndin sem vantar   // það sem þjálfari skráir sjálfur telst skoðað
     S.draft = null; ui.pickDay = null; ui.lift = null; ui.liftDay = null; persist(); toast(nyMax.length ? 'Max skráð. Þyngdirnar í prógramminu eru komnar inn.' : 'Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0);
   }
+  if (act === 'uppgl' || act === 'uppglall') { const x = S.sessions.find(q => q.id === t.dataset.id); if (!x?.upp) return;
+    for (const n of act === 'uppgl' ? [t.dataset.ex] : uppMissing(x)) if (x.upp[n] && !uppVid(x, n).length) x.upp[n].g = true;
+    if (!uppMissing(x).length && ui.uppAsk) { ui.uppAsk = null; toast('Skráð'); window.scrollTo(0, 0); } persist(); return render(); }
+  if (act === 'upretry') { if (!ST.cloud) return; toast('Reyni aftur…'); sky.retryMedia(ST).then(n => { toast(n ? 'Myndbandið fór ekki upp. Athugaðu netið og reyndu aftur.' : 'Myndbandið er komið upp'); render(); }).catch(() => toast('Tókst ekki. Reyndu aftur.')); return; }
   if (act === 'planedit') { ui.planEdit = structuredClone(S.plan); ui.planWeek = Math.max(0, S.plan.weeks.findIndex(w => w.days.some(x => x.id === nextDay()?.id))); }
   if (act === 'pecancel') ui.planEdit = null;
   if (act === 'peadd' || act === 'pedel' || act === 'pess') {
@@ -2270,6 +2319,19 @@ document.addEventListener('change', async ev => {
     condPend();
     if (ST.cloud && added.length) condRead(ui.condMedia, added);
     return;
+  }
+  if ('uppvid' in t.dataset) {         // myndband á lyftu í æfingu sem er þegar skráð
+    const x = S.sessions.find(q => q.id === t.dataset.uppvid), name = t.dataset.ex; if (!x || !t.files.length) return;
+    const max = ST.cloud ? 50 : 300; let k = 0;
+    for (const f of t.files) {
+      if (!f.type.startsWith('video')) { toast('Veldu myndband'); continue; }
+      if (f.size > max * 1024 * 1024) { toast(`Myndbandið er of stórt (hámark ${max} MB). Klipptu það styttra og reyndu aftur.`); continue; }
+      const id = `m-${Date.now()}-u${k++}`;
+      try { await mediaPut(id, f); (x.media ||= []).push({ id, kind: 'video', name: f.name, ex: name }); if (x.upp?.[name]) delete x.upp[name].g; }
+      catch (e) { toast('Tókst ekki að vista myndbandið. Reyndu aftur.'); }
+    }
+    t.value = ''; if (ui.uppAsk && !uppMissing(x).length) { ui.uppAsk = null; toast('Myndband komið 💪'); window.scrollTo(0, 0); }
+    persist(); return render();
   }
   if (!('media' in t.dataset) || !t.files.length) return;
   const axp = 'aux' in t.dataset ? auxOf().find(x => x.id === t.dataset.aux) : null; if ('aux' in t.dataset && !axp) return;
