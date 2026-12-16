@@ -268,11 +268,12 @@ function ctSide(C, rx, part, k) {     // upphitun og lok úr töflu prógrammsin
 function ctSegs(C, d) { const main = ctMain(d); if (!main) return null;
   const warm = ctSide(C, /^upphitun/i, 'Upphitun', 'warm'), cool = ctSide(C, /^(niðurl|lok|róleg)/i, 'Lok', 'cool');
   return [{ t: 10, k: 'ready', l: 'Tilbúinn', lota: 'Byrjar eftir smástund', part: 'Byrjun' }, ...warm, ...main, ...cool]; }
+const ctPre = c => { if (c.pre) return; const j = c.segs.findIndex(x => x.part === 'Aðalhluti'); if (j < 0) return; c.segs.splice(j, 0, { t: 15, k: 'ready', l: 'Tilbúinn', lota: 'Komdu þér á hjólið', part: 'Byrjun' }); c.pre = true; };
 let CT = null, ctIv = null, ctAudio = null, ctLock = null;      // CT: { id, segs, t0, pause, i, sec }
 const ctBeep = (f, len, at = 0) => { try { const a = ctAudio; if (!a) return; const o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; o.connect(g); g.connect(a.destination);
   const t = a.currentTime + at; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.6, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + len); o.start(t); o.stop(t + len + .02); } catch {} };
 const ctWake = async () => { try { if (CT && !CT.pause && !ctLock && navigator.wakeLock) { ctLock = await navigator.wakeLock.request('screen'); ctLock.addEventListener('release', () => { ctLock = null; }); } } catch {} };
-const ctSave = () => { try { CT ? localStorage.setItem('gfk-klukka', JSON.stringify({ id: CT.id, t0: CT.t0, pause: CT.pause, who: ST.me })) : localStorage.removeItem('gfk-klukka'); } catch {} };
+const ctSave = () => { try { CT ? localStorage.setItem('gfk-klukka', JSON.stringify({ id: CT.id, t0: CT.t0, pause: CT.pause, pre: !!CT.pre, who: ST.me })) : localStorage.removeItem('gfk-klukka'); } catch {} };
 function ctPos() { let e = ((CT.pause ?? Date.now()) - CT.t0) / 1000, i = 0; while (i < CT.segs.length && e >= CT.segs[i].t) e -= CT.segs[i++].t; return { i, left: i < CT.segs.length ? CT.segs[i].t - e : 0 }; }
 function ctStop(keep) { clearInterval(ctIv); ctIv = null; ctLock?.release?.().catch(() => {}); ctLock = null; if (!keep) { CT = null; ctSave(); } }
 function ctTick() {
@@ -291,9 +292,9 @@ function ctTick() {
   if (!seg) { pb?.remove(); sb?.remove(); if (eb) eb.textContent = 'Loka klukku'; } else { if (pb) pb.textContent = CT.pause ? 'Halda áfram' : 'Hlé'; if (sb) sb.textContent = seg.part === 'Byrjun' || seg.part === 'Upphitun' ? 'Beint í aðalhluta' : 'Næsti kafli'; }
   box.querySelector('.ctbar i').style.width = (100 * gone / tot).toFixed(1) + '%';
 }
-function ctStart(C, d, at) { const segs = ctSegs(C, d); if (!segs) return;
+function ctStart(C, d, at) { const segs = ctSegs(C, d); if (!segs) return; if (at?.pre) ctPre({ segs });
   try { ctAudio ||= new (window.AudioContext || window.webkitAudioContext)(); ctAudio.resume?.(); } catch {}
-  ctStop(); CT = { id: d.id, segs, t0: at?.t0 ?? Date.now(), pause: at?.pause ?? null, i: at ? ctPosOf(segs, at) : null, sec: null }; ctSave(); ctIv = setInterval(ctTick, 200); ctWake(); }
+  ctStop(); CT = { id: d.id, segs, t0: at?.t0 ?? Date.now(), pause: at?.pause ?? null, pre: !!at?.pre, i: at ? ctPosOf(segs, at) : null, sec: null }; ctSave(); ctIv = setInterval(ctTick, 200); ctWake(); }
 const ctPosOf = (segs, at) => { let e = ((at.pause ?? Date.now()) - at.t0) / 1000, i = 0; while (i < segs.length && e >= segs[i].t) e -= segs[i++].t; return i; };
 function ctResume() { try { const v = JSON.parse(localStorage.getItem('gfk-klukka') || 'null'); if (!v || CT || v.who !== ST.me) return; const C = condOf(), d = C && condDays(C).find(x => x.id === v.id);
   if (!d || Date.now() - v.t0 > 3 * 3600e3) return localStorage.removeItem('gfk-klukka'); ctStart(C, d, v); } catch {} }
@@ -1699,8 +1700,9 @@ document.addEventListener('click', async ev => {
     cm?.list.forEach(m => mediaDel(m.id)); ui.condMedia = null; cur().condDraft = null; ui.condDay = null; persist(); return render(); }
   if (act === 'ctgo') { const C = condOf(), d = condDays(C).find(x => x.id === t.dataset.id); ctStart(C, d); const el = t.closest('.ctstart'); if (el) el.outerHTML = condTimer(C, d); else render(); ctTick(); return; }
   if (act === 'ctpause' && CT) { if (CT.pause) { CT.t0 += Date.now() - CT.pause; CT.pause = null; ctAudio?.resume?.(); ctWake(); } else { CT.pause = Date.now(); ctLock?.release?.().catch(() => {}); } ctSave(); ctTick(); return; }
-  if (act === 'ctskip' && CT) { const { i, left } = ctPos(), part = CT.segs[i]?.part; let j = i + 1; if (part === 'Byrjun' || part === 'Upphitun') while (j < CT.segs.length && CT.segs[j].part !== 'Aðalhluti') j++;
-    CT.t0 -= (left + CT.segs.slice(i + 1, j).reduce((a, x) => a + x.t, 0)) * 1000; ctSave(); ctTick(); return; }
+  if (act === 'ctskip' && CT) { const { i } = ctPos(), part = CT.segs[i]?.part; let j = i + 1;
+    if (part === 'Byrjun' || part === 'Upphitun') { ctPre(CT); const r = CT.segs.findIndex(x => x.part === 'Aðalhluti') - 1; if (i < r) j = r; }   // beint í aðalhluta: fyrst 15 sek til að koma sér á hjólið
+    CT.t0 = (CT.pause ?? Date.now()) - CT.segs.slice(0, j).reduce((a, x) => a + x.t, 0) * 1000; ctSave(); ctTick(); return; }
   if (act === 'ctend' && CT) { if (!CT.done && !confirm('Hætta og núllstilla klukkuna?')) return; const id = CT.id, C = condOf(), d = condDays(C).find(x => x.id === id), el = document.getElementById('ctbox'); ctStop(); if (el && d) el.outerHTML = condTimer(C, d); else render(); return; }
   if (act === 'condday') { const cm = cmSync();   // vörn: ekki opna aðra þolæfingu meðan önnur er hálfskráð
     if (cm && cm.id !== t.dataset.id && cmLive(cm)) { const dd = condOf() && condDays(condOf()).find(x => x.id === cm.id); return alert(`Þú átt eftir að ljúka ${dd ? 'Æfingu ' + dd.code + ' – ' + dd.name : 'þolæfingu'}.\n\nLjúktu henni fyrst eða hættu við hana. Hún er á línunni neðst.`); }
