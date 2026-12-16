@@ -461,3 +461,6 @@ table.use td:not(:first-child), table.use th:not(:first-child) { text-align: rig
 .ctbox[data-k=work] .btn { background: transparent; color: #fff; border-color: rgba(255,255,255,.7); }
 .ctbox[data-k=steady] { border-color: var(--cond); }
 .ctbox[data-k=done] { border-color: var(--ok); }
+
+/* Greining og endurgjöf þjálfara: línuskil haldast */
+.note.coach { white-space: pre-line; }

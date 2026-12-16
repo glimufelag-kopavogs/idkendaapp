@@ -965,8 +965,12 @@ function viewLog() {
   const sessions = [...S.sessions, ...gl].sort((a, b) => b.date.localeCompare(a.date));
   const trained = sessions.filter(s => !s.skipped), cutoff = iso(addDays(new Date(), -28)), recent = trained.filter(s => s.date >= cutoff).length;
   const prog = ui.logTab === 'framfarir' && names.length, cal = false;
+  const grs = S.sessions.filter(x => x.gr && (x.media || []).some(m => x.gr[m.id])).sort((a, b) => b.date.localeCompare(a.date)), grTab = ui.logTab === 'greiningar' && grs.length;   // allar myndbandsgreiningar þjálfara á einum stað
   let body;
   if (cal) body = calCard();
+  else if (grTab) body = grs.map(x => `<div class="card"><div class="row between"><h3>${esc(x.title || 'Æfing')}</h3><span class="sub">${dstr(x.date, true)}</span></div>
+    ${x.media.filter(m => x.gr[m.id]).map(m => `<div class="note coach"><b>${esc(m.ex || (m.kind === 'video' ? 'Myndband' : 'Mynd'))}</b>${x.gr[m.id].text ? '\n' + esc(x.gr[m.id].text) : ''}${grLink(x.gr[m.id].link) ? `\n<a href="${esc(x.gr[m.id].link)}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Horfa á greiningu ›</a>` : ''}</div>`).join('')}
+    <button class="linkbtn" data-act="fbopen" data-id="${esc(x.id)}" style="margin-top:8px">Opna æfinguna ›</button></div>`).join('');
   else if (prog) {
     const since = iso(addDays(new Date(), -30)), prs = [];
     const lifts = names.map(n => { const p = by[n]; let top = -Infinity, when = null;
@@ -1006,7 +1010,7 @@ function viewLog() {
       (sessions.length > max ? `<button class="btn block" data-act="logmore">Sýna eldri æfingar (${sessions.length - max})</button>` : '');
   }
   return head('Dagbók', trained.length ? `Síðasta æfing ${dstr(trained[0].date, true)}` : 'Engin æfing skráð enn') + weekCard() + missCard() + tekkCard() + roadCard() + `
-    <div class="seg" role="group" aria-label="Velja sýn"><button data-act="logtab" data-v="aefingar" aria-pressed="${!prog && !cal}">Æfingar</button>${names.length ? `<button data-act="logtab" data-v="framfarir" aria-pressed="${!!prog && !cal}">Framfarir</button>` : ''}</div>
+    <div class="seg" role="group" aria-label="Velja sýn"><button data-act="logtab" data-v="aefingar" aria-pressed="${!prog && !cal && !grTab}">Æfingar</button>${names.length ? `<button data-act="logtab" data-v="framfarir" aria-pressed="${!!prog && !cal}">Framfarir</button>` : ''}${grs.length ? `<button data-act="logtab" data-v="greiningar" aria-pressed="${!!grTab}">Greiningar</button>` : ''}</div>
     ${prog ? '' : `<button class="linkbtn misslink" data-act="caltoggle" aria-expanded="${!!ui.calOpen}">${ui.calOpen ? 'Loka dagatali' : 'Dagatal'}</button>${ui.calOpen ? calCard() : ''}`}
     ${body}`;
 }
