@@ -471,3 +471,7 @@ table.use td:not(:first-child), table.use th:not(:first-child) { text-align: rig
 /* Aukaprógram: fjórði (eða fimmti) flipi í prógrammavali */
 .progseg.n4, .progseg.n5, .progseg.n6 { grid-auto-flow: row; border-radius: 26px; } .progseg.n4 { grid-template-columns: repeat(2, 1fr); } .progseg.n5, .progseg.n6 { grid-template-columns: repeat(3, 1fr); }
 .progseg button[data-v^="auka:"][aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+
+/* RPE 1–10 þegar æfing er vistuð */
+.topts.ten { grid-template-columns: repeat(10, 1fr); gap: 4px; } .topts.ten button { padding: 0; font-size: .9rem; border-radius: 8px; }
+.rpebox { border-top: 0; padding: 0; }
