@@ -500,10 +500,17 @@ function viewToday() {
 }
 // Myndbandsgreining þjálfara (16.12.2026): athugasemd við hvert myndband og hlekkur á greiningarmyndband sem þjálfarinn geymir á Drive.
 // Geymt með endurgjöfinni (s.gr = { auðkenni myndbands: { text, link } }), ekki í æfingunni sjálfri, svo iðkandinn getur ekki breytt því.
+const grFile = v => (String(v || '').match(/\/file\/d\/([\w-]+)/) || String(v || '').match(/[?&]id=([\w-]+)/) || [])[1] || '';
+const GR_STD = 'Myndbandsgreining er komin.', grHas = x => !!x.gr && (x.media || []).some(m => x.gr[m.id]);
+function grVideos(x) {                 // greiningarmyndbönd æfingar, spiluð beint í appinu
+  return x.media.filter(m => x.gr[m.id]).map(m => { const g = x.gr[m.id], id = grFile(g.link);
+    return `<h4 style="margin:14px 0 6px">${esc(m.ex || 'Myndband')}</h4>${id ? `<iframe class="grvid" src="https://drive.google.com/file/d/${esc(id)}/preview" title="Greining: ${esc(m.ex || 'myndband')}" allow="autoplay; fullscreen" allowfullscreen loading="lazy"></iframe>` : ''}
+      ${g.text ? `<div class="sub" style="margin-top:6px;white-space:pre-line">${esc(g.text)}</div>` : ''}${grLink(g.link) ? `<a class="linkbtn" href="${esc(g.link)}" target="_blank" rel="noopener" style="display:inline-block">Opna í Drive ›</a>` : ''}`; }).join('');
+}
 const grLink = v => /^https:\/\/(drive|docs)\.google\.com\/\S+$/.test(v || '') ? v : '';
 function grBlock(m, gr) {
   const g = gr?.map?.[m.id] || {};
-  if (gr?.edit) return `<textarea class="mtext" data-grt="${esc(m.id)}" rows="2" placeholder="Greining á ${m.kind === 'video' ? 'myndbandinu' : 'myndinni'}" aria-label="Greining${m.ex ? ' á ' + esc(m.ex) : ''}">${esc(g.text || '')}</textarea>
+  if (gr?.edit) return `<textarea class="mtext" data-grt="${esc(m.id)}" rows="2" placeholder="Stutt athugasemd (má sleppa)" aria-label="Greining${m.ex ? ' á ' + esc(m.ex) : ''}">${esc(g.text || '')}</textarea>
     <input class="text" data-grl="${esc(m.id)}" inputmode="url" autocomplete="off" placeholder="Drive-hlekkur á greiningarmyndband" aria-label="Drive-hlekkur á greiningarmyndband${m.ex ? ', ' + esc(m.ex) : ''}" value="${esc(g.link || '')}" style="margin-top:6px;font-size:.85rem">`;
   if (!g.text && !g.link) return '';
   return `<div class="note coach" style="margin-top:6px"><b>Greining þjálfara</b>${g.text ? '<br>' + esc(g.text) : ''}${grLink(g.link) ? `<br><a href="${esc(g.link)}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Horfa á greiningu ›</a>` : ''}</div>`;
@@ -965,12 +972,14 @@ function viewLog() {
   const sessions = [...S.sessions, ...gl].sort((a, b) => b.date.localeCompare(a.date));
   const trained = sessions.filter(s => !s.skipped), cutoff = iso(addDays(new Date(), -28)), recent = trained.filter(s => s.date >= cutoff).length;
   const prog = ui.logTab === 'framfarir' && names.length, cal = false;
-  const grs = S.sessions.filter(x => x.gr && (x.media || []).some(m => x.gr[m.id])).sort((a, b) => b.date.localeCompare(a.date)), grTab = ui.logTab === 'greiningar' && grs.length;   // allar myndbandsgreiningar þjálfara á einum stað
+  // Endurgjöf: allt sem þjálfarinn hefur sent á einum stað, nýjast efst. Greiningarmyndbandið spilast hér; texti er aukaatriði.
+  const grs = S.sessions.filter(x => grHas(x) || x.coach?.text).sort((a, b) => (b.coach?.date || b.date).localeCompare(a.coach?.date || a.date) || b.date.localeCompare(a.date)), grTab = ui.logTab === 'endurgjof' && grs.length;
   let body;
   if (cal) body = calCard();
-  else if (grTab) body = grs.map(x => `<div class="card"><div class="row between"><h3>${esc(x.title || 'Æfing')}</h3><span class="sub">${dstr(x.date, true)}</span></div>
-    ${x.media.filter(m => x.gr[m.id]).map(m => `<div class="note coach"><b>${esc(m.ex || (m.kind === 'video' ? 'Myndband' : 'Mynd'))}</b>${x.gr[m.id].text ? '\n' + esc(x.gr[m.id].text) : ''}${grLink(x.gr[m.id].link) ? `\n<a href="${esc(x.gr[m.id].link)}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Horfa á greiningu ›</a>` : ''}</div>`).join('')}
-    <button class="linkbtn" data-act="fbopen" data-id="${esc(x.id)}" style="margin-top:8px">Opna æfinguna ›</button></div>`).join('');
+  else if (grTab) body = grs.map(x => `<div class="card"><div class="row between"><h3>${esc(x.skipped ? 'Komst ekki á æfingu' : x.title || 'Æfing')}</h3><span class="sub">${dstr(x.date, true)}</span></div>
+    ${x.coach?.text && !x.coach.text.startsWith(GR_STD) ? `<div class="note coach"><b>Þjálfari:</b> ${esc(x.coach.text)}</div>` : ''}
+    ${grHas(x) ? grVideos(x) : ''}
+    <div><button class="linkbtn" data-act="fbopen" data-id="${esc(x.id)}" style="margin-top:6px">Opna æfinguna ›</button></div></div>`).join('');
   else if (prog) {
     const since = iso(addDays(new Date(), -30)), prs = [];
     const lifts = names.map(n => { const p = by[n]; let top = -Infinity, when = null;
@@ -1010,7 +1019,7 @@ function viewLog() {
       (sessions.length > max ? `<button class="btn block" data-act="logmore">Sýna eldri æfingar (${sessions.length - max})</button>` : '');
   }
   return head('Dagbók', trained.length ? `Síðasta æfing ${dstr(trained[0].date, true)}` : 'Engin æfing skráð enn') + weekCard() + missCard() + tekkCard() + roadCard() + `
-    <div class="seg" role="group" aria-label="Velja sýn"><button data-act="logtab" data-v="aefingar" aria-pressed="${!prog && !cal && !grTab}">Æfingar</button>${names.length ? `<button data-act="logtab" data-v="framfarir" aria-pressed="${!!prog && !cal}">Framfarir</button>` : ''}${grs.length ? `<button data-act="logtab" data-v="greiningar" aria-pressed="${!!grTab}">Greiningar</button>` : ''}</div>
+    <div class="seg" role="group" aria-label="Velja sýn"><button data-act="logtab" data-v="aefingar" aria-pressed="${!prog && !cal && !grTab}">Æfingar</button>${names.length ? `<button data-act="logtab" data-v="framfarir" aria-pressed="${!!prog && !cal}">Framfarir</button>` : ''}${grs.length ? `<button data-act="logtab" data-v="endurgjof" aria-pressed="${!!grTab}">Endurgjöf</button>` : ''}</div>
     ${prog ? '' : `<button class="linkbtn misslink" data-act="caltoggle" aria-expanded="${!!ui.calOpen}">${ui.calOpen ? 'Loka dagatali' : 'Dagatal'}</button>${ui.calOpen ? calCard() : ''}`}
     ${body}`;
 }
@@ -1368,9 +1377,9 @@ const FB_KEY = 'gfk-endurgjof-lesin', fbKey = s => `${s.id}|${s.coach.date}|${s.
 function coachCard() {
   const since = iso(addDays(new Date(), -14)), read = fbRead();
   return S.sessions.filter(s => s.coach?.text && s.coach.date >= since && !s.coach.read && !read.has(fbKey(s))).sort((a, b) => b.coach.date.localeCompare(a.coach.date)).slice(0, 3).map(s =>
-    `<div class="card fb"><div class="row between"><b>Nýtt frá þjálfara</b><span class="sub">${dstr(s.coach.date)}</span></div>
-      <p>${esc(s.coach.text)}</p>
-      <div class="row between"><button class="linkbtn" data-act="fbopen" data-id="${esc(s.id)}">${esc(s.skipped ? 'Komst ekki á æfingu' : s.title || 'Æfing')} · ${dstr(s.date).replace(/\.$/, '')} ›</button>${acting() ? '' : `<button class="btn small" data-act="fbread" data-id="${esc(s.id)}">Lesið</button>`}</div></div>`).join('');
+    `<div class="card fb"><div class="row between"><b>${grHas(s) ? 'Myndbandsgreining frá þjálfara' : 'Nýtt frá þjálfara'}</b><span class="sub">${dstr(s.coach.date)}</span></div>
+      ${grHas(s) && s.coach.text.startsWith(GR_STD) ? '' : `<p>${esc(s.coach.text)}</p>`}${grHas(s) ? grVideos(s) + '<div style="height:10px"></div>' : ''}
+      <div class="row between"><button class="linkbtn" data-act="fbopen" data-id="${esc(s.id)}">${esc(s.skipped ? 'Komst ekki á æfingu' : s.title || 'Æfing')} · ${dstr(s.date).replace(/\.$/, '')} ›</button>${acting() ? '' : `<button class="btn small" data-act="fbread" data-id="${esc(s.id)}">${grHas(s) ? 'Búinn að horfa' : 'Lesið'}</button>`}</div></div>`).join('');
 }
 function noticeCard(part) {            // iðkandi: fókus vikunnar og ólesnar tilkynningar efst á Prógröm ('new'); eldri í lista undir „Ég“ ('old')
   const a = cur(), all = (NT?.list || []).filter(n => !n.fjarlaegd && ntHit(n, a.id, a.profile.group, a.profile.elite));
@@ -1894,7 +1903,7 @@ document.addEventListener('click', async ev => {
     if (bad) return toast('Hlekkurinn þarf að vera af Google Drive (https://drive.google.com/…)');
     if (!Object.keys(gr).length && !x.gr) return toast('Skrifaðu greiningu eða límdu inn hlekk fyrst');
     if (Object.keys(gr).length) x.gr = gr; else delete x.gr;
-    if (x.gr && !x.coach) x.coach = { text: 'Myndbandsgreining er komin. Hún er undir myndböndunum í æfingunni.', date: iso(new Date()) };   // svo iðkandinn fái hana á forsíðuna eins og aðra endurgjöf
+    if (x.gr && !x.coach) x.coach = { text: 'Myndbandsgreining er komin. Hún geymist undir Dagbók → Endurgjöf.', date: iso(new Date()) };   // svo iðkandinn fái hana á forsíðuna eins og aðra endurgjöf
     else if (x.coach) { x.coach.date = iso(new Date()); delete x.coach.read; }
     x.seen = true; persist(); toast('Greining vistuð'); render(); return;
   }

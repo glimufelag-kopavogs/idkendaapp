@@ -464,3 +464,6 @@ table.use td:not(:first-child), table.use th:not(:first-child) { text-align: rig
 
 /* Greining og endurgjöf þjálfara: línuskil haldast */
 .note.coach { white-space: pre-line; }
+
+/* Greiningarmyndband í Endurgjöf */
+.grvid { display: block; width: 100%; aspect-ratio: 4 / 5; max-height: 70vh; border: 0; border-radius: 12px; background: #000; }
