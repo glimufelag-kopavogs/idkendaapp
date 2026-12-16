@@ -364,6 +364,7 @@ details.lg.k-lift .lgdate span, details.lg.k-cond .lgdate span, details.lg.k-bjj
 .road .wkcd, .comps .wkcd { font-size: 1.15rem; margin-right: 2px; }
 .dots { display: inline-flex; gap: 6px; flex: none; }
 .dots i { width: 16px; height: 16px; border-radius: 50%; border: 1.5px dashed var(--ink-2); }
+.missbtn { margin-top: 8px; color: var(--ink-2); font-weight: 600; }
 .misslink { display: block; margin: -4px 0 14px auto; padding: 4px 0; color: var(--ink-2); font-size: .85rem; font-weight: 600; }
 .stats[hidden] { display: none; }
 .exrow.g3 { grid-template-columns: 34px 1fr 36px 40px; gap: 10px; }

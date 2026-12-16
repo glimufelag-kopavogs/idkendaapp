@@ -256,7 +256,7 @@ function viewCond() {
   return head('Þolæfingar', esc(C.title)) + `
     <div class="card"><div class="row between"><h2>Næsta æfing</h2><span class="sub">${days.filter(x => done.has(x.id)).length}/${days.length} búnar</span></div>
       ${next ? `<p style="margin:8px 0 0"><b>${esc(next.week.label)} · Æfing ${esc(next.code)}</b> · ${esc(next.name)}${condTest(next) && !/^próf/i.test(next.name) ? ' <span class="tag k-cond">Próf</span>' : ''}</p><div class="sub">${esc(next.main)} · RPE ${esc(next.rpe)} · ${esc(next.total)} í heild</div>
-        <button class="btn primary block" style="margin-top:10px" data-act="condday" data-id="${esc(next.id)}" data-open="1">Opna æfinguna</button>`
+        <button class="btn primary block" style="margin-top:10px" data-act="condday" data-id="${esc(next.id)}" data-open="1">Opna æfinguna</button><button class="btn block missbtn" data-act="missgo" data-k="c">Ég komst ekki á æfingu</button>`
       : '<div class="sub" style="margin-top:6px">Prógrammið er búið. Vel gert.</div>'}
       ${C.sub ? `<div class="sub" style="margin-top:10px">${esc(C.sub)}</div>` : ''}</div>
     <h2 class="h">${esc(C.title.split(' · ')[0])}</h2>
@@ -326,7 +326,7 @@ function viewLiftWeeks() {
       return `<div class="card"><div class="row between"><h2>Næsta æfing</h2><span class="sub">${days.filter(x => done.has(x.id)).length}/${days.length} búnar</span></div>
       ${nd ? `<p style="margin:8px 0 0"><b>${esc(nd.title)}</b></p>
         <div class="sub">Vika ${npw} · dagur ${nr} · ${nd.items.length} ${nd.items.length === 1 ? 'æfing' : 'æfingar'}: ${nd.items.map(it => nm(it)).join(' · ')}</div>
-        <button class="btn primary block" style="margin-top:10px" data-act="liftadd" data-id="${esc(nd.id)}">Opna æfinguna</button>`
+        <button class="btn primary block" style="margin-top:10px" data-act="liftadd" data-id="${esc(nd.id)}">Opna æfinguna</button><button class="btn block missbtn" data-act="missgo" data-k="l">Ég komst ekki á æfingu</button>`
       : '<div class="sub" style="margin-top:6px">Prógrammið er búið. Vel gert.</div>'}</div>`; })()}
     <h2 class="h">${esc(PW[0]?.name || S.plan.title)}</h2>
     <div class="weeks">${PW.map(({ w, name, first, pw, left, comp }, wi) => { const open = w.days.some(x => x.id === ui.liftDay), cd = cdText(left, comp);
@@ -645,7 +645,7 @@ const MISS_KINDS = ['Lyftingar', 'Þolæfingar', 'Glíma'];
 const missPlanned = () => { if (ui.missPre) return ui.missPre; try { const p = wkPlan()?.[(new Date().getDay() + 6) % 7]; return typeof p === 'string' ? p : Array.isArray(p) ? p.join('') : ''; } catch (e) { return ''; } };   // æfingar sem voru áætlaðar í dag eru forvaldar
 const kindTxt = k => k === 'Conditioning' ? 'Þolæfingar' : k;   // eldri fjarvistir voru skráðar með enska heitinu
 function missCard() {               // iðkandinn skráir að hann komst ekki á æfingu tiltekinn dag
-  if (!ui.miss) return `<button class="linkbtn misslink" data-act="missopen">Ég komst ekki á æfingu</button>`;
+  if (!ui.miss) return `<button class="btn block missbtn" style="margin:0 0 14px" data-act="missopen">Ég komst ekki á æfingu</button>`;
   return `<div class="card" id="misscard"><h2>Ég komst ekki á æfingu</h2>
     <label class="row" style="margin-top:10px;gap:10px"><span class="sub">Dagsetning</span>
       ${dateField('id="missdate"', iso(new Date()))}</label>
@@ -856,7 +856,7 @@ function roadCard() {                // dagbók: leiðin að mótinu. Ein stika 
 }
 function viewLog() {
   const gl = bjjLog();
-  if (!S.sessions.length && !gl.length) return head('Dagbók', 'Engin æfing skráð enn') + weekCard() + tekkCard() + roadCard() + missCard() + `<div class="card sub">Skráðu fyrstu æfinguna undir „Prógröm“.</div>`;
+  if (!S.sessions.length && !gl.length) return head('Dagbók', 'Engin æfing skráð enn') + weekCard() + missCard() + tekkCard() + roadCard() + `<div class="card sub">Skráðu fyrstu æfinguna undir „Prógröm“.</div>`;
   const by = exerciseStats();
   const names = Object.keys(by).sort((a, b) => by[b].length - by[a].length);
   const sessions = [...S.sessions, ...gl].sort((a, b) => b.date.localeCompare(a.date));
@@ -902,7 +902,7 @@ function viewLog() {
       <div class="card"><ul class="list">${g.items.map(logRow).join('')}</ul></div>`).join('') +
       (sessions.length > max ? `<button class="btn block" data-act="logmore">Sýna eldri æfingar (${sessions.length - max})</button>` : '');
   }
-  return head('Dagbók', trained.length ? `Síðasta æfing ${dstr(trained[0].date, true)}` : 'Engin æfing skráð enn') + weekCard() + tekkCard() + roadCard() + missCard() + `
+  return head('Dagbók', trained.length ? `Síðasta æfing ${dstr(trained[0].date, true)}` : 'Engin æfing skráð enn') + weekCard() + missCard() + tekkCard() + roadCard() + `
     <div class="seg" role="group" aria-label="Velja sýn"><button data-act="logtab" data-v="aefingar" aria-pressed="${!prog && !cal}">Æfingar</button>${names.length ? `<button data-act="logtab" data-v="framfarir" aria-pressed="${!!prog && !cal}">Framfarir</button>` : ''}</div>
     ${prog ? '' : `<button class="linkbtn misslink" data-act="caltoggle" aria-expanded="${!!ui.calOpen}">${ui.calOpen ? 'Loka dagatali' : 'Dagatal'}</button>${ui.calOpen ? calCard() : ''}`}
     ${body}`;
@@ -1046,7 +1046,7 @@ function viewBjj() {
   const viewPick = canSteps ? `<div class="chips" role="group" aria-label="Raða prógramminu"><button class="chip" data-act="bjjview" data-v="threp" aria-pressed="${bySteps}">Þrep</button><button class="chip" data-act="bjjview" data-v="dags" aria-pressed="${!bySteps}">Dagsetningar</button></div>` : '';
   return head('Glíma', esc(B.title)) + pick + (B.sessions.length ? bjjBar(B, bjjSet) : '') + `
     ${next.length ? `<div class="card"><div class="row between"><h2>${nextDate === today ? 'Æfing í dag' : 'Næsta æfing'}</h2><span class="sub">${dstr(nextDate, true)}</span></div>
-      ${next.map(x => bjjSession(x, true)).join('')}</div>` : `<div class="card"><h2>${B.sessions.length ? 'Prógrammið er búið' : 'Ekkert glímuprógram enn'}</h2><div class="sub">${B.sessions.length ? 'Allar lotur eru að baki.' : 'Þjálfarinn á eftir að setja það inn.'}</div></div>`}
+      ${next.map(x => bjjSession(x, true)).join('')}<button class="btn block missbtn" data-act="missgo" data-k="g">Ég komst ekki á æfingu</button></div>` : `<div class="card"><h2>${B.sessions.length ? 'Prógrammið er búið' : 'Ekkert glímuprógram enn'}</h2><div class="sub">${B.sessions.length ? 'Allar lotur eru að baki.' : 'Þjálfarinn á eftir að setja það inn.'}</div></div>`}
     ${B.periods.length ? `<div class="card"><h2>Fyrirkomulag</h2><div class="sub">${esc(B.sub)}</div>
       <table class="plan">${B.periods.map(([a, b]) => `<tr><td><b>${esc(a)}</b></td><td style="text-align:left">${esc(b)}</td></tr>`).join('')}</table></div>
     <h2 class="h">Allt prógrammið</h2>` : ''}
@@ -1635,6 +1635,7 @@ document.addEventListener('click', async ev => {
   if (act === 'pushon') return pushOn();
   if (act === 'pushoff') return pushOff();
   if (act === 'pushtest') { sky.pushTest().then(r => toast(r?.send ? 'Prufa send. Hún á að birtast eftir augnablik.' : 'Prufan fór ekki. Slökktu og kveiktu aftur.')).catch(() => toast('Prufan fór ekki')); return; }
+  if (act === 'missgo') { ui.miss = true; ui.missPre = t.dataset.k; tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); render(); $('#misscard')?.scrollIntoView({ block: 'center' }); $('#misswhy')?.focus(); track('fjarvera', 'opnað úr prógrammi'); return; }
   if (act === 'missopen') { ui.miss = true; render(); $('#misswhy')?.focus(); return; }
   if (act === 'misscancel') { ui.miss = false; ui.missPre = null; }
   if (act === 'misskind' || act === 'missall') {   // ein, tvær eða allar æfingar dagsins; ekkert endurteiknað svo ástæðan sem er verið að skrifa haldist
