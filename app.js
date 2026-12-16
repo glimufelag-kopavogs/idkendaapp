@@ -151,7 +151,7 @@ function uppList(x, own) {           // ein lína á hverja lyftu sem átti að 
 function uppGate(x) {                // strax eftir að æfing er skráð: myndbönd sem vantar. Æfingin er þegar vistuð.
   const miss = uppMissing(x), rest = Object.keys(x.upp).filter(n => !miss.includes(n));
   return head('Upptökur', dstr(x.date, true)) + `<div class="card">
-    <h2>Æfingin er skráð 💪</h2>
+    <h2>${ui.uppRe ? esc(x.title || 'Æfing') : 'Æfingin er skráð 💪'}</h2>
     <div class="sub">Þú átt eftir að setja inn myndband á: <b>${esc(miss.join(', '))}</b>.</div>
     ${miss.map(n => { const t = uppTxt(uppItem(x, n)); return `<div class="ex"><h3>🎥 ${esc(n)}</h3>${t ? `<div class="sub">${esc(t)}</div>` : ''}
       <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><label class="btn small primary" style="min-height:44px;font-size:.92rem">Setja inn myndband${uppInput(x.id, n)}</label>
@@ -1709,6 +1709,10 @@ function render() {
   if (!tabs.some(t => t[0] === tab)) tab = coach ? 'hopur' : 'program';
   { const pg = tab + (tab === 'program' ? '/' + (ui.prog || 'lyftingar') + (ui.lift === 'skra' ? '/skra' : '') : tab === 'dagbok' ? '/' + (ui.logTab || 'aefingar') : ''); if (pg !== evPage) { evPage = pg; track('sida', pg); } }
   if (tekkNeed()) { $('#view').innerHTML = tekkGate(); $('#tabs').innerHTML = ''; return; }
+  // Ósvarað um myndband (appinu var lokað á skjánum eða æfingin skráðist sjálfkrafa): spurt aftur við næstu opnun, en aldrei ofan í æfingu sem er í gangi.
+  if (!ui.uppAsk && !ui.uppChk && !ST.gate && !coach && !acting() && !draftLive(S.draft) && !CT) {
+    const x = S.sessions.filter(q => uppMissing(q).length).sort((a, b) => b.date.localeCompare(a.date))[0];
+    if (x) { ui.uppAsk = x.id; ui.uppRe = true; } else ui.uppChk = true; }
   if (ui.uppAsk) { const x = !coach && !acting() ? S.sessions.find(q => q.id === ui.uppAsk) : null; if (x && uppMissing(x).length) { $('#view').innerHTML = uppGate(x); $('#tabs').innerHTML = ''; return; } ui.uppAsk = null; }
   $('#view').innerHTML = (acting() ? `<div class="note coach" style="margin:0 0 12px">Þú sérð appið eins og <b>${esc(cur().profile.name)}</b> sér það. Það sem þú skráir vistast á þann iðkanda. Ýttu á „Hætta“ neðst til að fara til baka.</div>` : '') + (!coach && tab === 'program' ? coachCard() : '') + (!coach && ST.cloud && tab === 'program' ? noticeCard('new') : '') + VIEWS[tab]() + openBar(coach);
   if (ST.cloud && NT === undefined) loadNT();
@@ -1919,7 +1923,7 @@ document.addEventListener('click', async ev => {
     if (d.rpe == null && !acting()) { if (!(tab === 'program' && ui.lift === 'skra')) { tab = 'program'; ui.prog = 'lyftingar'; ui.pickDay = d.key || null; ui.lift = 'skra'; history.replaceState(null, '', '#program'); render(); } return rpeAsk(); }
     if (d.bw == null && bwDay(d.dayId) && !confirm('Líkamsþyngdina vantar. Hún er skráð í byrjun á nýju prógrammi.\n\nLjúka æfingunni án hennar?')) return;
     const sv = sesPut({ id: 's-' + Date.now(), date: d.date, dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), ...(d.rpe != null ? { rpe: d.rpe } : {}), ...uppOf(d, entries), entries, media, seen: acting() });
-    const nyMax = maxFromSession(sv); if (!acting() && uppMissing(sv).length) ui.uppAsk = sv.id;   // æfingin er vistuð; næst er spurt um myndböndin sem vantar   // það sem þjálfari skráir sjálfur telst skoðað
+    const nyMax = maxFromSession(sv); if (!acting() && uppMissing(sv).length) { ui.uppAsk = sv.id; ui.uppRe = false; }   // æfingin er vistuð; næst er spurt um myndböndin sem vantar   // það sem þjálfari skráir sjálfur telst skoðað
     S.draft = null; ui.pickDay = null; ui.lift = null; ui.liftDay = null; persist(); toast(nyMax.length ? 'Max skráð. Þyngdirnar í prógramminu eru komnar inn.' : 'Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0);
   }
   if (act === 'uppgl' || act === 'uppglall') { const x = S.sessions.find(q => q.id === t.dataset.id); if (!x?.upp) return;
@@ -2389,6 +2393,8 @@ window.addEventListener('error', ev => track('villa', ev.message || 'villa'));
 window.addEventListener('unhandledrejection', ev => track('villa', String(ev.reason?.message || ev.reason || 'villa')));
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushEv(); }); window.addEventListener('pagehide', flushEv); setInterval(flushEv, 20000);
 track('opna', ((navigator.standalone || matchMedia('(display-mode: standalone)').matches) ? 'app' : 'vafri') + ' · ' + ((navigator.userAgent.match(/iPhone|iPad|Android|Macintosh|Windows/) || ['annað'])[0]), { w: innerWidth });
+let uppHid = 0;   // app sem hefur legið í bakgrunni í hálftíma telst opnað aftur
+document.addEventListener('visibilitychange', () => { if (document.hidden) { uppHid = Date.now(); return; } if (uppHid && Date.now() - uppHid > 18e5 && !ui.uppAsk) { ui.uppChk = false; if (!ST.gate && S.mode !== 'coach' && S.sessions.some(x => uppMissing(x).length) && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) render(); } });
 const autoTick = () => { try { if (!document.hidden && autoLog()) render(); } catch {} };
 document.addEventListener('visibilitychange', autoTick); setInterval(autoTick, 300000);   // sækja nýjar tilkynningar þegar appið er opnað aftur
 
