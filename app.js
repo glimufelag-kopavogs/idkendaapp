@@ -52,7 +52,10 @@ const nextIndex = () => {            // dagurinn á eftir síðustu kláruðu æ
   return Math.max(i + 1, Math.max(0, days.findIndex(d => d.date && d.date >= today)));
 };
 const nextDay = () => allDays()[nextIndex()] || null;
-const bwDay = id => !!id && S.plan.weeks.flatMap(w => w.days)[0]?.id === id;   // vigtun: aðeins í fyrstu æfingu nýs prógramms (ákvörðun Eiðs 15.12.2026)
+// Byrjun prógramms: fyrsta æfing plansins, eða æfing merkt "nytt" eða "vigtun" í planinu (þannig eru fyrstu æfingar Sika-prógramma merktar þegar plan inniheldur fleiri en eitt prógram).
+const pDays = () => S.plan.weeks.flatMap(w => w.days);
+const progStartOf = day => { const D = pDays(), i = D.findIndex(d => d.id === day?.id); if (i < 0) return null; for (let j = i; j > 0; j--) if (D[j].nytt === true || D[j].vigtun === true) return D[j]; return D[0]; };
+const bwDay = id => !!id && progStartOf({ id })?.id === id;   // vigtun: aðeins í fyrstu æfingu nýs prógramms (ákvörðun Eiðs 15.12.2026)
 
 function lastFor(name) {
   for (const s of [...S.sessions].sort((a, b) => b.date.localeCompare(a.date))) {
@@ -61,9 +64,34 @@ function lastFor(name) {
   }
   return null;
 }
+// Max fyrst (ákvörðun Eiðs 16.12.2026): byrji prógram á max-æfingu koma engar reiknaðar þyngdir inn í prógrammið fyrr en hún er skráð.
+// Tölurnar sem iðkandinn skráir í max-æfingunni verða max-tölurnar hans (maxFromSession) og þyngdirnar reiknast út frá þeim.
+const isMaxIt = it => /(^|\s)max($|\s)/i.test(`${it.w || ''}   ${it.sr || ''}`);
+const maxLocked = day => { const st = progStartOf(day); return !!st && liftTest(st) && !S.sessions.some(x => x.dayId === st.id && !x.skipped); };
+const dayOfItem = it => pDays().find(d => d.items.includes(it)) || (S.draft?.entries.some(e => e.target === it) ? pDays().find(d => d.id === S.draft.dayId) : null);
+// Læstar eru línur sem byggja á maxi: prósentulínur og tölur merktar * (í Sika-prógrömmum eru þær miðaðar við 100 kg max, þ.e. „30 kg *“ = 30 % af maxi).
+const lockedIt = it => !!it && ((it.pct && it.ref) || (it.w || '').includes('*')) && maxLocked(dayOfItem(it));
+const lockPct = it => it.pct || (/^([\d.,]+) kg \*$/.exec(it.w || '') || [])[1] || null;
+const tKg = it => lockedIt(it) ? null : targetKg(it, S.profile.maxes);
+const maxKey = (it, name) => { if (it?.ref) return it.ref; const n = name.toLowerCase().trim(); if (n in S.profile.maxes) return n;
+  return /^(squat|high bar squat|low bar squat|hnébeygja)$/.test(n) ? 'hnébeygja' : /^(bench press|bekkpressa)$/.test(n) ? 'bekkpressa' : /^(deadlift|réttstöðulyfta)$/.test(n) ? 'réttstöðulyfta' : n; };
+function maxFromSession(ses, onlyMissing) {      // skráð max-æfing: þyngsta settið í hverri max-lyftu verður max-talan
+  const day = pDays().find(d => d.id === ses.dayId); if (!day || !liftTest(day) || ses.skipped) return [];
+  const all = !!day.test || /max-próf/i.test(day.title || ''), out = [];
+  for (const e of ses.entries || []) { const it = day.items.find(x => x.name === e.name); if (!it || !(isMaxIt(it) || (all && it.ref))) continue;
+    const kg = Math.max(0, ...e.sets.filter(x => x.done !== false).map(x => +x.kg || 0)); if (!kg) continue;
+    const k = maxKey(it, e.name); if (onlyMissing ? !S.profile.maxes[k] : S.profile.maxes[k] !== kg) { S.profile.maxes[k] = kg; out.push(k); } }
+  return out;
+}
+function maxSync() {                // max-æfingar sem voru skráðar áður en appið fór að færa maxið sjálft: fyllir aðeins í max-tölur sem vantar
+  if (acting() || S.mode === 'coach' || !S.plan?.weeks?.length) return;
+  const ch = [...S.sessions].filter(x => x.dayId && x.entries?.length).sort((a, b) => b.date.localeCompare(a.date)).flatMap(x => maxFromSession(x, true));
+  if (ch.length) persist();
+}
 function baseOf(it) {               // það sem æfingin byrjar með: prógrammið, eða síðasta þyngd ef prógrammið gefur enga
   const fast = !it.pct && it.w && /kg/.test(it.w) && !it.w.includes('*') ? num(it.w.replace('+', '')) : null;   // föst þyngd, t.d. „60 kg“
-  return { n: it.sets, reps: it.reps ?? null, kg: targetKg(it, S.profile.maxes) ?? fast ?? lastFor(it.name)?.sets[0]?.kg ?? null };
+  if (lockedIt(it)) return { n: it.sets, reps: it.reps ?? null, kg: null };   // max-æfingin óskráð: engin þyngd fyrr en maxið liggur fyrir
+  return { n: it.sets, reps: it.reps ?? null, kg: tKg(it) ?? fast ?? lastFor(it.name)?.sets[0]?.kg ?? null };
 }
 function makeDraft(day) {
   return { key: day.id, dayId: day.id, title: day.title, date: iso(new Date()), note: '', media: [],
@@ -80,6 +108,7 @@ function autoLog() {                 // aðeins í eigin iðkendasýn; þjálfar
   const d = S.draft; if (!draftLive(d) || !d.at || Date.now() - d.at < AUTO_MS) return c;
   const entries = draftEntries(d), media = d.media || []; if (!entries.length && !media.length) return c;
   S.sessions.push({ id: 's-' + Date.now(), date: iso(new Date(d.at)), dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), entries, media, seen: false, auto: true });
+  maxFromSession(S.sessions[S.sessions.length - 1]);
   S.draft = null; ui.pickDay = null; ui.lift = null; ui.liftDay = null; persist(); setTimeout(() => toast('Æfingin var skráð sjálfkrafa'), 300); track('sjalfvirkt', 'lyftingar');
   return true;
 }
@@ -99,7 +128,8 @@ function currentDraft() {
   return S.draft;
 }
 const targetText = it => {
-  const kg = targetKg(it, S.profile.maxes);
+  const kg = tKg(it);
+  if (lockedIt(it)) { const pc = lockPct(it); return (it.sr || `${it.sets}×${it.reps}`) + (pc ? ` · ${typeof pc === 'number' ? fmt(pc) : pc} % af maxi` : ''); }
   return (it.sr || `${it.sets}×${it.reps}`) + (kg ? ` · ${fmt(kg)} kg` : it.w && /kg/.test(it.w) ? ` · ${it.w}` : '');
 };
 // Heiti lyftu; hlekkur á myndband ef lyftan er með url (http/https) í prógramminu.
@@ -107,7 +137,7 @@ const nm = (it, name = it.name) => /^https?:\/\//i.test(it?.url || '') ? `<a cla
 const hint = it => it ? (it.note || (it.w && !/kg/.test(it.w) ? it.w : '')) : '';
 const es = e => e.txt || summ(e.sets);
 const esCell = e => esc(es(e)) + (e.orig ? `<br><span class="sub">Samkvæmt prógrammi: ${esc(e.orig)}</span>` : '') + (e.note ? `<br><span class="sub">„${esc(e.note)}“</span>` : '');
-const planKg = it => targetKg(it, S.profile.maxes) ?? (!it.pct && it.w && /kg/.test(it.w) && !it.w.includes('*') ? num(it.w.replace('+', '')) : null);
+const planKg = it => lockedIt(it) ? null : targetKg(it, S.profile.maxes) ?? (!it.pct && it.w && /kg/.test(it.w) && !it.w.includes('*') ? num(it.w.replace('+', '')) : null);
 function changed(e) {              // víkur skráningin frá því sem prógrammið segir?
   const d = diffs(e); return !!d && (d.n || d.reps || d.kg);
 }
@@ -310,6 +340,8 @@ function liftPanel(id) {             // felligluggi undir vikunni: æfingin sem 
       <div class="sub">Vika ${vdOf(day)?.[0] ?? progWeeks().find(x => x.w.n === w.n)?.pw ?? esc(w.n)} · dagur ${dayNo(day, nr - 1)}</div>
       ${w.note ? `<div class="note">${esc(w.note)}</div>` : ''}
       ${bwDay(day.id) ? '<div class="note">Nýtt prógram: skráðu líkamsþyngdina þína með þessari æfingu.</div>' : ''}
+      ${maxLocked(day) ? (progStartOf(day).id === day.id ? '<div class="note"><b>Max-æfing.</b> Þyngsta settið sem þú skráir í hverri max-lyftu verður maxið þitt. Þyngdirnar í prógramminu reiknast út frá því.</div>'
+        : `<div class="note"><b>Þyngdirnar vantar.</b> Þær koma inn þegar þú hefur tekið max-æfinguna í byrjun prógrammsins og skráð maxið þitt.</div>`) : ''}
       ${was ? `<div class="note">Þú kláraðir þessa æfingu ${dstr(was.date, true).replace(/\.$/, '')}.</div>` : ''}
       <table class="plan" style="margin-top:8px">${planRows(day.items, true)}</table>
       ${other ? `<div class="note orig">Þú ert með aðra æfingu í gangi í dag (${esc(S.draft.title)}). Ef þú skráir þessa kemur hún í staðinn.</div>` : ''}
@@ -1439,7 +1471,7 @@ const VIEWS = { program: viewProgram, dagbok: viewLog, eg: viewMe, hopur: viewTe
 function render() {
   if (!ui.booted) { ui.booted = true; const f = new URLSearchParams(location.search).get('fjarvera');   // opnað úr áminningu: fjarveruformið með óskráðu æfingarnar valdar
     if (f != null && !ST.gate) { ui.miss = true; ui.missPre = f; tab = 'dagbok'; history.replaceState(null, '', location.pathname + '#dagbok'); } }
-  cmSync(); autoLog(); remSync();
+  cmSync(); autoLog(); remSync(); maxSync();
   const coach = S.mode === 'coach', tabs = acting() ? TABS_ACT : coach ? TABS_COACH : TABS;
   if (!coach) {                                       // eldri slóðir: Í dag, Glíma og Mæting eru nú undir Prógröm og Ég
     if (tab === 'idag') { tab = 'program'; ui.prog = 'lyftingar'; }
@@ -1644,7 +1676,8 @@ document.addEventListener('click', async ev => {
     if (!entries.length && !media.length) return toast('Hakaðu við sett eða bættu við mynd');
     if (d.bw == null && bwDay(d.dayId) && !confirm('Líkamsþyngdina vantar. Hún er skráð í byrjun á nýju prógrammi.\n\nLjúka æfingunni án hennar?')) return;
     S.sessions.push({ id: 's-' + Date.now(), date: d.date, dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), entries, media, seen: acting() });   // það sem þjálfari skráir sjálfur telst skoðað
-    S.draft = null; ui.pickDay = null; ui.lift = null; ui.liftDay = null; persist(); toast('Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0);
+    const nyMax = maxFromSession(S.sessions[S.sessions.length - 1]);
+    S.draft = null; ui.pickDay = null; ui.lift = null; ui.liftDay = null; persist(); toast(nyMax.length ? 'Max skráð. Þyngdirnar í prógramminu eru komnar inn.' : 'Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0);
   }
   if (act === 'planedit') { ui.planEdit = structuredClone(S.plan); ui.planWeek = Math.max(0, S.plan.weeks.findIndex(w => w.days.some(x => x.id === nextDay()?.id))); }
   if (act === 'pecancel') ui.planEdit = null;
@@ -1758,7 +1791,7 @@ document.addEventListener('click', async ev => {
     const entries = E.entries.filter(e => e.name.trim()).map(e => ({ ...e, name: e.name.trim() }));
     if (!entries.length && !x.media?.length) return toast('Æfingin þarf að hafa minnst eina lyftu');
     const was = JSON.stringify([x.date, x.note || '', x.entries]), now = JSON.stringify([E.date, E.note, entries]);
-    if (was !== now) { x.date = E.date; x.note = E.note; x.entries = entries; x.edited = new Date().toISOString(); delete x.auto; toast('Breytingar vistaðar'); }
+    if (was !== now) { x.date = E.date; x.note = E.note; x.entries = entries; x.edited = new Date().toISOString(); delete x.auto; maxFromSession(x); toast('Breytingar vistaðar'); }
     ui.editSes = null;
   }
   if (act === 'del') { if (!confirm('Eyða þessari æfingu úr dagbókinni?\n\nEkki er hægt að taka það til baka. Þjálfarinn fær að vita að æfingunni var eytt.')) return; if (ui.editSes?.id === t.dataset.id) ui.editSes = null; S.sessions.find(s => s.id === t.dataset.id)?.media?.forEach(m => mediaDel(m.id));
@@ -2096,4 +2129,4 @@ document.addEventListener('visibilitychange', autoTick); setInterval(autoTick, 3
   check(); document.addEventListener('visibilitychange', check); setInterval(check, 180000);
 })();
 
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__rem = remCalc; window.__ser = SERSTOK; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__rem = remCalc; window.__ser = SERSTOK; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
