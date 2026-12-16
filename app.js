@@ -55,7 +55,11 @@ const nextDay = () => allDays()[nextIndex()] || null;
 // Byrjun prógramms: fyrsta æfing plansins, eða æfing merkt "nytt" eða "vigtun" í planinu (þannig eru fyrstu æfingar Sika-prógramma merktar þegar plan inniheldur fleiri en eitt prógram).
 const pDays = () => S.plan.weeks.flatMap(w => w.days);
 const progStartOf = day => { const D = pDays(), i = D.findIndex(d => d.id === day?.id); if (i < 0) return null; for (let j = i; j > 0; j--) if (D[j].nytt === true || D[j].vigtun === true) return D[j]; return D[0]; };
-const bwDay = id => !!id && progStartOf({ id })?.id === id;   // vigtun: aðeins í fyrstu æfingu nýs prógramms (ákvörðun Eiðs 15.12.2026)
+const isStart = id => !!id && progStartOf({ id })?.id === id;
+// Vigtun vantar: prógrammið er með línur sem miðast við líkamsþyngd en engin vigtun er skráð í því. Þá er beðið um hana í næstu æfingu.
+const bwMissing = id => { const st = progStartOf({ id }); if (!st) return false; const D = pDays(), i = D.indexOf(st); let j = D.findIndex((d, k) => k > i && (d.nytt === true || d.vigtun === true)); if (j < 0) j = D.length;
+  const seg = D.slice(i, j); return seg.some(d => d.items.some(it => it.ref === 'líkamsþyngd')) && !S.sessions.some(x => x.bw != null && seg.some(d => d.id === x.dayId)); };
+const bwDay = id => isStart(id) || bwMissing(id);   // vigtun: aðeins í fyrstu æfingu nýs prógramms (ákvörðun Eiðs 15.12.2026)
 
 function lastFor(name) {
   for (const s of [...S.sessions].sort((a, b) => b.date.localeCompare(a.date))) {
@@ -72,7 +76,9 @@ const dayOfItem = it => pDays().find(d => d.items.includes(it)) || (S.draft?.ent
 // Læstar eru línur sem byggja á maxi: prósentulínur og tölur merktar * (í Sika-prógrömmum eru þær miðaðar við 100 kg max, þ.e. „30 kg *“ = 30 % af maxi).
 const lockedIt = it => !!it && ((it.pct && it.ref) || (it.w || '').includes('*')) && maxLocked(dayOfItem(it));
 const lockPct = it => it.pct || (/^([\d.,]+) kg \*$/.exec(it.w || '') || [])[1] || null;
-const tKg = it => lockedIt(it) ? null : targetKg(it, S.profile.maxes);
+// Viðmið línu getur líka verið „líkamsþyngd“ (aukaæfingar í Sika-prógrömmum): þá gildir síðasta skráða vigtun.
+const mxAll = () => { const bw = lastBw(); return bw != null ? { ...S.profile.maxes, 'líkamsþyngd': bw } : S.profile.maxes; };
+const tKg = it => lockedIt(it) ? null : targetKg(it, mxAll());
 const maxKey = (it, name) => { if (it?.ref) return it.ref; const n = name.toLowerCase().trim(); if (n in S.profile.maxes) return n;
   return /^(squat|high bar squat|low bar squat|hnébeygja)$/.test(n) ? 'hnébeygja' : /^(bench press|bekkpressa)$/.test(n) ? 'bekkpressa' : /^(deadlift|réttstöðulyfta)$/.test(n) ? 'réttstöðulyfta' : n; };
 function maxFromSession(ses, onlyMissing) {      // skráð max-æfing: þyngsta settið í hverri max-lyftu verður max-talan
@@ -137,7 +143,7 @@ const nm = (it, name = it.name) => /^https?:\/\//i.test(it?.url || '') ? `<a cla
 const hint = it => it ? (it.note || (it.w && !/kg/.test(it.w) ? it.w : '')) : '';
 const es = e => e.txt || summ(e.sets);
 const esCell = e => esc(es(e)) + (e.orig ? `<br><span class="sub">Samkvæmt prógrammi: ${esc(e.orig)}</span>` : '') + (e.note ? `<br><span class="sub">„${esc(e.note)}“</span>` : '');
-const planKg = it => lockedIt(it) ? null : targetKg(it, S.profile.maxes) ?? (!it.pct && it.w && /kg/.test(it.w) && !it.w.includes('*') ? num(it.w.replace('+', '')) : null);
+const planKg = it => lockedIt(it) ? null : targetKg(it, mxAll()) ?? (!it.pct && it.w && /kg/.test(it.w) && !it.w.includes('*') ? num(it.w.replace('+', '')) : null);
 function changed(e) {              // víkur skráningin frá því sem prógrammið segir?
   const d = diffs(e); return !!d && (d.n || d.reps || d.kg);
 }
@@ -339,7 +345,7 @@ function liftPanel(id) {             // felligluggi undir vikunni: æfingin sem 
       <div class="row between"><h3>${esc(day.title)}</h3><button class="linkbtn" data-act="liftday" data-id="${esc(id)}" aria-label="Loka æfingunni" style="padding:0">Loka</button></div>
       <div class="sub">Vika ${vdOf(day)?.[0] ?? progWeeks().find(x => x.w.n === w.n)?.pw ?? esc(w.n)} · dagur ${dayNo(day, nr - 1)}</div>
       ${w.note ? `<div class="note">${esc(w.note)}</div>` : ''}
-      ${bwDay(day.id) ? '<div class="note">Nýtt prógram: skráðu líkamsþyngdina þína með þessari æfingu.</div>' : ''}
+      ${isStart(day.id) ? '<div class="note">Nýtt prógram: skráðu líkamsþyngdina þína með þessari æfingu.</div>' : bwMissing(day.id) ? '<div class="note">Líkamsþyngdina vantar. Skráðu hana með þessari æfingu, þá reiknast aukaæfingarnar.</div>' : ''}
       ${maxLocked(day) ? (progStartOf(day).id === day.id ? '<div class="note"><b>Max-æfing.</b> Þyngsta settið sem þú skráir í hverri max-lyftu verður maxið þitt. Þyngdirnar í prógramminu reiknast út frá því.</div>'
         : `<div class="note"><b>Þyngdirnar vantar.</b> Þær koma inn þegar þú hefur tekið max-æfinguna í byrjun prógrammsins og skráð maxið þitt.</div>`) : ''}
       ${was ? `<div class="note">Þú kláraðir þessa æfingu ${dstr(was.date, true).replace(/\.$/, '')}.</div>` : ''}
