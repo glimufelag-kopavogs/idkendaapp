@@ -466,7 +466,7 @@ table.use td:not(:first-child), table.use th:not(:first-child) { text-align: rig
 .note.coach { white-space: pre-line; }
 
 /* Greiningarmyndband í Endurgjöf */
-.grvid { display: block; width: 100%; aspect-ratio: 4 / 5; max-height: 70vh; border: 0; border-radius: 12px; background: #000; }
+.grvid { display: block; height: min(58vh, 460px); aspect-ratio: 9 / 16; max-width: 100%; margin: 0 auto; border: 0; border-radius: 12px; background: #000; }
 
 /* Aukaprógram: fjórði (eða fimmti) flipi í prógrammavali */
 .progseg.n4, .progseg.n5, .progseg.n6 { grid-auto-flow: row; border-radius: 26px; } .progseg.n4 { grid-template-columns: repeat(2, 1fr); } .progseg.n5, .progseg.n6 { grid-template-columns: repeat(3, 1fr); }

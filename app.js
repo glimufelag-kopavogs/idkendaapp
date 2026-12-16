@@ -1429,7 +1429,8 @@ function coachCard() {
   const since = iso(addDays(new Date(), -14)), read = fbRead();
   return S.sessions.filter(s => s.coach?.text && s.coach.date >= since && !s.coach.read && !read.has(fbKey(s))).sort((a, b) => b.coach.date.localeCompare(a.coach.date)).slice(0, 3).map(s =>
     `<div class="card fb"><div class="row between"><b>${grHas(s) ? 'Myndbandsgreining frá þjálfara' : 'Nýtt frá þjálfara'}</b><span class="sub">${dstr(s.coach.date)}</span></div>
-      ${grHas(s) && s.coach.text.startsWith(GR_STD) ? '' : `<p>${esc(s.coach.text)}</p>`}${grHas(s) ? grVideos(s) + '<div style="height:10px"></div>' : ''}
+      ${grHas(s) && s.coach.text.startsWith(GR_STD) ? '' : `<p>${esc(s.coach.text)}</p>`}${grHas(s) ? (n => ui.grOpen === s.id ? grVideos(s) + `<button class="linkbtn" data-act="grtoggle" data-id="${esc(s.id)}" style="display:block;margin:6px 0 10px">Fela myndböndin</button>`
+        : `<button class="btn primary block" data-act="grtoggle" data-id="${esc(s.id)}" style="margin:8px 0 10px">Horfa · ${n} ${n === 1 ? 'myndband' : 'myndbönd'}</button>`)(s.media.filter(m => s.gr[m.id]).length) : ''}
       <div class="row between"><button class="linkbtn" data-act="fbopen" data-id="${esc(s.id)}">${esc(s.skipped ? 'Komst ekki á æfingu' : s.title || 'Æfing')} · ${dstr(s.date).replace(/\.$/, '')} ›</button>${acting() ? '' : `<button class="btn small" data-act="fbread" data-id="${esc(s.id)}">${grHas(s) ? 'Búinn að horfa' : 'Lesið'}</button>`}</div></div>`).join('');
 }
 function noticeCard(part) {            // iðkandi: fókus vikunnar og ólesnar tilkynningar efst á Prógröm ('new'); eldri í lista undir „Ég“ ('old')
@@ -1989,6 +1990,7 @@ document.addEventListener('click', async ev => {
   }
   if (act === 'del') { if (!confirm('Eyða þessari æfingu úr dagbókinni?\n\nEkki er hægt að taka það til baka. Þjálfarinn fær að vita að æfingunni var eytt.')) return; if (ui.editSes?.id === t.dataset.id) ui.editSes = null; S.sessions.find(s => s.id === t.dataset.id)?.media?.forEach(m => mediaDel(m.id));
     S.sessions = S.sessions.filter(s => s.id !== t.dataset.id); }
+  if (act === 'grtoggle') { ui.grOpen = ui.grOpen === t.dataset.id ? null : t.dataset.id; return render(); }
   if (act === 'auxsave') { const p = auxOf().find(x => x.id === t.dataset.id); return p ? auxSave(p) : null; }
   if (act === 'delauxmedia') { if (ui.aux) { ui.aux.media = ui.aux.media.filter(m => m.id !== t.dataset.id); auxStore(); mediaDel(t.dataset.id); } return render(); }
   if (act === 'delmedia') { d.media = d.media.filter(m => m.id !== t.dataset.id); mediaDel(t.dataset.id); }
