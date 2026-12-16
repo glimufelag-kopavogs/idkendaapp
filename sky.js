@@ -42,7 +42,7 @@ export async function revokeAccess(id) { ok(await (await client()).rpc('taka_adg
 // Eyðir myndum iðkandans úr geymslunni og svo prófílnum með æfingum og endurgjöf.
 export async function deleteAthlete(id, st) {
   const c = await client(), a = st.athletes.find(x => x.id === id);
-  const files = a.sessions.flatMap(s => (s.media || []).map(m => `${id}/${m.id}`));
+  const files = a.sessions.flatMap(s => (s.media || []).flatMap(m => pathsOf(id, m)));
   if (files.length) ok(await c.storage.from(BUCKET).remove(files));
   ok(await c.rpc('eyda_idkanda', { p_id: id }));
 }
@@ -148,25 +148,41 @@ const failed = new Set(); let onMedia = () => {};
 export const setMediaHandler = fn => { onMedia = fn; };
 export const mediaUp = id => uploaded().has(id) ? 'done' : failed.has(id) ? 'fail' : 'wait';
 export const mediaFailed = () => [...failed];
-async function uploadMedia(c, s, quiet) {
-  const done = uploaded(); let bad = 0;
+// Stór myndbönd fara upp í bútum (16.12.2026), því geymslan tekur mest 50 MB á skrá. m.bitar = fjöldi búta; Google-skriftan setur þá saman á Drive.
+export const PART = 10 * 1024 * 1024;   // margfeldi af 256 KB, sem Drive krefst
+export const partsFor = f => f.type.startsWith('video') && f.size > 2 * PART ? { bitar: Math.ceil(f.size / PART) } : {};
+const pathsOf = (owner, m) => m.bitar ? Array.from({ length: m.bitar }, (_, i) => `${owner}/${m.id}.p${String(i).padStart(3, '0')}`) : [`${owner}/${m.id}`];
+const pcts = new Map();
+export const mediaPct = id => pcts.get(id) ?? null;
+async function uploadMedia(c, s, owner, quiet) {
+  const done = uploaded(), mark = k => { done.add(k); localStorage.setItem(UP_KEY, JSON.stringify([...done])); }; let bad = 0;
   for (const m of s.media || []) {
     if (done.has(m.id)) continue;
     try {
       const blob = await mediaGet(m.id); if (!blob) continue;
-      const r = await c.storage.from(BUCKET).upload(`${myId}/${m.id}`, blob, { contentType: blob.type || undefined });
-      if (r.error && !/exists/i.test(r.error.message)) throw r.error;
-      done.add(m.id); failed.delete(m.id); localStorage.setItem(UP_KEY, JSON.stringify([...done]));
-    } catch (e) { console.error(e); failed.add(m.id); bad++; }
+      const paths = pathsOf(owner, m), type = blob.type || undefined;
+      for (const [i, path] of paths.entries()) {
+        const k = m.bitar ? path.split('/')[1] : m.id; if (done.has(k)) continue;   // bútur sem er kominn upp er ekki sendur aftur
+        if (m.bitar) { pcts.set(m.id, Math.floor(i / paths.length * 100)); document.querySelectorAll(`[data-uppct="${m.id}"]`).forEach(el => { el.textContent = pcts.get(m.id) + ' %'; }); }
+        const r = await c.storage.from(BUCKET).upload(path, m.bitar ? blob.slice(i * PART, (i + 1) * PART, type) : blob, { contentType: type });
+        if (r.error && !/exists/i.test(r.error.message)) throw r.error;
+        mark(k);
+      }
+      mark(m.id); failed.delete(m.id); pcts.delete(m.id);
+      if (m.bitar) { paths.forEach(p => done.delete(p.split('/')[1])); localStorage.setItem(UP_KEY, JSON.stringify([...done])); onMedia(0); }
+    } catch (e) { console.error(e); failed.add(m.id); pcts.delete(m.id); bad++; }
   }
   if (bad && !quiet) onMedia(bad);
   return bad;
 }
+// Upphleðslur fara í eigin röð, ein í einu, svo langt myndband tefji aldrei vistun æfinga.
+let upq = Promise.resolve();
+const queueUp = fn => { const p = upq.then(fn); upq = p.catch(e => console.error(e)); return p; };
 // Reynir aftur við skrár sem eru í þessu tæki en ekki komnar upp (síðustu 30 dagar). Skilar fjölda sem fór ekki.
 export async function retryMedia(st, quiet) {
-  const c = await client(), me = st.athletes.find(a => a.id === myId), cut = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+  const c = await client(), owner = myId, me = st.athletes.find(a => a.id === owner), cut = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
   let bad = 0;
-  for (const s of me?.sessions || []) if (s.date >= cut && s.media?.length) bad += await uploadMedia(c, s, true);
+  for (const s of me?.sessions || []) if (s.date >= cut && s.media?.length) bad += await queueUp(() => uploadMedia(c, s, owner, true));
   if (bad && !quiet) onMedia(bad);
   tidied = 0; setTimeout(() => tidyMedia(st).catch(e => console.error(e)), 2000);
   return bad;
@@ -179,18 +195,16 @@ async function sync(st) {
     ok(await c.from('idkendur').update({ ...Object.fromEntries(diff.map(k => [k, JSON.parse(now.row[k])])), uppfaert: new Date().toISOString() }).eq('id', myId));
     synced.row = now.row;
   }
-  let sent = false;
   for (const s of me.sessions) {
     const j = now.lot.get(s.id); if (synced.lot.get(s.id) === j) continue;
-    await uploadMedia(c, s); if (s.media?.length) sent = true;
     ok(await c.from('lotur').upsert({ idkandi_id: myId, id: s.id, dags: s.date, gogn: JSON.parse(j), uppfaert: new Date().toISOString() }));
     synced.lot.set(s.id, j);
+    if (s.media?.length) { const owner = myId; queueUp(() => uploadMedia(c, s, owner)).then(() => { tidied = 0; return tidyMedia(st); }).catch(e => console.error(e)); }   // æfingin er vistuð á undan myndböndunum
   }
-  if (sent) { tidied = 0; setTimeout(() => tidyMedia(st).catch(e => console.error(e)), 3000); }
   for (const [id, j] of [...synced.lot]) {
     if (now.lot.has(id)) continue;
     ok(await c.from('lotur').delete().eq('idkandi_id', myId).eq('id', id));
-    const files = (JSON.parse(j).media || []).map(m => `${myId}/${m.id}`);
+    const files = (JSON.parse(j).media || []).flatMap(m => pathsOf(myId, m));
     if (files.length) await c.storage.from(BUCKET).remove(files);
     synced.lot.delete(id);
   }
@@ -216,11 +230,11 @@ async function tidyMedia(st) {
   const cut = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
   for (const a of role === 'thjalfari' ? st.athletes : st.athletes.filter(x => x.id === selfId)) for (const s of a.sessions) for (const m of s.media || []) {
     try {
-      const row = stada.get(m.id), vid = m.kind === 'video' && !/-s$/.test(m.id), text = !vid && (!!s.cond || /-s$/.test(m.id)), path = `${a.id}/${m.id}`;
+      const row = stada.get(m.id), vid = m.kind === 'video' && !/-s$/.test(m.id), text = !vid && (!!s.cond || /-s$/.test(m.id)), paths = pathsOf(a.id, m);
       if (row?.eytt && ago(row.eytt) > 2 * 864e5) continue;
       const drop = async () => {
         if (!ok(await c.rpc('midill_eyda', { p_idkandi: a.id, p_lota: s.id, p_midill: m.id }))) return;
-        const r = await c.storage.from(BUCKET).remove([path]); if (r.error) throw r.error;
+        const r = await c.storage.from(BUCKET).remove(paths); if (r.error) throw r.error;
         stada.set(m.id, { ...(row || { midill: m.id, tegund: 'texti' }), eytt: row?.eytt || new Date().toISOString() });
       };
       if (text) { if (s.date >= '2026-12-15' && s.date <= cut) await drop(); }
@@ -228,12 +242,12 @@ async function tidyMedia(st) {
         if (row?.tegund === 'texti') continue;   // eldra: þegar eytt eftir 7 daga
         if (row?.flutt) { if (ago(row.flutt) > 36e5) await drop(); }
         else if (!row || ago(row.bedid) > 5 * 864e5) {   // slóðin gildir í viku; beðið aftur ef ekkert gerðist í 5 daga
-          const u = await c.storage.from(BUCKET).createSignedUrl(path, 7 * 86400); if (u.error) continue;   // ekki komið upp enn
+          const u = await c.storage.from(BUCKET).createSignedUrls(paths, 7 * 86400); if (u.error || !u.data?.length || u.data.some(x => x.error || !x.signedUrl)) continue;   // ekki komið upp enn
           const up = m.ex ? s.upp?.[m.ex] : null;   // flokkur ræður möppu á Drive: Lyftingar › Upptökur › Banki | Greining | Þol | Aukaprógröm
           const [flokkur, heiti] = s.cond ? ['thol', s.condId || 'thol'] : s.aux ? ['auka', [s.auxId, m.ex].filter(Boolean).join('_')]
             : up ? [up.t === 'banki' ? 'banki' : 'greining', m.ex + (up.t !== 'banki' && up.pct ? `_${up.pct}%` : '')]
             : ['annad', [m.ex || s.title || 'Lyftingar', m.text].filter(Boolean).join(' – ')];
-          if (ok(await c.rpc('midill_a_drive', { p_idkandi: a.id, p_lota: s.id, p_midill: m.id, p_slod: u.data.signedUrl, p_heiti: heiti, p_flokkur: flokkur }))) stada.set(m.id, { midill: m.id, tegund: 'drive', bedid: new Date().toISOString() });
+          if (ok(await c.rpc('midill_a_drive', { p_idkandi: a.id, p_lota: s.id, p_midill: m.id, p_slod: u.data[0].signedUrl, p_heiti: heiti, p_flokkur: flokkur, ...(m.bitar ? { p_bitar: u.data.map(x => x.signedUrl) } : {}) }))) stada.set(m.id, { midill: m.id, tegund: 'drive', bedid: new Date().toISOString() });
         }
       }
     } catch (e) { console.error(e); }
@@ -243,6 +257,7 @@ async function tidyMedia(st) {
 // Mynd eða myndband sem er ekki til í þessu tæki: sótt úr lokuðu geymslunni.
 export async function fetchMedia(id, st) {
   if (stada.get(id)?.eytt) return null;
+  if (st.athletes.some(a => a.sessions.some(s => s.media?.some(m => m.id === id && m.bitar)))) return null;   // í bútum: horft á það á Drive
   const owner = st.athletes.find(a => a.sessions.some(s => s.media?.some(m => m.id === id)))?.id || myId;
   const r = await (await client()).storage.from(BUCKET).download(`${owner}/${id}`);
   if (r.error) return null;

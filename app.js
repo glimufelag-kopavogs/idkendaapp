@@ -139,7 +139,7 @@ function uppState(m, own) {
   if (!ST.cloud) return 'vistað í þessu tæki';
   if (!own) return 'á leið á Drive';
   const u = sky.mediaUp(m.id);
-  return u === 'fail' ? '<span class="chg">fór ekki upp</span> · <button class="linkbtn" data-act="upretry" style="padding:0">Reyna aftur</button>' : u === 'done' ? 'komið upp, á leið til þjálfara' : 'hleðst upp…';
+  return u === 'fail' ? '<span class="chg">fór ekki upp</span> · <button class="linkbtn" data-act="upretry" style="padding:0">Reyna aftur</button>' : u === 'done' ? 'komið upp, á leið til þjálfara' : m.bitar ? `hleðst upp <span data-uppct="${esc(m.id)}">${sky.mediaPct(m.id) ?? 0} %</span> · hafðu appið opið` : 'hleðst upp…';
 }
 function uppList(x, own) {           // ein lína á hverja lyftu sem átti að taka upp: myndband, „gleymdi“ eða vantar
   const names = Object.keys(x.upp || {}); if (!names.length) return '';
@@ -161,6 +161,8 @@ function uppGate(x) {                // strax eftir að æfing er skráð: myndb
     <div class="sub" style="margin-top:12px">Þú getur bætt myndbandi við seinna undir Dagbók.</div>
   </div>`;
 }
+const maxMb = f => ST.cloud && !f.type.startsWith('video') ? 50 : 300;   // stór myndbönd fara upp í bútum
+const big = f => ST.cloud ? sky.partsFor(f) : {};
 const draftEntries = d => d.entries.map(x => ({ name: x.name, sets: x.sets.filter(s => s.done).map(s => ({ kg: s.kg, reps: s.reps, done: true })), ...(x.ss ? { ss: x.ss } : {}), ...(x.target && changed(x) ? { orig: targetText(x.target) } : {}), ...(x.note?.trim() ? { note: x.note.trim() } : {}) })).filter(x => x.sets.length);
 const draftLive = d => !!d && !!(d.edited || d.note || d.rpe != null || d.media?.length || d.bw != null || d.entries?.some(e => e.note?.trim()) || (d.added && d.entries?.length));   // iðkandinn hefur byrjað á æfingunni
 const AUTO_MS = 3 * 36e5;            // gleymd æfing: skráð sjálfkrafa þremur tímum eftir síðustu snertingu
@@ -627,7 +629,7 @@ async function hydrateMedia() {
       el.prepend(node);
     } catch (e) { const r = ST.cloud ? sky.mediaInfo(id) : null, vid = el.dataset.kind === 'video';   // flutt á Drive þjálfara eða eytt eftir 7 daga
       el.insertAdjacentHTML('afterbegin', r?.flutt ? (ST.role === 'thjalfari' && /^https:\/\/drive\.google\.com\//.test(r.drive_slod || '') ? `<a class="sub" href="${esc(r.drive_slod)}" target="_blank" rel="noopener">Opna á Drive</a>` : '<span class="sub">Geymt hjá þjálfara</span>')
-        : r?.eytt ? `<span class="sub">${vid ? 'Myndbandi' : 'Mynd'} eytt eftir 7 daga</span>` : '<span class="sub">Skrá fannst ekki</span>'); }
+        : r?.eytt ? `<span class="sub">${vid ? 'Myndbandi' : 'Mynd'} eytt eftir 7 daga</span>` : `<span class="sub">${vid && ST.cloud && ST.athletes.some(a => a.sessions.some(s => s.media?.some(m => m.id === id && m.bitar))) ? 'Á leið á Drive' : 'Skrá fannst ekki'}</span>`); }
   }
 }
 const uniform = sets => sets.every(x => x.kg === sets[0].kg && x.reps === sets[0].reps);
@@ -1786,7 +1788,7 @@ async function gateClick(ev) {
 }
 document.addEventListener('submit', ev => { if (ev.target.id === 'gateform') ev.preventDefault(); });
 sky.setErrorHandler(() => toast('Tókst ekki að vista á netið'));
-sky.setMediaHandler(n => { toast(n === 1 ? 'Myndbandið fór ekki upp. Æfingin er skráð. Reyndu aftur undir Dagbók.' : `${n} skrár fóru ekki upp. Æfingin er skráð. Reyndu aftur undir Dagbók.`); render(); });
+sky.setMediaHandler(n => { if (n) toast(n === 1 ? 'Myndbandið fór ekki upp. Æfingin er skráð. Reyndu aftur undir Dagbók.' : `${n} skrár fóru ekki upp. Æfingin er skráð. Reyndu aftur undir Dagbók.`); if (!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) render(); });
 
 // ---------- Atburðir ----------
 document.addEventListener('click', async ev => {
@@ -2309,13 +2311,13 @@ document.addEventListener('change', async ev => {
   if ('scan' in t.dataset) { if (t.files.length) scanPhoto(t.files[0]); return; }
   if ('condmedia' in t.dataset) {
     if (!t.files.length) return;
-    const L = condMedia(t.dataset.condmedia), max = ST.cloud ? 50 : 300;
+    const L = condMedia(t.dataset.condmedia);
     let n = 0;
     const added = [];
     for (const f of t.files) {
-      if (f.size > max * 1024 * 1024) { toast(`Skráin er of stór (hámark ${max} MB)`); continue; }
+      const max = maxMb(f); if (f.size > max * 1024 * 1024) { toast(`Skráin er of stór (hámark ${max} MB)`); continue; }
       const id = `m-${Date.now()}-c${n++}`;
-      try { await mediaPut(id, f); const m = { id, kind: f.type.startsWith('video') ? 'video' : 'image', name: f.name }; L.push(m); added.push({ m, file: f }); }
+      try { await mediaPut(id, f); const m = { id, kind: f.type.startsWith('video') ? 'video' : 'image', name: f.name, ...big(f) }; L.push(m); added.push({ m, file: f }); }
       catch (e) { toast('Tókst ekki að vista skrána'); }
     }
     t.value = '';
@@ -2326,12 +2328,12 @@ document.addEventListener('change', async ev => {
   }
   if ('uppvid' in t.dataset) {         // myndband á lyftu í æfingu sem er þegar skráð
     const x = S.sessions.find(q => q.id === t.dataset.uppvid), name = t.dataset.ex; if (!x || !t.files.length) return;
-    const max = ST.cloud ? 50 : 300; let k = 0;
+    let k = 0;
     for (const f of t.files) {
       if (!f.type.startsWith('video')) { toast('Veldu myndband'); continue; }
-      if (f.size > max * 1024 * 1024) { toast(`Myndbandið er of stórt (hámark ${max} MB). Klipptu það styttra og reyndu aftur.`); continue; }
+      const max = maxMb(f); if (f.size > max * 1024 * 1024) { toast(`Myndbandið er of stórt (hámark ${max} MB). Klipptu það styttra og reyndu aftur.`); continue; }
       const id = `m-${Date.now()}-u${k++}`;
-      try { await mediaPut(id, f); (x.media ||= []).push({ id, kind: 'video', name: f.name, ex: name }); if (x.upp?.[name]) delete x.upp[name].g; }
+      try { await mediaPut(id, f); (x.media ||= []).push({ id, kind: 'video', name: f.name, ex: name, ...big(f) }); if (x.upp?.[name]) delete x.upp[name].g; }
       catch (e) { toast('Tókst ekki að vista myndbandið. Reyndu aftur.'); }
     }
     t.value = ''; if (ui.uppAsk && !uppMissing(x).length) { ui.uppAsk = null; toast('Myndband komið 💪'); window.scrollTo(0, 0); }
@@ -2343,10 +2345,9 @@ document.addEventListener('change', async ev => {
   const exName = axp ? axp.items[+t.dataset.axi]?.name : t.dataset.ex != null ? d.entries[+t.dataset.ex]?.name : null;
   let i = 0;
   for (const f of t.files) {
-    const max = ST.cloud ? 50 : 300;
-    if (f.size > max * 1024 * 1024) { toast(`Skráin er of stór (hámark ${max} MB)`); continue; }
+    const max = maxMb(f); if (f.size > max * 1024 * 1024) { toast(`Skráin er of stór (hámark ${max} MB)`); continue; }
     const id = `m-${Date.now()}-${i++}`;
-    try { await mediaPut(id, f); d.media.push({ id, kind: f.type.startsWith('video') ? 'video' : 'image', name: f.name, ...(exName ? { ex: exName } : {}) }); }
+    try { await mediaPut(id, f); d.media.push({ id, kind: f.type.startsWith('video') ? 'video' : 'image', name: f.name, ...(exName ? { ex: exName } : {}), ...big(f) }); }
     catch (e) { toast('Tókst ekki að vista skrána'); }
   }
   if (axp) auxStore();
