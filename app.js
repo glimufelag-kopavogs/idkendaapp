@@ -99,7 +99,26 @@ function baseOf(it) {               // það sem æfingin byrjar með: prógramm
   if (lockedIt(it)) return { n: it.sets, reps: it.reps ?? null, kg: null };   // max-æfingin óskráð: engin þyngd fyrr en maxið liggur fyrir
   return { n: it.sets, reps: it.reps ?? null, kg: tKg(it) ?? fast ?? lastFor(it.name)?.sets[0]?.kg ?? null };
 }
+// Ein færsla á æfingadag (16.12.2026): sé sami dagur prógrammsins þegar skráður sama dag uppfærist sú færsla (sama auðkenni, „Breytt“ í afritinu)
+// í stað þess að ný verði til. Áður varð hver vistun að sjálfstæðri færslu og sama æfingin taldist tvisvar eða þrisvar.
+const sameSes = (date, dayId, condId) => S.sessions.find(x => !x.skipped && x.date === date && (condId ? x.cond && x.condId === condId : !x.cond && !!dayId && x.dayId === dayId)) || null;
+function sesPut(ses) {
+  const old = sameSes(ses.date, ses.dayId, ses.cond ? ses.condId : null);
+  if (!old) { S.sessions.push(ses); return ses; }
+  if (ses.cond) { old.res = { ...(old.res || {}), ...(ses.res || {}) }; if (ses.skjar) old.skjar = [...(old.skjar || []).filter(a => !ses.skjar.some(b => b.media === a.media)), ...ses.skjar]; }
+  else { const nw = new Map(ses.entries.map(e => [e.name, e])), had = new Set(old.entries.map(e => e.name));
+    old.entries = [...old.entries.map(o => { const n = nw.get(o.name); return n ? { ...n, ...(n.orig == null && o.orig ? { orig: o.orig } : {}) } : o; }), ...ses.entries.filter(e => !had.has(e.name))]; }
+  old.media = [...(old.media || []), ...(ses.media || []).filter(m => !(old.media || []).some(o => o.id === m.id))];   // myndbönd beggja haldast
+  if (ses.note) old.note = ses.note; if (ses.bw != null) old.bw = ses.bw;
+  old.edited = new Date().toISOString(); if (!ses.auto) delete old.auto; if (!acting()) old.seen = false;
+  return old;
+}
 function makeDraft(day) {
+  const d = makeDraft0(day), was = sameSes(d.date, day.id, null);   // æfing sem er þegar skráð í dag opnast með tölunum sem voru skráðar, ekki tölum prógrammsins
+  if (was) for (const e of d.entries) { const o = was.entries.find(x => x.name === e.name); if (o?.sets.length) e.sets = o.sets.map(z => ({ kg: z.kg ?? null, reps: z.reps ?? null, done: true })); }
+  return d;
+}
+function makeDraft0(day) {
   return { key: day.id, dayId: day.id, title: day.title, date: iso(new Date()), note: '', media: [],
     entries: day.items.map(it => { const base = baseOf(it);
       return { name: it.name, target: it, base, ...(it.ss ? { ss: 'p-' + it.ss } : {}), sets: Array.from({ length: base.n }, () => ({ kg: base.kg, reps: base.reps, done: true })) };
@@ -113,8 +132,7 @@ function autoLog() {                 // aðeins í eigin iðkendasýn; þjálfar
   const c = autoCond();
   const d = S.draft; if (!draftLive(d) || !d.at || Date.now() - d.at < AUTO_MS) return c;
   const entries = draftEntries(d), media = d.media || []; if (!entries.length && !media.length) return c;
-  S.sessions.push({ id: 's-' + Date.now(), date: iso(new Date(d.at)), dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), entries, media, seen: false, auto: true });
-  maxFromSession(S.sessions[S.sessions.length - 1]);
+  maxFromSession(sesPut({ id: 's-' + Date.now(), date: iso(new Date(d.at)), dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), entries, media, seen: false, auto: true }));
   S.draft = null; ui.pickDay = null; ui.lift = null; ui.liftDay = null; persist(); setTimeout(() => toast('Æfingin var skráð sjálfkrafa'), 300); track('sjalfvirkt', 'lyftingar');
   return true;
 }
@@ -200,7 +218,7 @@ function condLog(auto) {             // skráir þolæfinguna sem bíður eins o
   const skjar = (cm.read || []).filter(x => cm.list.some(m => m.id === x.media));
   for (const r of skjar) for (const [k] of COND_F) if (k !== 'rpe' && r[k] != null && r[k] !== '' && (res[k] == null || res[k] === '')) res[k] = r[k];   // tölur lesnar af skjánum fylla í tóma reiti
   const ses = { id: 's-' + Date.now(), date: iso(new Date(cm.at || Date.now())), cond: true, condId: day.id, title: `${day.week.label} · Æfing ${day.code} – ${day.name}`, plan: `${day.main} · RPE ${day.rpe}`, res, note: cm.note || '', entries: [], media: cm.list, ...(skjar.length ? { skjar } : {}), seen: auto ? false : acting(), ...(auto ? { auto: true } : {}) };
-  S.sessions.push(ses); cm.session = ses;   // lestur af skjánum sem er enn í gangi skilar sér í þessa æfingu
+  cm.session = sesPut(ses);   // lestur af skjánum sem er enn í gangi skilar sér í þessa æfingu
   if (ui.condDay === cm.id) ui.condDay = null;
   ui.condMedia = null; cur().condDraft = null; persist();
   return true;
@@ -348,7 +366,7 @@ function liftPanel(id) {             // felligluggi undir vikunni: æfingin sem 
       ${isStart(day.id) ? '<div class="note">Nýtt prógram: skráðu líkamsþyngdina þína með þessari æfingu.</div>' : bwMissing(day.id) ? '<div class="note">Líkamsþyngdina vantar. Skráðu hana með þessari æfingu, þá reiknast aukaæfingarnar.</div>' : ''}
       ${maxLocked(day) ? (progStartOf(day).id === day.id ? '<div class="note"><b>Max-æfing.</b> Þyngsta settið sem þú skráir í hverri max-lyftu verður maxið þitt. Þyngdirnar í prógramminu reiknast út frá því.</div>'
         : `<div class="note"><b>Þyngdirnar vantar.</b> Þær koma inn þegar þú hefur tekið max-æfinguna í byrjun prógrammsins og skráð maxið þitt.</div>`) : ''}
-      ${was ? `<div class="note">Þú kláraðir þessa æfingu ${dstr(was.date, true).replace(/\.$/, '')}.</div>` : ''}
+      ${was && was.date === iso(new Date()) ? '<div class="note">Þú skráðir þessa æfingu í dag. Ef þú opnar hana aftur breytir þú sömu færslu.</div>' : was ? `<div class="note">Þú kláraðir þessa æfingu ${dstr(was.date, true).replace(/\.$/, '')}.</div>` : ''}
       <table class="plan" style="margin-top:8px">${planRows(day.items, true)}</table>
       ${other ? `<div class="note orig">Þú ert með aðra æfingu í gangi í dag (${esc(S.draft.title)}). Ef þú skráir þessa kemur hún í staðinn.</div>` : ''}
       <button class="btn primary block" style="margin-top:12px" data-act="liftadd" data-id="${esc(id)}">Skrá æfinguna</button>
@@ -1620,7 +1638,7 @@ document.addEventListener('click', async ev => {
     document.querySelectorAll('[data-cond]').forEach(el => { const v = el.value.trim(); if (v) res[el.dataset.cond] = el.dataset.cond === 'time' ? v : num(v); });
     if (res.rpe != null && (res.rpe < 1 || res.rpe > 10)) return toast('Hversu erfitt á að vera á bilinu 1–10');
     const cm = ui.condMedia?.id === day.id ? ui.condMedia : null, ses = { id: 's-' + Date.now(), date, cond: true, condId: day.id, title: `${day.week.label} · Æfing ${day.code} – ${day.name}`, plan: `${day.main} · RPE ${day.rpe}`, res, note: $('#condnote').value.trim(), entries: [], media: ui.condMedia?.id === day.id ? ui.condMedia.list : [], ...(ui.condMedia?.id === day.id && ui.condMedia.read?.length ? { skjar: ui.condMedia.read.filter(x => ui.condMedia.list.some(m => m.id === x.media)) } : {}), seen: acting() };
-    S.sessions.push(ses); if (cm) cm.session = ses;   // lestur af skjánum sem er enn í gangi skilar sér í þessa æfingu
+    const put = sesPut(ses); if (cm) cm.session = put;   // lestur af skjánum sem er enn í gangi skilar sér í þessa æfingu
     const reading = !!cm?.reading;
     ui.condMedia = null; ui.condDay = null; cur().condDraft = null; persist(); toast(reading ? 'Æfing skráð 💪 Tölurnar af skjánum bætast við þegar lestri lýkur' : 'Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0);
   }
@@ -1678,12 +1696,12 @@ document.addEventListener('click', async ev => {
   if (act === 'usage') { USE = null; render(); (sky.usage ? sky.usage(14) : Promise.reject()).then(x => { USE = x || { err: 1 }; render(); }).catch(() => { USE = { err: 1 }; render(); }); return; }
   if (act === 'opengo') { tab = 'program'; ui.prog = 'lyftingar'; ui.pickDay = S.draft?.key || null; ui.lift = 'skra'; history.replaceState(null, '', '#program'); window.scrollTo(0, 0); return render(); }
   if (act === 'finish') {
+    if (!d) return;                  // tvísmellur: æfingin er þegar vistuð
     const entries = draftEntries(d);
     const media = d.media || [];
     if (!entries.length && !media.length) return toast('Hakaðu við sett eða bættu við mynd');
     if (d.bw == null && bwDay(d.dayId) && !confirm('Líkamsþyngdina vantar. Hún er skráð í byrjun á nýju prógrammi.\n\nLjúka æfingunni án hennar?')) return;
-    S.sessions.push({ id: 's-' + Date.now(), date: d.date, dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), entries, media, seen: acting() });   // það sem þjálfari skráir sjálfur telst skoðað
-    const nyMax = maxFromSession(S.sessions[S.sessions.length - 1]);
+    const nyMax = maxFromSession(sesPut({ id: 's-' + Date.now(), date: d.date, dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), entries, media, seen: acting() }));   // það sem þjálfari skráir sjálfur telst skoðað
     S.draft = null; ui.pickDay = null; ui.lift = null; ui.liftDay = null; persist(); toast(nyMax.length ? 'Max skráð. Þyngdirnar í prógramminu eru komnar inn.' : 'Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0);
   }
   if (act === 'planedit') { ui.planEdit = structuredClone(S.plan); ui.planWeek = Math.max(0, S.plan.weeks.findIndex(w => w.days.some(x => x.id === nextDay()?.id))); }
@@ -2136,4 +2154,4 @@ document.addEventListener('visibilitychange', autoTick); setInterval(autoTick, 3
   check(); document.addEventListener('visibilitychange', check); setInterval(check, 180000);
 })();
 
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__rem = remCalc; window.__ser = SERSTOK; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
