@@ -123,7 +123,7 @@ export async function pull() {
   const athletes = rows.sort((a, b) => a.nafn.localeCompare(b.nafn, 'is')).map(r => {
     const { _orig, ...plan } = r.plan || EMPTY_PLAN;
     return { id: r.id, role: r.hlutverk, email: r.netfang, code: r.skraningarkodi || null, linked: !!r.user_id, profile: { name: r.nafn, group: r.hopur, elite: !!r.afrek, maxes: r.maxes || {} },
-      plan, ...(_orig ? { planOrig: _orig } : {}), bjjOwn: r.glima || null, cond: r.threk || null, bjjDone: r.glimuhak || {}, draft: r.drog || null, checkins: r.stodutekk || [], weekPlan: r.vikuplan || null, condDraft: r.tholdrog || null, reminders: r.aminningar || null, liftTimes: r.lyftitimar || null, attendance: r.maeting || { synced: null, items: [] },
+      plan, ...(_orig ? { planOrig: _orig } : {}), bjjOwn: r.glima || null, cond: r.threk || null, auka: r.auka || null, bjjDone: r.glimuhak || {}, draft: r.drog || null, checkins: r.stodutekk || [], weekPlan: r.vikuplan || null, condDraft: r.tholdrog || null, reminders: r.aminningar || null, liftTimes: r.lyftitimar || null, attendance: r.maeting || { synced: null, items: [] },
       sessions: lotur.filter(l => l.idkandi_id === r.id).map(l => {
         const s = { ...l.gogn, id: l.id, date: l.dags }, f = fb.get(r.id + '|' + l.id);
         if (f) { s.seen = f.sed; if (f.greining && Object.keys(f.greining).length) s.gr = f.greining; if (f.texti) s.coach = { text: f.texti, date: f.uppfaert.slice(0, 10), read: f.lesid || null }; }

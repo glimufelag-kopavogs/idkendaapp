@@ -180,9 +180,60 @@ const longDate = d => { const x = new Date(d + 'T12:00'); return `${x.getDate()}
 // Prógröm: lyftingar, þolæfingar og glíma undir einum flipa.
 const PROGS = [['lyftingar', 'Lyftingar'], ['conditioning', 'Þolæfingar'], ['glima', 'Glíma']];
 function viewProgram() {
-  const p = PROGS.some(x => x[0] === ui.prog) ? ui.prog : 'lyftingar';
-  const body = p === 'glima' ? viewBjj() : p === 'conditioning' ? viewCond() : viewToday();
-  return `<div class="seg progseg" role="group" aria-label="Velja prógram">${PROGS.map(([id, l]) => `<button data-act="prog" data-v="${id}" aria-pressed="${id === p}">${l}</button>`).join('')}</div>` + body;
+  const AX = auxOf(), L = [...PROGS, ...AX.map(x => ['auka:' + x.id, x.title])];
+  const p = L.some(x => x[0] === ui.prog) ? ui.prog : 'lyftingar', ax = AX.find(x => 'auka:' + x.id === p);
+  const body = ax ? viewAux(ax) : p === 'glima' ? viewBjj() : p === 'conditioning' ? viewCond() : viewToday();
+  return `<div class="seg progseg${AX.length ? ' n' + L.length : ''}" role="group" aria-label="Velja prógram">${L.map(([id, l]) => `<button data-act="prog" data-v="${id}" aria-pressed="${id === p}">${l}</button>`).join('')}</div>` + body;
+}
+// ---------- Aukaprógram (`auka` í Drive-skránni): æfingar án fastra daga, t.d. frá sjúkraþjálfara. Iðkandinn tekur þær þegar hann vill og skráir sjálfur.
+const auxOf = () => (cur().auka || []).filter(p => p && p.id && !p.lokid && Array.isArray(p.items));
+const auxSes = p => S.sessions.filter(x => x.auxId === p.id).sort((a, b) => b.date.localeCompare(a.date));
+const auxMin = e => e ? num(e.txt) ?? e.min ?? null : null;
+const auxLast = (p, name) => { for (const x of auxSes(p)) { const e = x.entries.find(q => q.name === name); if (e) return e; } return null; };
+function auxGoal(p, it) {            // tímaæfing: síðasti skráði tími + auka_min, fyrsta skipti start_min, aldrei yfir max_min
+  const last = auxMin(auxLast(p, it.name)), g = last == null ? it.start_min : last + (it.auka_min || 0);
+  return it.max_min != null ? Math.min(g, it.max_min) : g;
+}
+const auxKey = p => `gfk-auka-drog|${cur().id}|${p.id}`;
+function auxDraft(p) {
+  if (ui.aux?.k === auxKey(p)) return ui.aux;
+  let d = null; try { d = JSON.parse(localStorage.getItem(auxKey(p)) || 'null'); } catch {}
+  return ui.aux = { date: iso(new Date()), note: '', media: [], v: {}, ...(d || {}), k: auxKey(p) };
+}
+const auxStore = () => { try { if (ui.aux) localStorage.setItem(ui.aux.k, JSON.stringify(ui.aux)); } catch {} };
+function viewAux(p) {
+  const d = auxDraft(p), L = auxSes(p), f = (attr, v, unit, mode = 'numeric') => `<label class="field"><input inputmode="${mode}" ${attr} value="${esc(fmt(v))}" aria-label="${unit}"><span>${unit}</span></label>`;
+  return head(esc(p.title), '') + `
+    <div class="card"><div class="row between"><h2>${esc(p.title)}</h2><span class="sub">${L.length ? `${L.length} skipti · síðast ${dstr(L[0].date).replace(/\.$/, '')}` : 'Ekkert skráð enn'}</span></div>
+      ${p.sub ? `<div class="sub" style="margin-top:6px">${esc(p.sub)}</div>` : ''}
+      ${p.note ? `<div class="note" style="white-space:pre-line">${esc(p.note)}</div>` : ''}</div>
+    <div class="card"><h2>Skrá æfingu</h2><div class="sub">Fylltu út æfingarnar sem þú tókst. Hinar mega vera tómar.</div>
+      <label class="row" style="margin-top:10px;gap:10px"><span class="sub">Dagsetning</span>${dateField('data-ax="date"', d.date)}</label>
+      ${p.items.map((it, i) => { const v = d.v[it.name] || {}, last = auxLast(p, it.name), mine = d.media.filter(m => m.ex === it.name), goal = it.type === 'timi' ? auxGoal(p, it) : null;
+        return `<div class="ex"><div class="exrow g3" style="grid-template-columns:1fr auto"><div><h3>${nm(it)}</h3>
+          <span class="sub">${it.type === 'timi' ? `Mark í dag: <b>${esc(fmt(goal))} mín</b>${last ? ` · síðast ${esc(fmt(auxMin(last)))} mín` : ''}` : last?.sets?.length ? `Síðast: ${esc(summ(last.sets))}` : 'Þú hefur ekki skráð þessa æfingu áður'}</span></div>
+          <label class="excam${mine.length ? ' has' : ''}" aria-label="Mynd eða myndband af ${esc(it.name)}" title="Mynd eða myndband"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>${mine.length ? `<b>${mine.length}</b>` : ''}
+            <input type="file" accept="image/*,video/*" multiple data-media data-aux="${esc(p.id)}" data-axi="${i}" hidden></label></div>
+          ${it.note ? `<div class="sub" style="margin-top:4px">${esc(it.note)}</div>` : ''}
+          ${mediaGrid(mine, true, null, 'delauxmedia')}
+          <div class="edrow" style="grid-template-columns:repeat(2,1fr);margin-top:8px">${it.type === 'timi' ? f(`data-ax="min" data-i="${i}"`, v.min, 'mín', 'decimal') : f(`data-ax="n" data-i="${i}"`, v.n, 'sett') + f(`data-ax="reps" data-i="${i}"`, v.reps, 'endurt.')}</div></div>`; }).join('')}
+      <label class="sub" for="axnote" style="display:block;margin-top:14px">Athugasemd til þjálfara</label>
+      <textarea id="axnote" data-ax="note" placeholder="Hvernig gekk? Eitthvað sem þjálfarinn á að vita?">${esc(d.note)}</textarea>
+      <button class="btn primary block" style="margin-top:12px" data-act="auxsave" data-id="${esc(p.id)}">Skrá æfingu</button></div>`;
+}
+function auxSave(p) {
+  const d = auxDraft(p), entries = [];
+  for (const it of p.items) { const v = d.v[it.name] || {};
+    if (it.type === 'timi') { if (v.min > 0) entries.push({ name: it.name, sets: [], txt: `${fmt(v.min)} mín`, min: v.min }); }
+    else if (v.n > 0 || v.reps > 0) entries.push({ name: it.name, sets: Array.from({ length: Math.min(Math.max(Math.round(v.n || 1), 1), 20) }, () => ({ kg: null, reps: v.reps ?? null, done: true })) }); }
+  if (!entries.length && !d.media.length) return toast('Fylltu út að minnsta kosti eina æfingu');
+  const old = S.sessions.find(x => x.auxId === p.id && x.date === d.date);   // ein færsla á dag í hverju aukaprógrammi
+  if (old) { const had = new Set(entries.map(e => e.name)); old.entries = [...old.entries.filter(e => !had.has(e.name)), ...entries];
+    old.media = [...(old.media || []), ...d.media.filter(m => !(old.media || []).some(o => o.id === m.id))]; if (d.note) old.note = d.note;
+    old.edited = new Date().toISOString(); if (!acting()) old.seen = false; }
+  else S.sessions.push({ id: 's-' + Date.now(), date: d.date, title: p.title, aux: true, auxId: p.id, note: d.note, entries, media: d.media, seen: acting() });
+  localStorage.removeItem(d.k); ui.aux = null; persist(); track('aukaaefing', 'program'); toast('Æfing skráð 💪');
+  tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0); render();
 }
 const condOf = () => cur().cond || (!ST.cloud ? DEMO_COND : null);   // utan skýsins (forskoðun) er sýnt sýnidæmi
 const condTest = d => !!d.test || /^próf/i.test(d.name || '') || /^PRÓF/.test(d.tip || '');   // prófæfing: merkt í prógramminu eða heitir Próf
@@ -705,11 +756,11 @@ function logRow(s) {
         <button class="linkbtn danger" data-act="del" data-id="${esc(s.id)}">Eyða færslu</button></div>`}</div>
   </details></li>`;
   const n = s.entries.length;
-  const meta = [n ? `${n} ${n === 1 ? 'lyfta' : 'lyftur'}` : 'Aðeins mynd', s.media?.length ? `📎 ${s.media.length}` : '', s.note ? 'athugasemd' : ''].filter(Boolean).join(' · ');
+  const meta = [n ? `${n} ${s.aux ? (n === 1 ? 'æfing' : 'æfingar') : n === 1 ? 'lyfta' : 'lyftur'}` : 'Aðeins mynd', s.media?.length ? `📎 ${s.media.length}` : '', s.note ? 'athugasemd' : ''].filter(Boolean).join(' · ');
   return `<li><details class="lg k-lift" data-ses="${esc(s.id)}" ${ed || ui.fbOpen === s.id ? 'open' : ''}>
     <summary><span class="lgdate"><b>${x.getDate()}</b><span>${DAY[x.getDay()].replace('.', '')}</span></span>
       <span class="lgmain"><b>${esc(s.title)}</b><span class="sub">${esc(meta)}</span></span>
-      ${s.auto ? '<span class="tag warn">Sjálfvirkt</span>' : ''}${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
+      ${s.aux ? '<span class="tag">Auka</span>' : ''}${s.auto ? '<span class="tag warn">Sjálfvirkt</span>' : ''}${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
     <div class="lgbody">${s.auto ? '<div class="note">Þú gleymdir að ljúka þessari æfingu, svo appið skráði hana eins og hún stóð. Farðu yfir hana og breyttu ef eitthvað er rangt.</div>' : ''}
       ${ed ? sesEditForm(ed) : `${n || s.bw != null ? `<table class="plan">${bwRow(s)}${ssRows(s.entries, esCell)}</table>` : ''}
       ${mediaGrid(s.media, false, s.id, undefined, { map: s.gr })}
@@ -925,7 +976,7 @@ function follow(a, n = 8) {
   const wkOf = (X, m) => X?.start && X.weeks ? X.weeks[Math.round((m - monOf(X.start)) / 6048e5)] : null;
   return Array.from({ length: n }, (_, k) => { const m = addDays(m0, -7 * (n - 1 - k)), a0 = iso(m), a1 = iso(addDays(m, 7)), W = L.filter(x => x.date >= a0 && x.date < a1);
     const lw = wkOf(P, m), cw = wkOf(C, m), lp = lw?.days.length || 0, cp = cw?.days.length || 0;
-    const ld = W.filter(x => !x.cond).length, cd = W.filter(x => x.cond).length + (cw?.days.filter(d => bef.has(d.id)).length || 0);
+    const ld = W.filter(x => !x.cond && !x.aux).length, cd = W.filter(x => x.cond).length + (cw?.days.filter(d => bef.has(d.id)).length || 0);
     const plan = lp + cp, done = Math.min(ld, lp) + Math.min(cd, cp), now = k === n - 1;
     return { mon: a0, plan, done, now, short: !now && (!L.length || a1 > first) && done < plan ? plan - done : 0 }; });
 }
@@ -1290,10 +1341,10 @@ const agoTxt = n => n <= 0 ? 'í dag' : n === 1 ? 'í gær' : `fyrir ${n} dögum
 const unseenCount = () => athletes().reduce((n, a) => n + a.sessions.filter(s => s.seen === false).length, 0);
 function athleteSummary(a) {
   const wk = iso(monday(new Date()));
-  const last = a.sessions.reduce((m, s) => !s.cond && !s.skipped && s.date > m ? s.date : m, '');
+  const last = a.sessions.reduce((m, s) => !s.cond && !s.aux && !s.skipped && s.date > m ? s.date : m, '');
   return { last, since: last ? daysAgo(last) : null,
     fol: follow(a, 2)[0],   // síðasta heila vika: klárað af áætlun
-    liftsWeek: a.sessions.filter(s => !s.skipped && !s.cond && s.date >= wk).length,
+    liftsWeek: a.sessions.filter(s => !s.skipped && !s.cond && !s.aux && s.date >= wk).length,
     attWeek: a.attendance.synced ? a.attendance.items.filter(x => x.date >= wk).length : null,
     done: new Set(a.sessions.filter(s => !s.skipped).map(s => s.dayId).filter(Boolean)).size,
     unseen: a.sessions.filter(s => s.seen === false).length };
@@ -1521,7 +1572,7 @@ function viewAthlete(a) {
 function coachSession(a, x, feed) {
   const isNew = x.seen === false;
   return `<li><details ${feed && isNew ? 'open' : ''}>
-    <summary class="row between"><span class="grow"><b>${esc(feed ? a.name : x.title)}</b> ${x.cond ? '<span class="tag">Þol</span> ' : ''}${x.skipped ? '<span class="tag warn">Komst ekki</span> ' : ''}${x.auto ? '<span class="tag warn">Skráð sjálfkrafa</span> ' : ''}${isNew ? '<span class="tag pr">Nýtt</span>' : ''}${x.edited ? ' <span class="tag">Breytt eftir á</span>' : ''}<br>
+    <summary class="row between"><span class="grow"><b>${esc(feed ? a.name : x.title)}</b> ${x.cond ? '<span class="tag">Þol</span> ' : ''}${x.aux ? '<span class="tag">Auka</span> ' : ''}${x.skipped ? '<span class="tag warn">Komst ekki</span> ' : ''}${x.auto ? '<span class="tag warn">Skráð sjálfkrafa</span> ' : ''}${isNew ? '<span class="tag pr">Nýtt</span>' : ''}${x.edited ? ' <span class="tag">Breytt eftir á</span>' : ''}<br>
       <span class="sub">${esc((feed ? x.title + ' · ' : '') + (x.cond ? [x.plan, condRes(x.res)].filter(Boolean).join(' · ') : x.skipped ? (x.kind ? kindTxt(x.kind) + ' · ' : '') + 'Ástæða: ' + x.reason : x.entries.map(e => e.name).join(' · ') || 'Mynd send'))}${x.media?.length ? ` · 📎 ${x.media.length}` : ''}</span></span>
       <span class="sub">${dstr(x.date, true)}</span></summary>
     <table class="plan">${bwRow(x)}${ssRows(x.entries, esCell)}</table>
@@ -1938,6 +1989,8 @@ document.addEventListener('click', async ev => {
   }
   if (act === 'del') { if (!confirm('Eyða þessari æfingu úr dagbókinni?\n\nEkki er hægt að taka það til baka. Þjálfarinn fær að vita að æfingunni var eytt.')) return; if (ui.editSes?.id === t.dataset.id) ui.editSes = null; S.sessions.find(s => s.id === t.dataset.id)?.media?.forEach(m => mediaDel(m.id));
     S.sessions = S.sessions.filter(s => s.id !== t.dataset.id); }
+  if (act === 'auxsave') { const p = auxOf().find(x => x.id === t.dataset.id); return p ? auxSave(p) : null; }
+  if (act === 'delauxmedia') { if (ui.aux) { ui.aux.media = ui.aux.media.filter(m => m.id !== t.dataset.id); auxStore(); mediaDel(t.dataset.id); } return render(); }
   if (act === 'delmedia') { d.media = d.media.filter(m => m.id !== t.dataset.id); mediaDel(t.dataset.id); }
   if (act === 'export') {
     const a = document.createElement('a');
@@ -2045,6 +2098,9 @@ document.addEventListener('click', async ev => {
 document.addEventListener('input', ev => {
   const t = ev.target; if (ST.gate) return;
   if ('cond' in t.dataset || t.id === 'condnote') { condPend(); return; }
+  if (t.dataset.ax) { const d = ui.aux, f = t.dataset.ax, p = d && auxOf().find(x => auxKey(x) === d.k); if (!p) return;
+    if (f === 'date' || f === 'note') d[f] = t.value; else { const it = p.items[+t.dataset.i]; (d.v[it.name] ||= {})[f] = num(t.value); }
+    return auxStore(); }
   if (t.dataset.ed) {                      // reitur í „Breyta æfingu“ í dagbók; vistast ekki fyrr en ýtt er á „Vista breytingar“
     const E = ui.editSes, f = t.dataset.ed, e = E.entries?.[+t.dataset.i];
     if (f === 'date' || f === 'note' || f === 'reason') E[f] = t.value;
@@ -2195,8 +2251,9 @@ document.addEventListener('change', async ev => {
     return;
   }
   if (!('media' in t.dataset) || !t.files.length) return;
-  const d = S.draft; d.media ||= [];
-  const exName = t.dataset.ex != null ? d.entries[+t.dataset.ex]?.name : null;
+  const axp = 'aux' in t.dataset ? auxOf().find(x => x.id === t.dataset.aux) : null; if ('aux' in t.dataset && !axp) return;
+  const d = axp ? auxDraft(axp) : S.draft; d.media ||= [];
+  const exName = axp ? axp.items[+t.dataset.axi]?.name : t.dataset.ex != null ? d.entries[+t.dataset.ex]?.name : null;
   let i = 0;
   for (const f of t.files) {
     const max = ST.cloud ? 50 : 300;
@@ -2205,6 +2262,7 @@ document.addEventListener('change', async ev => {
     try { await mediaPut(id, f); d.media.push({ id, kind: f.type.startsWith('video') ? 'video' : 'image', name: f.name, ...(exName ? { ex: exName } : {}) }); }
     catch (e) { toast('Tókst ekki að vista skrána'); }
   }
+  if (axp) auxStore();
   persist(); render();
 });
 // Draga æfingu upp eða niður í æfingu dagsins: haldið í stafinn vinstra megin við nafnið.
