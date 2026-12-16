@@ -498,13 +498,23 @@ function viewToday() {
     </div>
     <button class="btn primary block" data-act="finish">Ljúka æfingu</button>`;
 }
-function mediaGrid(media, removable, sid, delAct = 'delmedia') {   // sid: lokin æfing í dagbók, þar má enn breyta textanum
+// Myndbandsgreining þjálfara (16.12.2026): athugasemd við hvert myndband og hlekkur á greiningarmyndband sem þjálfarinn geymir á Drive.
+// Geymt með endurgjöfinni (s.gr = { auðkenni myndbands: { text, link } }), ekki í æfingunni sjálfri, svo iðkandinn getur ekki breytt því.
+const grLink = v => /^https:\/\/(drive|docs)\.google\.com\/\S+$/.test(v || '') ? v : '';
+function grBlock(m, gr) {
+  const g = gr?.map?.[m.id] || {};
+  if (gr?.edit) return `<textarea class="mtext" data-grt="${esc(m.id)}" rows="2" placeholder="Greining á ${m.kind === 'video' ? 'myndbandinu' : 'myndinni'}" aria-label="Greining${m.ex ? ' á ' + esc(m.ex) : ''}">${esc(g.text || '')}</textarea>
+    <input class="text" data-grl="${esc(m.id)}" inputmode="url" autocomplete="off" placeholder="Drive-hlekkur á greiningarmyndband" aria-label="Drive-hlekkur á greiningarmyndband${m.ex ? ', ' + esc(m.ex) : ''}" value="${esc(g.link || '')}" style="margin-top:6px;font-size:.85rem">`;
+  if (!g.text && !g.link) return '';
+  return `<div class="note coach" style="margin-top:6px"><b>Greining þjálfara</b>${g.text ? '<br>' + esc(g.text) : ''}${grLink(g.link) ? `<br><a href="${esc(g.link)}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Horfa á greiningu ›</a>` : ''}</div>`;
+}
+function mediaGrid(media, removable, sid, delAct = 'delmedia', gr = null) {   // sid: lokin æfing í dagbók, þar má enn breyta textanum
   if (!media?.length) return '';
   return `<div class="media-grid">${media.map(m => `<div class="mitem"><div class="media" data-mid="${esc(m.id)}" data-kind="${m.kind}">
     ${removable ? `<button class="x" data-act="${delAct}" data-id="${esc(m.id)}" aria-label="Fjarlægja ${m.kind === 'video' ? 'myndband' : 'mynd'}">×</button>` : ''}</div>
     ${sid && m.ex ? `<div class="mcap"><b>${esc(m.ex)}</b></div>` : ''}
     ${removable || sid ? `<textarea class="mtext" data-mtext="${esc(m.id)}"${sid ? ` data-sid="${esc(sid)}"` : ''} rows="2" placeholder="Texti með ${m.kind === 'video' ? 'myndbandinu' : 'myndinni'}" aria-label="Texti með ${m.kind === 'video' ? 'myndbandinu' : 'myndinni'}">${esc(m.text || '')}</textarea>`
-      : (m.ex || m.text ? `<div class="mcap">${m.ex ? `<b>${esc(m.ex)}</b>` : ''}${m.ex && m.text ? '<br>' : ''}${esc(m.text || '')}</div>` : '')}</div>`).join('')}</div>`;
+      : (m.ex || m.text ? `<div class="mcap">${m.ex ? `<b>${esc(m.ex)}</b>` : ''}${m.ex && m.text ? '<br>' : ''}${esc(m.text || '')}</div>` : '')}${gr ? grBlock(m, gr) : ''}</div>`).join('')}</div>`;
 }
 const urls = new Map();
 async function hydrateMedia() {
@@ -671,7 +681,7 @@ function logRow(s) {
       <span class="tag k-cond">Þol</span>${s.auto ? '<span class="tag warn">Sjálfvirkt</span>' : ''}${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
     <div class="lgbody">${s.auto ? '<div class="note">Þú gleymdir að ljúka þessari æfingu, svo appið skráði hana eins og hún stóð. Farðu yfir hana og breyttu ef eitthvað er rangt.</div>' : ''}${ed ? sesEditForm(ed) : `<table class="plan"><tr><td>Samkvæmt prógrammi</td><td>${esc(s.plan || '')}</td></tr>
       ${COND_F.filter(([k]) => s.res?.[k] != null && s.res[k] !== '').map(([k, l, u]) => `<tr><td>${l}</td><td>${esc(k === 'time' ? s.res[k] : fmt(s.res[k]) + (k === 'rpe' ? '/10' : ' ' + u))}</td></tr>`).join('')}</table>
-      ${mediaGrid(s.media, false, s.id)}
+      ${mediaGrid(s.media, false, s.id, undefined, { map: s.gr })}
       ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
       ${s.coach ? `<div class="note coach"><b>Þjálfari:</b> ${esc(s.coach.text)}</div>` : ''}
       ${s.edited ? `<div class="sub" style="margin-top:8px">Breytt eftir á ${dstr(s.edited.slice(0, 10)).replace(/\.$/, '')}.</div>` : ''}
@@ -695,7 +705,7 @@ function logRow(s) {
       ${s.auto ? '<span class="tag warn">Sjálfvirkt</span>' : ''}${s.coach ? '<span class="tag pr">Þjálfari</span>' : ''}<span class="lgarrow" aria-hidden="true">›</span></summary>
     <div class="lgbody">${s.auto ? '<div class="note">Þú gleymdir að ljúka þessari æfingu, svo appið skráði hana eins og hún stóð. Farðu yfir hana og breyttu ef eitthvað er rangt.</div>' : ''}
       ${ed ? sesEditForm(ed) : `${n || s.bw != null ? `<table class="plan">${bwRow(s)}${ssRows(s.entries, esCell)}</table>` : ''}
-      ${mediaGrid(s.media, false, s.id)}
+      ${mediaGrid(s.media, false, s.id, undefined, { map: s.gr })}
       ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
       ${s.coach ? `<div class="note coach"><b>Þjálfari:</b> ${esc(s.coach.text)}</div>` : ''}
       ${s.edited ? `<div class="sub" style="margin-top:8px">Breytt eftir á ${dstr(s.edited.slice(0, 10)).replace(/\.$/, '')}.</div>` : ''}
@@ -1502,7 +1512,8 @@ function coachSession(a, x, feed) {
       <span class="sub">${esc((feed ? x.title + ' · ' : '') + (x.cond ? [x.plan, condRes(x.res)].filter(Boolean).join(' · ') : x.skipped ? (x.kind ? kindTxt(x.kind) + ' · ' : '') + 'Ástæða: ' + x.reason : x.entries.map(e => e.name).join(' · ') || 'Mynd send'))}${x.media?.length ? ` · 📎 ${x.media.length}` : ''}</span></span>
       <span class="sub">${dstr(x.date, true)}</span></summary>
     <table class="plan">${bwRow(x)}${ssRows(x.entries, esCell)}</table>
-    ${mediaGrid(x.media, false)}
+    ${mediaGrid(x.media, false, null, undefined, { map: x.gr, edit: true })}
+    ${x.media?.length ? `<button class="btn small" style="margin-top:8px" data-act="grsave" data-aid="${esc(a.id)}" data-sid="${esc(x.id)}">Vista greiningu</button><div class="sub" style="margin-top:4px">Iðkandinn sér greininguna undir myndbandinu sínu. Hlekkurinn þarf að vera deildur þannig að hann geti opnað hann.</div>` : ''}
     ${x.cond ? `<table class="plan"><tr><td>Samkvæmt prógrammi</td><td>${esc(x.plan || '')}</td></tr><tr><td>Skráð</td><td>${esc(condRes(x.res) || 'Engar tölur')}</td></tr></table>` : ''}
     ${x.skipped ? `<div class="note"><b>${esc(a.name)} komst ekki á æfingu${x.kind ? ' (' + esc(kindTxt(x.kind).toLowerCase()) + ')' : ''}.</b> Ástæða: ${esc(x.reason)}</div>` : ''}
     ${x.note ? `<div class="note"><b>${esc(a.name)}:</b> ${esc(x.note)}</div>` : ''}
@@ -1870,6 +1881,18 @@ document.addEventListener('click', async ev => {
   if (act === 'chseen') {
     try { await sky.changesSeen(Math.max(...ui.changes.map(c => c.nr))); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
     ui.changes.forEach(c => { c.nytt = false; });
+  }
+  if (act === 'grsave') {
+    const x = athletes().find(a => a.id === t.dataset.aid)?.sessions.find(s => s.id === t.dataset.sid), box = t.closest('details') || document; if (!x) return;
+    const gr = {}; let bad = false;
+    for (const m of x.media || []) { const text = box.querySelector(`[data-grt="${CSS.escape(m.id)}"]`)?.value.trim() || '', raw = box.querySelector(`[data-grl="${CSS.escape(m.id)}"]`)?.value.trim() || '';
+      if (raw && !grLink(raw)) bad = true; if (text || grLink(raw)) gr[m.id] = { ...(text ? { text } : {}), ...(grLink(raw) ? { link: raw } : {}) }; }
+    if (bad) return toast('Hlekkurinn þarf að vera af Google Drive (https://drive.google.com/…)');
+    if (!Object.keys(gr).length && !x.gr) return toast('Skrifaðu greiningu eða límdu inn hlekk fyrst');
+    if (Object.keys(gr).length) x.gr = gr; else delete x.gr;
+    if (x.gr && !x.coach) x.coach = { text: 'Myndbandsgreining er komin. Hún er undir myndböndunum í æfingunni.', date: iso(new Date()) };   // svo iðkandinn fái hana á forsíðuna eins og aðra endurgjöf
+    else if (x.coach) { x.coach.date = iso(new Date()); delete x.coach.read; }
+    x.seen = true; persist(); toast('Greining vistuð'); render(); return;
   }
   if (act === 'seen' || act === 'comment') {
     const x = athletes().find(a => a.id === t.dataset.aid)?.sessions.find(s => s.id === t.dataset.sid); if (!x) return;

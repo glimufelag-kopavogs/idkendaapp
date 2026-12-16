@@ -101,8 +101,8 @@ async function all(table) {            // Supabase skilar mest 1000 röðum í e
     rows.push(...part); if (part.length < 1000) return rows;
   }
 }
-const strip = s => { const { coach, seen, ...rest } = s; return 'seen' in s ? { ...rest, seen: false } : rest; };   // endurgjöf þjálfara er í sér töflu
-const fbOf = s => JSON.stringify([s.coach?.text || null, s.seen === true]);
+const strip = s => { const { coach, seen, gr, ...rest } = s; return 'seen' in s ? { ...rest, seen: false } : rest; };   // endurgjöf þjálfara er í sér töflu
+const fbOf = s => JSON.stringify([s.coach?.text || null, s.seen === true, s.gr || null]);
 // Hver dálkur sér: aðeins það sem breyttist hér er sent. Annars skrifar opið app með eldra plani yfir plan sem þjálfarinn setti á meðan.
 const rowOf = a => ({ maxes: JSON.stringify(a.profile.maxes), plan: JSON.stringify(a.planOrig ? { ...a.plan, _orig: a.planOrig } : a.plan), drog: JSON.stringify(a.draft || null), glimuhak: JSON.stringify(a.bjjDone || {}), stodutekk: JSON.stringify(a.checkins || []), vikuplan: JSON.stringify(a.weekPlan || null), tholdrog: JSON.stringify(a.condDraft || null), aminningar: JSON.stringify(a.reminders || null), lyftitimar: JSON.stringify(a.liftTimes || null) });
 function snapshot(st) {
@@ -126,7 +126,7 @@ export async function pull() {
       plan, ...(_orig ? { planOrig: _orig } : {}), bjjOwn: r.glima || null, cond: r.threk || null, bjjDone: r.glimuhak || {}, draft: r.drog || null, checkins: r.stodutekk || [], weekPlan: r.vikuplan || null, condDraft: r.tholdrog || null, reminders: r.aminningar || null, liftTimes: r.lyftitimar || null, attendance: r.maeting || { synced: null, items: [] },
       sessions: lotur.filter(l => l.idkandi_id === r.id).map(l => {
         const s = { ...l.gogn, id: l.id, date: l.dags }, f = fb.get(r.id + '|' + l.id);
-        if (f) { s.seen = f.sed; if (f.texti) s.coach = { text: f.texti, date: f.uppfaert.slice(0, 10), read: f.lesid || null }; }
+        if (f) { s.seen = f.sed; if (f.greining && Object.keys(f.greining).length) s.gr = f.greining; if (f.texti) s.coach = { text: f.texti, date: f.uppfaert.slice(0, 10), read: f.lesid || null }; }
         return s;
       }) };
   });
@@ -176,9 +176,9 @@ async function sync(st) {
   }
   if (role === 'thjalfari') for (const a of st.athletes) for (const s of a.sessions) {
     const k = a.id + '|' + s.id, j = now.fb.get(k);
-    if (synced.fb.get(k) === j || (!s.coach && s.seen !== true)) continue;
-    const fresh = JSON.parse(synced.fb.get(k) || '[null]')[0] !== (s.coach?.text || null);   // nýr eða breyttur texti: iðkandinn á eftir að lesa hann
-    ok(await c.from('endurgjof').upsert({ idkandi_id: a.id, lota_id: s.id, texti: s.coach?.text || null, sed: s.seen === true, uppfaert: new Date().toISOString(), ...(fresh ? { lesid: null } : {}) }));
+    if (synced.fb.get(k) === j || (!s.coach && s.seen !== true && !s.gr)) continue;
+    const was = JSON.parse(synced.fb.get(k) || '[null]'), fresh = was[0] !== (s.coach?.text || null) || JSON.stringify(was[2] || null) !== JSON.stringify(s.gr || null);   // nýr eða breyttur texti: iðkandinn á eftir að lesa hann
+    ok(await c.from('endurgjof').upsert({ idkandi_id: a.id, lota_id: s.id, texti: s.coach?.text || null, greining: s.gr || null, sed: s.seen === true, uppfaert: new Date().toISOString(), ...(fresh ? { lesid: null } : {}) }));
     synced.fb.set(k, j);
   }
 }
