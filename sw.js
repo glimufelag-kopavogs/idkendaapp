@@ -3,7 +3,7 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data.json(); } catch (x) {}
-  e.waitUntil(self.registration.showNotification(d.titill || 'GFK iðkendaapp', { body: d.texti || '', icon: 'icon.svg', badge: 'icon.svg', tag: d.merki || 'gfk-aminning', data: { slod: d.slod || './' } }));
+  e.waitUntil(self.registration.showNotification(d.titill || 'GFK iðkendaapp', { body: d.texti || '', icon: 'refur-192.png', tag: d.merki || 'gfk-aminning', data: { slod: d.slod || './' } }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
