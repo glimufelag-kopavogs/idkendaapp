@@ -279,7 +279,7 @@ function auxSave(p) {
 const condOf = () => condNow(cur().cond || (!ST.cloud ? DEMO_COND : null));   // utan skýsins (forskoðun) er sýnt sýnidæmi
 // Næsta þolprógram (17.12.2026): „naest“ bíður þar til start-dagurinn rennur upp. Þá tekur það við og það sem var í gangi fer í „eldra“ (safnið). Sama regla er í gagnagrunninum (thol_i_gildi).
 function condNow(C) { if (!C?.naest?.start || C.naest.start > iso(new Date())) return C; const { naest, ...gamla } = C; return { ...naest, eldra: gamla }; }
-const condChain = C => { const L = []; for (let x = C; x?.weeks && L.length < 20; x = x.eldra) L.push(x); return L; };   // prógrammið í gildi og svo safnið, nýjast fyrst
+const condChain = C => Array.isArray(C) ? C.flatMap(condChain) : C?.weeks ? [C, ...condChain(C.eldra)] : [];   // prógrammið í gildi og svo safnið, nýjast fyrst (elstu færslur í safninu eru geymdar sem listi)
 function condFind(id) { for (const C of condChain(condOf())) { const day = condDays(C).find(x => x.id === id); if (day) return { C, day }; } return null; }   // líka í safninu: æfing sem var byrjað á fyrir skiptin
 const condAt = (C, m) => condChain(condNow(C)).find(x => !x.start || monOf(x.start) <= m) || null;   // prógrammið sem gilti vikuna sem byrjar mánudaginn m
 const condTest = d => !!d.test || /^próf/i.test(d.name || '') || /^PRÓF/.test(d.tip || '');   // prófæfing: merkt í prógramminu eða heitir Próf
