@@ -483,3 +483,6 @@ table.use td:not(:first-child), table.use th:not(:first-child) { text-align: rig
 .upplist { margin-top: 10px; display: grid; gap: 6px; }
 .upprow { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; font-size: .88rem; }
 .upprow .linkbtn { padding: 2px 0; flex-basis: 100%; text-align: left; cursor: pointer; }
+.grsee { margin: 12px 0; }
+.grsee > summary { display: inline-flex; list-style: none; cursor: pointer; }
+.grsee > summary::-webkit-details-marker { display: none; }
