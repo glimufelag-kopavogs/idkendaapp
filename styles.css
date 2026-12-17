@@ -512,3 +512,4 @@ details.lg { scroll-margin-top: 12px; }
 .late { color: var(--cond); font-style: normal; font-weight: 700; }
 .tgrow:has(.check[aria-pressed="false"]) input { color: var(--ink-2); }
 .ctstart.tg { margin-top: 8px; } .ctstart.tg .btn { font-variant-numeric: tabular-nums; }
+.btn.daynav { width: 48px; height: 48px; min-height: 48px; padding: 0 0 4px; font-size: 1.7rem; line-height: 1; flex: none; } .daynav:disabled { opacity: .25; }
