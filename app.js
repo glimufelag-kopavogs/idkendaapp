@@ -127,6 +127,8 @@ function makeDraft0(day) {
 }
 // Upptökur (16.12.2026): lyfta með "upptaka" í prógramminu á að vera tekin upp. Færslan geymir s.upp = { [lyfta]: { t: 'banki' | 'greining', pct, g } };
 // g = iðkandinn sagðist hafa gleymt að taka upp. Myndbandið sjálft er í s.media (ex = heiti lyftu) og fer á Drive þjálfara.
+const CAM = '<svg class="camic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>';   // sama myndavél á æfingadegi, í töflu og á lyftunni sjálfri
+const hasUpp = it => !!it?.upptaka && typeof it.upptaka === 'object', dayUpp = d => (d.items || []).some(hasUpp);
 const uppT = u => u?.tilgangur === 'banki' ? 'banki' : 'greining';
 const uppTxt = u => [u?.hvad, u?.sjonarhorn].map(x => String(x || '').trim()).filter(Boolean).join(' · ');
 const uppVid = (x, name) => (x.media || []).filter(m => m.ex === name && m.kind === 'video');
@@ -144,7 +146,7 @@ function uppState(m, own) {
 function uppList(x, own) {           // ein lína á hverja lyftu sem átti að taka upp: myndband, „gleymdi“ eða vantar
   const names = Object.keys(x.upp || {}); if (!names.length) return '';
   return `<div class="upplist">${names.map(n => { const v = uppVid(x, n), u = x.upp[n];
-    return `<div class="upprow"><span>🎥 <b>${esc(n)}</b> <span class="sub">${u.t === 'banki' ? 'æfingabanki' : 'greining'}</span></span>
+    return `<div class="upprow"><span>${CAM} <b>${esc(n)}</b> <span class="sub">${u.t === 'banki' ? 'æfingabanki' : 'greining'}</span></span>
       <span class="sub">${v.length ? v.map(m => uppState(m, own)).join(' · ') : `<span class="chg">${u.g ? 'gleymdi að taka upp' : 'myndband vantar'}</span>`}</span>
       ${own && !v.length ? `<label class="linkbtn">Setja inn myndband${uppInput(x.id, n)}</label>` : ''}</div>`; }).join('')}</div>`;
 }
@@ -153,7 +155,7 @@ function uppGate(x) {                // strax eftir að æfing er skráð: myndb
   return head('Upptökur', dstr(x.date, true)) + `<div class="card">
     <h2>${ui.uppRe ? esc(x.title || 'Æfing') : 'Æfingin er skráð 💪'}</h2>
     <div class="sub">Þú átt eftir að setja inn myndband á: <b>${esc(miss.join(', '))}</b>.</div>
-    ${miss.map(n => { const t = uppTxt(uppItem(x, n)); return `<div class="ex"><h3>🎥 ${esc(n)}</h3>${t ? `<div class="sub">${esc(t)}</div>` : ''}
+    ${miss.map(n => { const t = uppTxt(uppItem(x, n)); return `<div class="ex"><h3>${CAM} ${esc(n)}</h3>${t ? `<div class="sub">${esc(t)}</div>` : ''}
       <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><label class="btn small primary" style="min-height:44px;font-size:.92rem">Setja inn myndband${uppInput(x.id, n)}</label>
       <button class="btn small ghost" data-act="uppgl" data-id="${esc(x.id)}" data-ex="${esc(n)}">Ég gleymdi að taka upp</button></div></div>`; }).join('')}
     ${rest.length ? `<div class="sub" style="margin-top:12px">${rest.map(n => `${esc(n)}: ${uppVid(x, n).length ? 'myndband komið ✓' : 'gleymdi að taka upp'}`).join('<br>')}</div>` : ''}
@@ -524,16 +526,16 @@ function viewLiftWeeks() {
     ${!days.length || (live && live.key === next) ? '' : (() => { const nd = days.find(x => x.id === next), nr = nd ? dayNo(nd, nd.week.days.findIndex(x => x.id === nd.id)) : 0, npw = nd ? vdOf(nd)?.[0] ?? PW.find(x => x.w.n === nd.week.n)?.pw : 0;
       return `<div class="card"><div class="row between"><h2>Næsta æfing</h2><span class="sub">${days.filter(x => done.has(x.id)).length}/${days.length} búnar</span></div>
       ${nd ? `<p style="margin:8px 0 0"><b>${esc(nd.title)}</b></p>
-        <div class="sub">Vika ${npw} · dagur ${nr} · ${nd.items.length} ${nd.items.length === 1 ? 'æfing' : 'æfingar'}: ${nd.items.map(it => nm(it)).join(' · ')}</div>
+        <div class="sub">Vika ${npw} · dagur ${nr} · ${nd.items.length} ${nd.items.length === 1 ? 'æfing' : 'æfingar'}: ${nd.items.map(it => nm(it) + (hasUpp(it) ? ` <span class="camtag" role="img" aria-label="Taka upp">${CAM}</span>` : '')).join(' · ')}</div>
         <button class="btn primary block" style="margin-top:10px" data-act="liftadd" data-id="${esc(nd.id)}">Opna æfinguna</button><button class="btn block missbtn" data-act="missgo" data-k="l">Ég komst ekki á æfingu</button>`
       : '<div class="sub" style="margin-top:6px">Prógrammið er búið. Vel gert.</div>'}</div>`; })()}
     <h2 class="h">${esc(PW[0]?.name || S.plan.title)}</h2>
     <div class="weeks">${PW.map(({ w, name, first, pw, left, comp }, wi) => { const open = w.days.some(x => x.id === ui.liftDay), cd = cdText(left, comp);
       return `${first && wi ? `<h2 class="h newprog">${esc(name || 'Næsta prógram')}</h2>` : ''}
       <div class="${hasCd ? 'wkline' : ''}">${hasCd ? `<i class="wkcd" title="${esc(cd)}" aria-label="${esc(cd)}">${left >= 0 ? left : ''}</i>` : ''}<div class="wk ${w.days.some(x => x.id === next) ? 'now' : ''} ${open ? 'open' : ''}"><div class="wkrow"><b class="pw">${pw ? 'V' + pw : ''}</b>
-      <span class="wkdays">${w.days.map((x, i) => `<button class="dayb ${done.has(x.id) ? 'done' : x.id === next ? 'next' : ''} ${x.id === ui.liftDay ? 'sel' : ''} ${liftTest(x) ? 'test' : ''}" data-act="liftday" data-id="${esc(x.id)}" aria-expanded="${x.id === ui.liftDay}" aria-label="Vika ${vdOf(x)?.[0] ?? pw}, dagur ${dayNo(x, i)}${liftTest(x) ? ', max' : ''}${done.has(x.id) ? ', búin' : x.id === next ? ', næsta æfing' : ''}">${dayNo(x, i)}</button>`).join('')}</span></div>
+      <span class="wkdays">${w.days.map((x, i) => `<button class="dayb ${done.has(x.id) ? 'done' : x.id === next ? 'next' : ''} ${x.id === ui.liftDay ? 'sel' : ''} ${liftTest(x) ? 'test' : ''}" data-act="liftday" data-id="${esc(x.id)}" aria-expanded="${x.id === ui.liftDay}" aria-label="Vika ${vdOf(x)?.[0] ?? pw}, dagur ${dayNo(x, i)}${liftTest(x) ? ', max' : ''}${dayUpp(x) ? ', taka upp' : ''}${done.has(x.id) ? ', búin' : x.id === next ? ', næsta æfing' : ''}">${dayNo(x, i)}${dayUpp(x) ? `<span class="daycam">${CAM}</span>` : ''}</button>`).join('')}</span></div>
       ${open ? liftPanel(ui.liftDay) : ''}</div></div>`; }).join('')}</div>
-    <details class="help wkhelp"><summary>Hvað þýða merkin?</summary><div class="wklegend sub"><span><i class="dayb sel"></i>Valin</span><span><i class="dayb next"></i>Næsta æfing</span><span><i class="dayb done"></i>Búin</span><span><i class="dayb"></i>Eftir</span>${PW.some(x => x.w.days.some(liftTest)) ? '<span><i class="dayb test"></i>Max</span>' : ''}${hasCd ? `<span><i class="wkcd">9</i>Vikur í ${esc((c => c.length === 1 ? c[0] : 'næsta mót')([...new Set(PW.map(x => x.comp?.name).filter(Boolean))]) || 'mót')}</span>` : ''}</div></details>
+    <details class="help wkhelp"><summary>Hvað þýða merkin?</summary><div class="wklegend sub"><span><i class="dayb sel"></i>Valin</span><span><i class="dayb next"></i>Næsta æfing</span><span><i class="dayb done"></i>Búin</span><span><i class="dayb"></i>Eftir</span>${PW.some(x => x.w.days.some(liftTest)) ? '<span><i class="dayb test"></i>Max</span>' : ''}${PW.some(x => x.w.days.some(dayUpp)) ? `<span><span class="daycam">${CAM}</span>Taka upp</span>` : ''}${hasCd ? `<span><i class="wkcd">9</i>Vikur í ${esc((c => c.length === 1 ? c[0] : 'næsta mót')([...new Set(PW.map(x => x.comp?.name).filter(Boolean))]) || 'mót')}</span>` : ''}</div></details>
     <button class="btn block ghost" style="margin-top:14px" data-act="liftfree">Frjáls æfing (utan prógramms)</button>`;
 }
 function liftPanel(id) {             // felligluggi undir vikunni: æfingin sem var valin
@@ -581,7 +583,7 @@ function viewToday() {
           <table class="plan">${planRows(o.items)}</table></details>`; })()}
       ${(() => { const gone = day ? day.items.filter(it => !d.entries.some(e => e.name === it.name)) : []; if (!gone.length) return '';
         return `<div class="note orig"><b>Sleppt úr prógramminu:</b> ${gone.map(it => `${esc(it.name)} (${esc(targetText(it))})`).join(', ')}<br><button class="linkbtn" data-act="exrestore">Setja aftur inn</button></div>`; })()}
-      ${d.entries.length ? '<details class="help"><summary>Hvernig skrái ég?</summary>Allar æfingar eru merktar búnar. Taktu hakið af þeirri sem þú kláraðir ekki. Ýttu á æfingu til að breyta henni eða skrifa athugasemd. Lyftur merktar 🎥 áttu að taka upp: ýttu á myndavélina við lyftuna. Dragðu stafinn til að færa hana. Ýttu á + milli æfinga til að gera superset.</details>' : ''}
+      ${d.entries.length ? '<details class="help"><summary>Hvernig skrái ég?</summary>Allar æfingar eru merktar búnar. Taktu hakið af þeirri sem þú kláraðir ekki. Ýttu á æfingu til að breyta henni eða skrifa athugasemd. Lyftur merktar ' + CAM + ' áttu að taka upp: ýttu á myndavélina við lyftuna. Dragðu stafinn til að færa hana. Ýttu á + milli æfinga til að gera superset.</details>' : ''}
       ${d.entries.map((e, i) => exBlock(e, i)).join('') || '<div class="sub" style="margin-top:8px">Bættu við æfingunum sem þú tókst, eða sendu bara mynd.</div>'}
       <div class="ex">
         <div class="row"><input class="text grow" id="newex" placeholder="Bæta við æfingu, t.d. Dýfur" aria-label="Nafn æfingar">
@@ -593,7 +595,7 @@ function viewToday() {
     </div>
     ${!day || (d.media || []).some(m => !m.ex) ? `<div class="card">
       <h2>Mynd eða myndband</h2>
-      <div class="sub">Mynd af töflunni eða myndband sem á við alla æfinguna. Lyftur sem á að taka upp eru merktar 🎥 í æfingunni. Þú getur skrifað texta með hverju.</div>
+      <div class="sub">Mynd af töflunni eða myndband sem á við alla æfinguna. Lyftur sem á að taka upp eru merktar ${CAM} í æfingunni. Þú getur skrifað texta með hverju.</div>
       ${mediaGrid((d.media || []).filter(m => !m.ex), true)}
       <label class="btn block" style="margin-top:10px">Bæta við mynd eða myndbandi
         <input type="file" accept="video/*" multiple data-media hidden></label>
@@ -713,7 +715,7 @@ function exLabels(E) { let n = -1, k = 0; return E.map((_, i) => { const r = ssR
 const ssRows = (E, cell) => { const lab = exLabels(E); return E.map((e, i) => { const r = ssRole(E, i); return `<tr${r ? ` class="ss ss${r}"` : ''}><td><b class="exl">${lab[i]}</b>${esc(e.name)}</td><td>${cell(e)}</td></tr>`; }).join(''); };
 const LINK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>';
 // Lyftur dags í plani sem töflulínur; lyftur með sama „ss“ sem standa saman eru superset frá þjálfara.
-const planRows = (items, hints) => items.map((it, i) => { const r = ssRole(items, i); return `<tr${r ? ` class="ss ss${r}"` : ''}><td><b class="exl">${exLabels(items)[i]}</b>${nm(it)}${it.upptaka ? ' <span title="Taka upp">🎥</span>' : ''}${hints && hint(it) ? `<br><span class="sub">${esc(hint(it))}</span>` : ''}</td><td>${esc(targetText(it))}</td></tr>`; }).join('');
+const planRows = (items, hints) => items.map((it, i) => { const r = ssRole(items, i); return `<tr${r ? ` class="ss ss${r}"` : ''}><td><b class="exl">${exLabels(items)[i]}</b>${nm(it)}${hasUpp(it) ? ` <span class="camtag" role="img" aria-label="Taka upp" title="Taka upp">${CAM}</span>` : ''}${hints && hint(it) ? `<br><span class="sub">${esc(hint(it))}</span>` : ''}</td><td>${esc(targetText(it))}</td></tr>`; }).join('');
 const lastBw = () => [...S.sessions].sort((a, b) => b.date.localeCompare(a.date)).find(x => x.bw != null)?.bw ?? null;   // síðasta skráða líkamsþyngd
 const bwRow = s => s.bw != null ? `<tr><td>Líkamsþyngd</td><td>${fmt(s.bw)} kg</td></tr>` : '';
 function chgMark(i) {                // uppfærir rauða litinn á reitum lyftu um leið og slegið er inn
@@ -752,7 +754,7 @@ function exBlock(e, i) {
         <input type="file" accept="video/*" multiple data-media data-ex="${i}" hidden></label>` : ''}
       <button class="check" data-act="exdone" data-e="${i}" aria-pressed="${all}" aria-label="${esc(e.name)} búin">✓</button>
     </div>
-    ${upt ? `<div class="uppinfo${vids ? ' ok' : ''}">🎥 <b>${vids ? 'Myndband komið ✓' : 'Taktu upp'}</b>${uppTxt(upt) ? ' · ' + esc(uppTxt(upt)) : ''}</div>` : ''}
+    ${upt ? `<div class="uppinfo${vids ? ' ok' : ''}">${CAM} <b>${vids ? 'Myndband komið ✓' : 'Taktu upp'}</b>${uppTxt(upt) ? ' · ' + esc(uppTxt(upt)) : ''}</div>` : ''}
     ${open ? `<div class="exbody">
       ${e.target ? `<button class="linkbtn" data-act="exreset" data-e="${i}" id="rst-${i}" style="padding:0" ${changed(e) ? '' : 'hidden'}>Setja aftur eins og prógrammið (${esc(targetText(e.target))})</button>` : ''}
       <div class="sub" style="margin-top:8px">${esc(lastTxt)}</div>

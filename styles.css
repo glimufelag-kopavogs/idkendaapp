@@ -502,3 +502,9 @@ table.use td:not(:first-child), table.use th:not(:first-child) { text-align: rig
 .dayrow > i.miss { background: linear-gradient(135deg, transparent 42%, currentColor 42% 58%, transparent 58%); opacity: .6; }
 .daybox .tekkdone { margin: 6px 0 0; padding-top: 10px; border-top: 1px solid var(--hair); }
 details.lg { scroll-margin-top: 12px; }
+
+/* Myndavél (17.12.2026): æfing og lyfta sem á að taka upp. Max-punkturinn er efst á deginum, myndavélin neðst */
+.camic { width: 1.15em; height: 1.15em; vertical-align: -.2em; } .camtag { color: var(--accent); white-space: nowrap; }
+.dayb { position: relative; }
+.daycam { position: absolute; right: -6px; bottom: -5px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: var(--paper); border: 2px solid var(--paper); }
+.daycam .camic { width: 13px; height: 13px; } .wklegend .daycam { position: static; display: inline-grid; vertical-align: middle; margin-right: 4px; border: 0; width: 18px; height: 18px; }
