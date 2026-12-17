@@ -517,3 +517,6 @@ details.lg { scroll-margin-top: 12px; }
 .chips + .logseg { margin-top: 12px; }
 .wkmeet { display: flex; align-items: center; gap: 10px; margin: 2px 0; font-size: .8rem; color: var(--ink-2); } .wkmeet b { color: var(--ink); }
 .wkmeet::before, .wkmeet::after { content: ''; flex: 1; border-top: 2px solid var(--ink); }
+.dayhead { margin: 4px 0 14px; } .dayname { display: block; margin: 2px 0; }
+.daycard > summary::after { content: ''; flex: none; width: 9px; height: 9px; margin: 0 4px 4px 2px; border: solid var(--ink); border-width: 0 2px 2px 0; transform: rotate(45deg); } .daycard[open] > summary::after { margin-bottom: -4px; transform: rotate(225deg); }
+.dayhead h2 { margin: 0; font-size: 1.15rem; font-weight: 800; } .dayhead .sub { display: block; }

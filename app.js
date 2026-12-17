@@ -1361,10 +1361,13 @@ function attBody(A, n) {
 }
 
 const MONTHS = ['janúar', 'febrúar', 'mars', 'apríl', 'maí', 'júní', 'júlí', 'ágúst', 'september', 'október', 'nóvember', 'desember'];
-function bjjSession(x, open) {
+// Æfing dagsins: eitt fellikort á prógramm, nafn prógrammsins efst og æfingin undir (ósk Eiðs 17.12.2026).
+const sProg = (x, B) => /^K Guard/.test(x.label) ? 'K Guard & Matrix' : x.prog === 'b' ? 'Butterfly guard' : B.title;
+const daySub = x => [x.tag, ...x.label.split(' · ').filter(q => !/^(K Guard|Butterfly$)/.test(q))].filter(Boolean).join(' · ');
+function bjjSession(x, open, day) {
   const li = a => a.map(k => `<li>${esc(k)}</li>`).join('');
-  return `<details class="ex bjj" ${open ? 'open' : ''}>
-    <summary class="row between"><span class="grow"><h3>${esc(x.title)}</h3><span class="sub">${esc(x.label)}</span></span><span class="tag pr" data-donetag ${bjjSet?.has(sCode(x)) ? '' : 'hidden'}>Kláruð</span><span class="tag ${x.tag ? '' : x.prog === 'k' ? 'kg' : 'bf'}">${x.tag ? esc(x.tag) : x.prog === 'k' ? 'K Guard' : 'Butterfly'}</span></summary>
+  return `<details class="${day ? 'card bjj daycard' : 'ex bjj'}" ${open ? 'open' : ''}>
+    ${day ? `<summary class="row between"><span class="grow"><h2>${esc(sProg(x, day))}</h2><b class="dayname">${esc(x.title)}</b><span class="sub">${esc(daySub(x))}</span></span><span class="tag done" data-donetag ${bjjSet?.has(sCode(x)) ? '' : 'hidden'}>✓ Kláruð</span></summary>` : `<summary class="row between"><span class="grow"><h3>${esc(x.title)}</h3><span class="sub">${esc(x.label)}</span></span><span class="tag pr" data-donetag ${bjjSet?.has(sCode(x)) ? '' : 'hidden'}>Kláruð</span><span class="tag ${x.tag ? '' : x.prog === 'k' ? 'kg' : 'bf'}">${x.tag ? esc(x.tag) : x.prog === 'k' ? 'K Guard' : 'Butterfly'}</span></summary>`}
     ${x.focus ? `<p>${esc(x.focus)}</p>` : ''}
     ${x.watch.length ? `<div class="note"><b>${x.lite ? 'Horfa á fyrir æfinguna' : 'Horfa á fyrir lotuna'}</b><ul class="watch">${x.watch.map(v => `<li><a href="${esc(v.url)}"${gmA(v)} target="_blank" rel="noopener">${v.k ? esc(v.k) + ' · ' : ''}${esc(v.title)}</a>${bjjSet ? `<button class="chip seen" data-act="bjjtick" data-code="${esc(vCode(v))}" aria-pressed="${bjjSet.has(vCode(v))}">${bjjSet.has(vCode(v)) ? '✓ Horft' : 'Búinn að horfa'}</button>` : ''}</li>`).join('')}</ul></div>` : ''}
     ${x.warm ? `<h4>Upphitun</h4><p>${esc(x.warm)}</p>` : ''}
@@ -1526,7 +1529,7 @@ function viewBjj() {
   const next = B.sessions.filter(x => x.date === day), dayT = day === today ? 'Æfing í dag' : day === nextDate ? 'Næsta æfing' : day < today ? 'Liðin æfing' : 'Síðar';
   const arrow = (d, l, c) => `<button class="btn small daynav" data-act="glday" data-v="${d || ''}" aria-label="${l}" ${d ? '' : 'disabled'}>${c}</button>`;
   bjjSet = ticks(B);
-  const months = {};
+  const months = {}, todo = next.find(x => !bjjSet.has(sCode(x)));   // fyrsta ókláraða æfing dagsins er opin, hinar lokaðar
   if (!B.steps?.length) B.sessions.forEach(x => (months[x.date.slice(0, 7)] ||= []).push(x));
   const dated = list => list.map((x, i) => `${i === 0 || list[i - 1].date !== x.date ? `<div class="bjjdate ${x.date < today ? 'past' : ''}">${dstr(x.date, true)}${x.date === nextDate ? ' · næst' : ''}</div>` : ''}${bjjSession(x, false)}`).join('');
   // Tvær sýnir efst (ósk Eiðs 17.12.2026): dagatalið með æfingu dagsins og þrepin öll. Framvindan er undir.
@@ -1534,8 +1537,8 @@ function viewBjj() {
   const seg = canT || old ? `<div class="seg logseg" role="group" aria-label="Velja sýn">${glBtn('dagatal', 'Dagatal', !thr)}${canT ? glBtn('threp', 'Þrepin', thr) : ''}${old ? glBtn('gomul', 'Gömul', false) : ''}</div>` : '', bar = B.sessions.length ? bjjBar(B, bjjSet) : '';
   if (thr) return head('Glíma', esc(B.title)) + pick + seg + glSteps(B, today) + bar + '<div class="sub">Þjálfarinn setur glímuprógrammið. Því er ekki hægt að breyta hér.</div>';
   return head('Glíma', esc(B.title)) + pick + seg + `
-    ${next.length ? `<div class="card" data-gday><div class="row between">${arrow(days[di - 1], 'Fyrri æfing', '‹')}<div class="grow" style="text-align:center"><h2>${dayT}</h2><span class="sub">${dstr(day, true)}</span></div>${arrow(days[di + 1], 'Næsta æfing á eftir', '›')}</div>
-      ${next.map(x => bjjSession(x, true)).join('')}${day === nextDate ? '<button class="btn block missbtn" data-act="missgo" data-k="g">Ég komst ekki á æfingu</button>' : nextDate ? '<button class="btn block" style="margin-top:12px" data-act="glday" data-v="">Aftur á næstu æfingu</button>' : ''}</div>${glOld(B, today)}` : `<div class="card"><h2>${B.sessions.length ? 'Prógrammið er búið' : 'Ekkert glímuprógram enn'}</h2><div class="sub">${B.sessions.length ? 'Allar lotur eru að baki.' : 'Þjálfarinn á eftir að setja það inn.'}</div></div>`}
+    ${next.length ? `<div data-gday><div class="row between dayhead">${arrow(days[di - 1], 'Fyrri æfing', '‹')}<div class="grow" style="text-align:center"><h2>${dayT}</h2><span class="sub">${dstr(day, true)}</span></div>${arrow(days[di + 1], 'Næsta æfing á eftir', '›')}</div>
+      ${next.map(x => bjjSession(x, x === todo, B)).join('')}${day === nextDate ? '<button class="btn block missbtn" data-act="missgo" data-k="g">Ég komst ekki á æfingu</button>' : nextDate ? '<button class="btn block" style="margin-top:12px" data-act="glday" data-v="">Aftur á næstu æfingu</button>' : ''}</div>${glOld(B, today)}` : `<div class="card"><h2>${B.sessions.length ? 'Prógrammið er búið' : 'Ekkert glímuprógram enn'}</h2><div class="sub">${B.sessions.length ? 'Allar lotur eru að baki.' : 'Þjálfarinn á eftir að setja það inn.'}</div></div>`}
     ${bar}
     ${B.steps?.length && (B.periods.length || B.info?.length) ? '<h2 class="h">Um prógrammið</h2>' : ''}
     ${B.periods.length ? `<div class="card"><h2>Fyrirkomulag</h2><div class="sub">${esc(B.sub)}</div>
