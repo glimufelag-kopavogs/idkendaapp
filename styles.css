@@ -508,3 +508,7 @@ details.lg { scroll-margin-top: 12px; }
 .dayb { position: relative; }
 .daycam { position: absolute; right: -6px; bottom: -5px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: var(--paper); border: 2px solid var(--paper); }
 .daycam .camic { width: 13px; height: 13px; } .wklegend .daycam { position: static; display: inline-grid; vertical-align: middle; margin-right: 4px; border: 0; width: 18px; height: 18px; }
+
+.late { color: var(--cond); font-style: normal; font-weight: 700; }
+.tgrow:has(.check[aria-pressed="false"]) input { color: var(--ink-2); }
+.ctstart.tg { margin-top: 8px; } .ctstart.tg .btn { font-variant-numeric: tabular-nums; }
