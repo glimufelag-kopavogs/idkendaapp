@@ -210,6 +210,9 @@ table.plan td:last-child { text-align: right; color: var(--ink-2); padding-left:
 .seg button { min-height: 40px; border: 0; border-radius: 999px; background: none; color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .h .hn { color: var(--ink-2); font-weight: 600; margin-left: 6px; }
+.lgmon > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; list-style: none; min-height: 44px; }
+.lgmon > summary .h { margin: 0; } .lgmon[open] > summary { margin-bottom: 4px; }
+.lgmon > summary::after { content: ''; flex: none; width: 9px; height: 9px; margin: 0 6px 4px 2px; border: solid var(--ink); border-width: 0 2px 2px 0; transform: rotate(45deg); } .lgmon[open] > summary::after { margin-bottom: -4px; transform: rotate(225deg); }
 details.lg summary { display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: center; }
 .lgdate { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 48px; border-radius: 12px; background: var(--paper-2); line-height: 1; }
 .lgdate b { font-size: 1.2rem; font-weight: 900; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }

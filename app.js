@@ -1322,11 +1322,12 @@ function viewLog() {
         <div class="sub" style="margin-top:8px">Þyngsta þyngd sem þú hefur skráð í hverri lyftu.</div>
         <ul class="list" style="margin-top:6px">${rest.map(l => `<li class="row between"><span>${esc(l.name)}</span><b style="font-variant-numeric:tabular-nums">${fmt(l.best)} kg</b></li>`).join('')}</ul></details>` : ''}`;
   } else {
-    const max = ui.fbOpen ? Math.max(shownMax, sessions.findIndex(x => x.id === ui.fbOpen) + 1) : shownMax, shown = sessions.slice(0, max), groups = [];
-    for (const x of shown) { const k = x.date.slice(0, 7); if (groups[groups.length - 1]?.k !== k) groups.push({ k, items: [] }); groups[groups.length - 1].items.push(x); }
-    body = weekCard() + missCard() + (tekkToday() && !ui.tekk ? '' : tekkCard()) + (groups.length ? '' : '<div class="card sub">Engin æfing skráð enn. Skráðu fyrstu æfinguna undir „Prógröm“.</div>') + groups.map(g => `<h2 class="h">${LMON[+g.k.slice(5) - 1]} ${g.k.slice(0, 4)} <span class="hn">${sessions.filter(x => x.date.startsWith(g.k)).length}</span></h2>
-      <div class="card"><ul class="list">${g.items.map(logRow).join('')}</ul></div>`).join('') +
-      (sessions.length > max ? `<button class="btn block" data-act="logmore">Sýna eldri æfingar (${sessions.length - max})</button>` : '');
+    // Fellilisti á hvern mánuð (17.12.2026): nýjasti mánuðurinn er opinn, hinir lokaðir þar til þeir eru opnaðir. Æfingar í lokuðum mánuði eru ekki teiknaðar.
+    const groups = [], lm = ui.logMon ||= {}, fbK = ui.fbOpen ? sessions.find(x => x.id === ui.fbOpen)?.date.slice(0, 7) : null; if (fbK) lm[fbK] = true;
+    for (const x of sessions) { const k = x.date.slice(0, 7); if (groups[groups.length - 1]?.k !== k) groups.push({ k, items: [] }); groups[groups.length - 1].items.push(x); }
+    body = weekCard() + missCard() + (tekkToday() && !ui.tekk ? '' : tekkCard()) + (groups.length ? '' : '<div class="card sub">Engin æfing skráð enn. Skráðu fyrstu æfinguna undir „Prógröm“.</div>') + groups.map((g, i) => { const op = lm[g.k] ??= i === 0;
+      return `<details class="lgmon" data-lm="${g.k}" ${op ? 'open' : ''}><summary><h2 class="h">${LMON[+g.k.slice(5) - 1]} ${g.k.slice(0, 4)} <span class="hn">${g.items.length}</span></h2></summary>
+      ${op ? `<div class="card"><ul class="list">${g.items.map(logRow).join('')}</ul></div>` : ''}</details>`; }).join('');
   }
   const n = hasProg || grs.length, tb = (v, t, on) => `<button data-act="logtab" data-v="${v}" aria-pressed="${!!on}">${t}</button>`;
   return head('Dagbók', esc(compNext())) + (n ? `<div class="seg logseg" role="group" aria-label="Velja sýn">${tb('aefingar', 'Æfingar', !prog && !grTab)}${hasProg ? tb('framfarir', 'Framfarir', prog) : ''}${grs.length ? tb('endurgjof', 'Endurgjöf', grTab) : ''}</div>` : '') +
@@ -2716,6 +2717,7 @@ const dragEnd = ev => {
 };
 document.addEventListener('pointerup', dragEnd); document.addEventListener('pointercancel', dragEnd);
 document.addEventListener('focusin', ev => { if (ev.target.matches('.field input')) ev.target.select(); });
+document.addEventListener('toggle', ev => { const k = ev.target.dataset?.lm; if (!k || !ui.logMon || ui.logMon[k] === ev.target.open) return; ui.logMon[k] = ev.target.open; if (ev.target.open) { ui.fbOpen = null; render(); } }, true);
 document.addEventListener('toggle', ev => { const w = ev.target.dataset?.pw; if (w != null && ev.target.open) ui.planWeek = +w; }, true);
 window.addEventListener('hashchange', () => { if (ST.gate) return; tab = location.hash.slice(1) || 'idag'; render(); });
 
