@@ -177,7 +177,7 @@ function autoLog() {                 // aðeins í eigin iðkendasýn; þjálfar
 }
 function openBar(coach) {            // föst lína yfir flipunum meðan æfing er opin og iðkandinn er annars staðar í appinu
   const cm = ui.condMedia;
-  if (!coach && cmActive(cm) && !(tab === 'program' && ui.condDay === cm.id)) { const day = condOf() && condDays(condOf()).find(x => x.id === cm.id);
+  if (!coach && cmActive(cm) && !(tab === 'program' && ui.condDay === cm.id)) { const day = condFind(cm.id)?.day;
     if (day) return `<div class="openbar"><button class="linkbtn grow" data-act="condgo"><i></i>${esc('Æfing ' + day.code + ' – ' + day.name)}<span class="sub"> · í gangi</span></button><button class="btn small primary" data-act="condfin">Ljúka</button></div>`; }
   const d = S.draft; if (coach || !draftLive(d) || (tab === 'program' && ui.lift === 'skra')) return '';
   return `<div class="openbar"><button class="linkbtn grow" data-act="opengo"><i></i>${esc(d.title)}<span class="sub"> · í gangi</span></button><button class="btn small primary" data-act="finish">Ljúka</button></div>`;
@@ -276,7 +276,12 @@ function auxSave(p) {
   localStorage.removeItem(d.k); ui.aux = null; persist(); track('aukaaefing', 'program'); toast('Æfing skráð 💪');
   tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0); render();
 }
-const condOf = () => cur().cond || (!ST.cloud ? DEMO_COND : null);   // utan skýsins (forskoðun) er sýnt sýnidæmi
+const condOf = () => condNow(cur().cond || (!ST.cloud ? DEMO_COND : null));   // utan skýsins (forskoðun) er sýnt sýnidæmi
+// Næsta þolprógram (17.12.2026): „naest“ bíður þar til start-dagurinn rennur upp. Þá tekur það við og það sem var í gangi fer í „eldra“ (safnið). Sama regla er í gagnagrunninum (thol_i_gildi).
+function condNow(C) { if (!C?.naest?.start || C.naest.start > iso(new Date())) return C; const { naest, ...gamla } = C; return { ...naest, eldra: gamla }; }
+const condChain = C => { const L = []; for (let x = C; x?.weeks && L.length < 20; x = x.eldra) L.push(x); return L; };   // prógrammið í gildi og svo safnið, nýjast fyrst
+function condFind(id) { for (const C of condChain(condOf())) { const day = condDays(C).find(x => x.id === id); if (day) return { C, day }; } return null; }   // líka í safninu: æfing sem var byrjað á fyrir skiptin
+const condAt = (C, m) => condChain(condNow(C)).find(x => !x.start || monOf(x.start) <= m) || null;   // prógrammið sem gilti vikuna sem byrjar mánudaginn m
 const condTest = d => !!d.test || /^próf/i.test(d.name || '') || /^PRÓF/.test(d.tip || '');   // prófæfing: merkt í prógramminu eða heitir Próf
 const condDays = C => C.weeks.flatMap(w => w.days.map(d => ({ ...d, week: w })));
 const condDone = () => new Set([...(condOf()?.before || []), ...S.sessions.filter(x => x.cond).map(x => x.condId)]);   // before = æfingar sem voru búnar áður en appið tók við
@@ -304,7 +309,7 @@ function condPend() {                // kallað þegar mynd bætist við eða fe
   cm.at = Date.now(); cmStore();
 }
 function condLog(auto) {             // skráir þolæfinguna sem bíður eins og hún stendur: úr línunni („Ljúka“) eða sjálfkrafa
-  const cm = ui.condMedia, C = condOf(), day = cm && C && condDays(C).find(x => x.id === cm.id); if (!day) return false;
+  const cm = ui.condMedia, day = cm && condFind(cm.id)?.day; if (!day) return false;
   if ($('#condpanel') && ui.condDay === cm.id) condPend();
   const res = { ...(cm.vals || {}) }; if (res.rpe != null && (res.rpe < 1 || res.rpe > 10)) delete res.rpe;
   const skjar = (cm.read || []).filter(x => cm.list.some(m => m.id === x.media));
@@ -388,7 +393,7 @@ function ctStart(C, d, at) { const segs = ctSegs(C, d); if (!segs) return; if (a
   try { ctAudio ||= new (window.AudioContext || window.webkitAudioContext)(); ctAudio.resume?.(); } catch {}
   ctStop(); CT = { id: d.id, segs, t0: at?.t0 ?? Date.now(), pause: at?.pause ?? null, pre: !!at?.pre, i: at ? ctPosOf(segs, at) : null, sec: null }; ctSave(); ctIv = setInterval(ctTick, 200); ctWake(); }
 const ctPosOf = (segs, at) => { let e = ((at.pause ?? Date.now()) - at.t0) / 1000, i = 0; while (i < segs.length && e >= segs[i].t) e -= segs[i++].t; return i; };
-function ctResume() { try { const v = JSON.parse(localStorage.getItem('gfk-klukka') || 'null'); if (!v || CT || v.who !== ST.me) return; const C = condOf(), d = C && condDays(C).find(x => x.id === v.id);
+function ctResume() { try { const v = JSON.parse(localStorage.getItem('gfk-klukka') || 'null'); if (!v || CT || v.who !== ST.me) return; const { C, day: d } = condFind(v.id) || {};
   if (!d || Date.now() - v.t0 > 3 * 3600e3) return localStorage.removeItem('gfk-klukka'); ctStart(C, d, v); } catch {} }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { ctWake(); ctTick(); } });
 function condTimer(C, d) {
@@ -438,12 +443,14 @@ function viewCond() {
   const done = condDone(), days = condDays(C), next = days.find(x => !done.has(x.id));
   const comp = C.comp?.date ? C.comp : S.plan?.comp, hasCd = false;   // mótið er það sama og í lyftingaplaninu nema þolprógrammið tilgreini annað
   const left = i => weeksLeft(C.start, i, comp.date);
-  return head('Þolæfingar', esc(C.title)) + `
+  const opin = ui.condDay && ui.condMedia?.id === ui.condDay && !days.some(x => x.id === ui.condDay) ? condFind(ui.condDay) : null;   // var í gangi þegar nýja prógrammið tók við
+  return head('Þolæfingar', esc(C.title)) + (opin ? `<div class="wk open">${condPanel(opin.C, ui.condDay)}</div>` : '') + `
     <div class="card"><div class="row between"><h2>Næsta æfing</h2><span class="sub">${days.filter(x => done.has(x.id)).length}/${days.length} búnar</span></div>
       ${next ? `<p style="margin:8px 0 0"><b>${esc(next.week.label)} · Æfing ${esc(next.code)}</b> · ${esc(next.name)}${condTest(next) && !/^próf/i.test(next.name) ? ' <span class="tag k-cond">Próf</span>' : ''}</p><div class="sub">${esc(next.main)} · RPE ${esc(next.rpe)} · ${esc(next.total)} í heild</div>
         <button class="btn primary block" style="margin-top:10px" data-act="condday" data-id="${esc(next.id)}" data-open="1">Opna æfinguna</button><button class="btn block missbtn" data-act="missgo" data-k="c">Ég komst ekki á æfingu</button>`
       : '<div class="sub" style="margin-top:6px">Prógrammið er búið. Vel gert.</div>'}
-      ${C.sub ? `<div class="sub" style="margin-top:10px">${esc(C.sub)}</div>` : ''}</div>
+      ${C.sub ? `<div class="sub" style="margin-top:10px">${esc(C.sub)}</div>` : ''}
+      ${C.naest ? `<div class="row between thnext"><span>Næsta prógram: <b>${esc(C.naest.title.split(' · ')[0])}</b></span><span class="sub">byrjar ${dstr(C.naest.start)}</span></div>` : ''}</div>
     <h2 class="h">${esc(C.title.split(' · ')[0])}</h2>
     <div class="weeks">${C.weeks.map((w, wi) => { const open = w.days.some(x => x.id === ui.condDay), n = hasCd ? left(wi) : null, cd = cdText(n, comp);
       return `<div class="${hasCd ? 'wkline' : ''}">${hasCd ? `<i class="wkcd" title="${esc(cd)}" aria-label="${esc(cd)}">${n >= 0 ? n : ''}</i>` : ''}<div class="wk ${w.days.some(x => x.id === next?.id) ? 'now' : ''} ${open ? 'open' : ''}"><div class="wkrow"><b class="pw">V${esc(w.n)}</b>
@@ -453,7 +460,13 @@ function viewCond() {
     ${(C.info || []).length ? `<h2 class="h">Gott að vita</h2><div class="card">${C.info.map(x => `<details class="ex"><summary><h3>${esc(x.title)}</h3></summary>
       ${x.note ? `<div class="sub" style="margin:6px 0">${esc(x.note)}</div>` : ''}
       ${x.rows ? `<div class="tblwrap"><table class="plan cinfo"><tr>${x.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr>${x.rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table></div>` : ''}
-      ${x.list ? `<ul class="clist">${x.list.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}</details>`).join('')}</div>` : ''}`;
+      ${x.list ? `<ul class="clist">${x.list.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}</details>`).join('')}</div>` : ''}${condOld(C)}`;
+}
+function condOld(C) {                // safnið: eldri þolprógrömm eins og skilið var við þau. Aðeins til að skoða.
+  const L = condChain(C).slice(1); if (!L.length) return '';
+  return `<h2 class="h">Eldri prógrömm</h2><div class="card">${L.map(E => { const D = condDays(E), log = new Map(S.sessions.filter(x => x.cond).map(x => [x.condId, x])), ok = d => log.has(d.id) || (E.before || []).includes(d.id);
+    return `<details class="ex thold"><summary class="row between"><h3>${esc(E.title.split(' · ')[0])}</h3><span class="sub">${D.filter(ok).length}/${D.length} búnar</span></summary>
+      <table class="plan">${D.map(d => { const x = log.get(d.id); return `<tr><td>V${esc(d.week.n)} ${esc(d.code)} · ${esc(d.name)}</td><td>${x ? `${dstr(x.date)}${condRes(x.res) ? ' · ' + esc(condRes(x.res)) : ''}` : ok(d) ? 'búin' : '<span class="sub">ekki gerð</span>'}</td></tr>`; }).join('')}</table></details>`; }).join('')}</div>`;
 }
 // Vikur frá viku nr. i í prógrammi (start = mánudagur fyrstu viku) fram að mótsviku. 0 = mótsvika.
 const monOf = d => { const x = new Date(d + 'T12:00'); return addDays(x, -((x.getDay() + 6) % 7)); };
@@ -1067,10 +1080,10 @@ function teamRow() {                 // ein lína í vikuspjaldinu, án nafna
 // Áætlað á móti kláruðu: hver almanaksvika ber saman fjölda æfinga í planinu (lyftingar + þol) og fjölda skráðra æfinga þá viku.
 // Ástæðan skiptir ekki máli: „komst ekki“ telst ekki klárað. Vikur áður en iðkandinn byrjaði að skrá eru ekki dæmdar.
 function follow(a, n = 8) {
-  const P = a.plan, C = a.cond || (!ST.cloud ? DEMO_COND : null), L = a.sessions.filter(x => !x.skipped), first = L.reduce((m, x) => x.date < m ? x.date : m, '9'), m0 = monday(new Date()), bef = new Set(C?.before || []);
+  const P = a.plan, C = a.cond || (!ST.cloud ? DEMO_COND : null), L = a.sessions.filter(x => !x.skipped), first = L.reduce((m, x) => x.date < m ? x.date : m, '9'), m0 = monday(new Date()), bef = new Set(condChain(condNow(C)).flatMap(x => x.before || []));
   const wkOf = (X, m) => X?.start && X.weeks ? X.weeks[Math.round((m - monOf(X.start)) / 6048e5)] : null;
   return Array.from({ length: n }, (_, k) => { const m = addDays(m0, -7 * (n - 1 - k)), a0 = iso(m), a1 = iso(addDays(m, 7)), W = L.filter(x => x.date >= a0 && x.date < a1);
-    const lw = wkOf(P, m), cw = wkOf(C, m), lp = lw?.days.length || 0, cp = cw?.days.length || 0;
+    const lw = wkOf(P, m), cw = wkOf(condAt(C, m), m), lp = lw?.days.length || 0, cp = cw?.days.length || 0;
     const ld = W.filter(x => !x.cond && !x.aux).length, cd = W.filter(x => x.cond).length + (cw?.days.filter(d => bef.has(d.id)).length || 0);
     const plan = lp + cp, done = Math.min(ld, lp) + Math.min(cd, cp), now = k === n - 1;
     return { mon: a0, plan, done, now, short: !now && (!L.length || a1 > first) && done < plan ? plan - done : 0 }; });
@@ -1890,14 +1903,14 @@ document.addEventListener('click', async ev => {
   if (act === 'condcancel') { const cm = ui.condMedia;
     if (cmLive(cm) && !confirm('Hætta við þessa þolæfingu?\n\nTölur og myndir sem þú settir inn eyðast.')) return;
     cm?.list.forEach(m => mediaDel(m.id)); ui.condMedia = null; cur().condDraft = null; ui.condDay = null; persist(); return render(); }
-  if (act === 'ctgo') { const C = condOf(), d = condDays(C).find(x => x.id === t.dataset.id); ctStart(C, d); const el = t.closest('.ctstart'); if (el) el.outerHTML = condTimer(C, d); else render(); ctTick(); return; }
+  if (act === 'ctgo') { const { C, day: d } = condFind(t.dataset.id); ctStart(C, d); const el = t.closest('.ctstart'); if (el) el.outerHTML = condTimer(C, d); else render(); ctTick(); return; }
   if (act === 'ctpause' && CT) { if (CT.pause) { CT.t0 += Date.now() - CT.pause; CT.pause = null; ctAudio?.resume?.(); ctWake(); } else { CT.pause = Date.now(); ctLock?.release?.().catch(() => {}); } ctSave(); ctTick(); return; }
   if (act === 'ctskip' && CT) { const { i } = ctPos(), part = CT.segs[i]?.part; let j = i + 1;
     if (part === 'Byrjun' || part === 'Upphitun') { ctPre(CT); const r = CT.segs.findIndex(x => x.part === 'Aðalhluti') - 1; if (i < r) j = r; }   // beint í aðalhluta: fyrst 15 sek til að koma sér á hjólið
     CT.t0 = (CT.pause ?? Date.now()) - CT.segs.slice(0, j).reduce((a, x) => a + x.t, 0) * 1000; ctSave(); ctTick(); return; }
-  if (act === 'ctend' && CT) { if (!CT.done && !confirm('Hætta og núllstilla klukkuna?')) return; const id = CT.id, C = condOf(), d = condDays(C).find(x => x.id === id), el = document.getElementById('ctbox'); ctStop(); if (el && d) el.outerHTML = condTimer(C, d); else render(); return; }
+  if (act === 'ctend' && CT) { if (!CT.done && !confirm('Hætta og núllstilla klukkuna?')) return; const id = CT.id, { C, day: d } = condFind(id) || {}, el = document.getElementById('ctbox'); ctStop(); if (el && d) el.outerHTML = condTimer(C, d); else render(); return; }
   if (act === 'condday') { const cm = cmSync();   // vörn: ekki opna aðra þolæfingu meðan önnur er hálfskráð
-    if (cm && cm.id !== t.dataset.id && cmLive(cm)) { const dd = condOf() && condDays(condOf()).find(x => x.id === cm.id); return alert(`Þú átt eftir að ljúka ${dd ? 'Æfingu ' + dd.code + ' – ' + dd.name : 'þolæfingu'}.\n\nLjúktu henni fyrst eða hættu við hana. Hún er á línunni neðst.`); }
+    if (cm && cm.id !== t.dataset.id && cmLive(cm)) { const dd = condFind(cm.id)?.day; return alert(`Þú átt eftir að ljúka ${dd ? 'Æfingu ' + dd.code + ' – ' + dd.name : 'þolæfingu'}.\n\nLjúktu henni fyrst eða hættu við hana. Hún er á línunni neðst.`); }
     ui.condDay = ui.condDay === t.dataset.id && !t.dataset.open ? null : t.dataset.id; render(); $('#condpanel')?.closest('.wk')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   if (act === 'delcondmedia') {      // aðeins myndareiturinn er teiknaður upp á nýtt, svo tölurnar sem búið er að slá inn haldist
     const L = ui.condMedia?.list || [], i = L.findIndex(m => m.id === t.dataset.id);
@@ -1906,7 +1919,7 @@ document.addEventListener('click', async ev => {
     return;
   }
   if (act === 'condsave') {
-    const C = condOf(), day = condDays(C).find(x => x.id === t.dataset.id), date = $('#conddate').value, res = {};
+    const day = condFind(t.dataset.id).day, date = $('#conddate').value, res = {};
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > iso(new Date())) return toast('Veldu gilda dagsetningu');
     document.querySelectorAll('[data-cond]').forEach(el => { const v = el.value.trim(); if (v) res[el.dataset.cond] = el.dataset.cond === 'time' ? v : num(v); });
     if (res.rpe != null && (res.rpe < 1 || res.rpe > 10)) return toast('Hversu erfitt á að vera á bilinu 1–10');

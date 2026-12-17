@@ -486,3 +486,5 @@ table.use td:not(:first-child), table.use th:not(:first-child) { text-align: rig
 .grsee { margin: 12px 0; }
 .grsee > summary { display: inline-flex; list-style: none; cursor: pointer; }
 .grsee > summary::-webkit-details-marker { display: none; }
+
+.thnext { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line, #ddd); }
