@@ -56,10 +56,16 @@ const nextDay = () => allDays()[nextIndex()] || null;
 const pDays = () => S.plan.weeks.flatMap(w => w.days);
 const progStartOf = day => { const D = pDays(), i = D.findIndex(d => d.id === day?.id); if (i < 0) return null; for (let j = i; j > 0; j--) if (D[j].nytt === true || D[j].vigtun === true) return D[j]; return D[0]; };
 const isStart = id => !!id && progStartOf({ id })?.id === id;
-// Vigtun vantar: prógrammið er með línur sem miðast við líkamsþyngd en engin vigtun er skráð í því. Þá er beðið um hana í næstu æfingu.
-const bwMissing = id => { const st = progStartOf({ id }); if (!st) return false; const D = pDays(), i = D.indexOf(st); let j = D.findIndex((d, k) => k > i && (d.nytt === true || d.vigtun === true)); if (j < 0) j = D.length;
-  const seg = D.slice(i, j); return seg.some(d => d.items.some(it => it.ref === 'líkamsþyngd')) && !S.sessions.some(x => x.bw != null && seg.some(d => d.id === x.dayId)); };
-const bwDay = id => isStart(id) || bwMissing(id);   // vigtun: aðeins í fyrstu æfingu nýs prógramms (ákvörðun Eiðs 15.12.2026)
+// Líkamsþyngd er skráð EINU SINNI í hverju prógrammi: þegar iðkandinn byrjar í appinu og svo í byrjun hvers nýs prógramms (Eiður 15. og 17.12.2026).
+// Komin þyngd í prógramminu (eða síðan fyrsta æfing þess var skráð) = aldrei spurt aftur fyrr en næsta prógramm byrjar.
+const progSeg = id => { const st = progStartOf({ id }); if (!st) return []; const D = pDays(), i = D.indexOf(st), j = D.findIndex((d, k) => k > i && (d.nytt === true || d.vigtun === true)); return D.slice(i, j < 0 ? D.length : j); };
+const segSes = id => { const ids = new Set(progSeg(id).map(d => d.id)); return S.sessions.filter(x => !x.skipped && x.dayId && ids.has(x.dayId)).sort((a, b) => a.date.localeCompare(b.date)); };
+const bwDay = id => { if (!id || !progSeg(id).length) return false; const L = segSes(id); return !S.sessions.some(x => x.bw != null && (L.includes(x) || (L.length && x.date >= L[0].date))); };
+const bwOk = v => v >= 20 && v <= 250;
+const bwForm = (id, later) => `<div class="row" style="gap:10px;margin-top:12px"><label class="field grow"><input inputmode="decimal" id="bwnow" placeholder="${(w => w != null ? 'síðast ' + fmt(w) : '')(lastBw())}" aria-label="Líkamsþyngd, kíló"><span>kg</span></label>
+  <button class="btn small primary" style="min-height:46px" data-act="bwsave" data-id="${esc(id)}">Vista</button></div>${later ? '<button class="linkbtn" data-act="bwlater" style="margin-top:8px">Seinna</button>' : ''}`;
+const bwCard = () => { const id = nextDay()?.id, L = id && bwDay(id) ? segSes(id) : []; return L.length ? `<div class="card"><div class="row between"><h2>Líkamsþyngd</h2><span class="sub">einu sinni í prógrammi</span></div>${bwForm(L[L.length - 1].id)}</div>` : ''; };   // gleymdist í fyrstu æfingu: skráð hér, fylgir síðustu æfingu prógrammsins
+const bwGate = x => head('Líkamsþyngd', 'einu sinni í hverju prógrammi') + `<div class="card"><h2>Æfingin er skráð 💪</h2><div class="sub">Hvað ertu mörg kíló?</div>${bwForm(x.id, true)}</div>`;
 
 function lastFor(name) {
   for (const s of [...S.sessions].sort((a, b) => b.date.localeCompare(a.date))) {
@@ -528,6 +534,7 @@ function viewLiftWeeks() {
   all.forEach(x => { k += x.w.days.length; last[x.blk] = k - 1; });
   const PW = byProgWeek(all.filter(x => last[x.blk] >= ni)), hasCd = false;   // klárað prógram hverfur héðan, æfingarnar eru áfram í dagbókinni
   return head('Lyftingar', esc(S.plan.title)) + `
+    ${bwCard()}
     ${!live && days.length ? '' : `<div class="card"><div class="row between"><h2>Í dag</h2><span class="row" style="gap:10px"><span class="sub">${dstr(iso(new Date()), true)}</span>${live ? '<button class="xbtn" data-act="liftdrop" aria-label="Taka æfinguna af deginum" title="Taka æfinguna af deginum">×</button>' : ''}</span></div>
       ${live ? `<p style="margin:8px 0 0"><b>${esc(live.title)}</b></p>
         <div class="sub">${live.entries.length} ${live.entries.length === 1 ? 'æfing' : 'æfingar'} · ekki búið að ljúka</div>
@@ -556,7 +563,7 @@ function liftPanel(id) {             // felligluggi undir vikunni: æfingin sem 
       <div class="row between"><h3>${esc(day.title)}</h3><button class="linkbtn" data-act="liftday" data-id="${esc(id)}" aria-label="Loka æfingunni" style="padding:0">Loka</button></div>
       <div class="sub">Vika ${vdOf(day)?.[0] ?? progWeeks().find(x => x.w.n === w.n)?.pw ?? esc(w.n)} · dagur ${dayNo(day, nr - 1)}</div>
       ${w.note ? `<div class="note">${esc(w.note)}</div>` : ''}
-      ${isStart(day.id) ? '<div class="note">Nýtt prógram: skráðu líkamsþyngdina þína með þessari æfingu.</div>' : bwMissing(day.id) ? '<div class="note">Líkamsþyngdina vantar. Skráðu hana með þessari æfingu, þá reiknast aukaæfingarnar.</div>' : ''}
+      ${bwDay(day.id) && !segSes(day.id).length ? '<div class="note">Skráðu líkamsþyngdina þína með þessari æfingu. Aðeins einu sinni í hverju prógrammi.</div>' : ''}
       ${maxLocked(day) ? (progStartOf(day).id === day.id ? '<div class="note"><b>Max-æfing.</b> Þyngsta settið sem þú skráir í hverri max-lyftu verður maxið þitt. Þyngdirnar í prógramminu reiknast út frá því.</div>'
         : `<div class="note"><b>Þyngdirnar vantar.</b> Þær koma inn þegar þú hefur tekið max-æfinguna í byrjun prógrammsins og skráð maxið þitt.</div>`) : ''}
       ${was && was.date === iso(new Date()) ? '<div class="note">Þú skráðir þessa æfingu í dag. Ef þú opnar hana aftur breytir þú sömu færslu.</div>' : was ? `<div class="note">Þú kláraðir þessa æfingu ${dstr(was.date, true).replace(/\.$/, '')}.</div>` : ''}
@@ -898,6 +905,7 @@ function sesEditForm(E) {
   return `<div class="sesedit">
     <label class="row" style="gap:10px"><span class="sub">Dagsetning</span>
       ${dateField('data-ed="date"', E.date)}</label>
+    ${'bw' in E ? `<label class="row bwrow"><span class="sub">Líkamsþyngd</span><span class="field"><input inputmode="decimal" data-ed="bw" value="${fmt(E.bw)}" aria-label="Líkamsþyngd, kíló"><span>kg</span></span></label>` : ''}
     ${E.res ? `<div class="edrow" style="grid-template-columns:repeat(2,1fr)">${COND_F.map(([k, l, u, m]) => `<label class="field"><input inputmode="${m}" data-ed="res" data-rk="${k}" value="${esc(k === 'time' ? E.res[k] || '' : fmt(E.res[k]))}" aria-label="${l}"><span>${l}</span></label>`).join('')}</div>` : ''}
     ${E.reason != null ? `<label class="sub" for="edreason" style="display:block;margin-top:12px">Ástæða</label><textarea id="edreason" data-ed="reason">${esc(E.reason)}</textarea>` : ''}
     ${(E.entries || []).map((e, i) => `<div class="ex">
@@ -1814,6 +1822,7 @@ function render() {
   if (!ui.uppAsk && !ui.uppChk && !ST.gate && !coach && !acting() && !draftLive(S.draft) && !CT) {
     const x = S.sessions.filter(q => uppMissing(q).length).sort((a, b) => b.date.localeCompare(a.date))[0];
     if (x) { ui.uppAsk = x.id; ui.uppRe = true; } else ui.uppChk = true; }
+  if (ui.bwAsk) { const x = !coach && !acting() ? S.sessions.find(q => q.id === ui.bwAsk) : null; if (x && bwDay(x.dayId)) { $('#view').innerHTML = bwGate(x); $('#tabs').innerHTML = ''; return; } ui.bwAsk = null; }
   if (ui.uppAsk) { const x = !coach && !acting() ? S.sessions.find(q => q.id === ui.uppAsk) : null; if (x && uppMissing(x).length) { $('#view').innerHTML = uppGate(x); $('#tabs').innerHTML = ''; return; } ui.uppAsk = null; }
   if (!coach && !ST.gate && !ui.fbLater && !draftLive(S.draft) && !CT && !cmLive(ui.condMedia)) { const L = fbNew(); if (L.length) { $('#view').innerHTML = fbGate(L[0], L.length); $('#tabs').innerHTML = ''; hydrateGr(); return; } }
   $('#view').innerHTML = (acting() ? `<div class="note coach" style="margin:0 0 12px">Þú sérð appið eins og <b>${esc(cur().profile.name)}</b> sér það. Það sem þú skráir vistast á þann iðkanda. Ýttu á „Hætta“ neðst til að fara til baka.</div>` : '') + (!coach && tab === 'program' ? coachCard() : '') + (!coach && ST.cloud && tab === 'program' ? noticeCard('new') : '') + VIEWS[tab]() + openBar(coach);
@@ -2023,11 +2032,15 @@ document.addEventListener('click', async ev => {
     const media = d.media || [];
     if (!entries.length && !media.length) return toast('Hakaðu við sett eða bættu við mynd');
     if (d.rpe == null && !acting()) { if (!(tab === 'program' && ui.lift === 'skra')) { tab = 'program'; ui.prog = 'lyftingar'; ui.pickDay = d.key || null; ui.lift = 'skra'; history.replaceState(null, '', '#program'); render(); } return rpeAsk(); }
-    if (d.bw == null && bwDay(d.dayId) && !confirm('Líkamsþyngdina vantar. Hún er skráð í byrjun á nýju prógrammi.\n\nLjúka æfingunni án hennar?')) return;
     const sv = sesPut({ id: 's-' + Date.now(), date: d.date, dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), ...(d.rpe != null ? { rpe: d.rpe } : {}), ...uppOf(d, entries), entries, media, seen: acting() });
+    if (!acting() && sv.dayId && bwDay(sv.dayId)) ui.bwAsk = sv.id;   // æfingin er vistuð; svo er spurt um þyngdina, ef hún vantar
     const nyMax = maxFromSession(sv); if (!acting() && uppMissing(sv).length) { ui.uppAsk = sv.id; ui.uppRe = false; }   // æfingin er vistuð; næst er spurt um myndböndin sem vantar   // það sem þjálfari skráir sjálfur telst skoðað
     S.draft = null; ui.pickDay = null; ui.lift = null; ui.liftDay = null; persist(); toast(nyMax.length ? 'Max skráð. Þyngdirnar í prógramminu eru komnar inn.' : 'Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0);
   }
+  if (act === 'bwlater') { ui.bwAsk = null; window.scrollTo(0, 0); return render(); }
+  if (act === 'bwsave') { const x = S.sessions.find(q => q.id === t.dataset.id), v = num($('#bwnow')?.value || ''); if (!x) return;
+    if (!bwOk(v)) return toast('Skrifaðu þyngdina í kílóum, t.d. 62,5');
+    x.bw = v; x.edited = new Date().toISOString(); ui.bwAsk = null; persist(); toast('Líkamsþyngd skráð'); window.scrollTo(0, 0); return render(); }
   if (act === 'uppgl' || act === 'uppglall') { const x = S.sessions.find(q => q.id === t.dataset.id); if (!x?.upp) return;
     for (const n of act === 'uppgl' ? [t.dataset.ex] : uppMissing(x)) if (x.upp[n] && !uppVid(x, n).length) x.upp[n].g = true;
     if (!uppMissing(x).length && ui.uppAsk) { ui.uppAsk = null; toast('Skráð'); window.scrollTo(0, 0); } persist(); return render(); }
@@ -2140,7 +2153,7 @@ document.addEventListener('click', async ev => {
       x.coach = { text, date: iso(new Date()) }; toast('Athugasemd send'); }
     x.seen = true;
   }
-  if (act === 'sesedit') { const x = S.sessions.find(q => q.id === t.dataset.id); ui.editSes = JSON.parse(JSON.stringify(x.skipped ? { id: x.id, date: x.date, reason: x.reason || '' } : x.cond ? { id: x.id, date: x.date, note: x.note || '', res: x.res || {} } : { id: x.id, date: x.date, note: x.note || '', entries: x.entries })); }
+  if (act === 'sesedit') { const x = S.sessions.find(q => q.id === t.dataset.id); ui.editSes = JSON.parse(JSON.stringify(x.skipped ? { id: x.id, date: x.date, reason: x.reason || '' } : x.cond ? { id: x.id, date: x.date, note: x.note || '', res: x.res || {} } : { id: x.id, date: x.date, note: x.note || '', entries: x.entries, ...(x.bw != null ? { bw: x.bw } : {}) })); }
   if (act === 'bjjuntick') {        // glímuæfing úr dagbókinni: hakið tekið af í glímuprógramminu
     if (!confirm('Taka hakið af þessari glímuæfingu?')) return;
     const own = cur().bjjOwn, B = [own, own?.only ? null : S.bjj][+t.dataset.b]; if (!B) return;
@@ -2159,8 +2172,9 @@ document.addEventListener('click', async ev => {
     }
     const entries = E.entries.filter(e => e.name.trim()).map(e => ({ ...e, name: e.name.trim() }));
     if (!entries.length && !x.media?.length) return toast('Æfingin þarf að hafa minnst eina lyftu');
-    const was = JSON.stringify([x.date, x.note || '', x.entries]), now = JSON.stringify([E.date, E.note, entries]);
-    if (was !== now) { x.date = E.date; x.note = E.note; x.entries = entries; x.edited = new Date().toISOString(); delete x.auto; maxFromSession(x); toast('Breytingar vistaðar'); }
+    if ('bw' in E && !bwOk(E.bw)) return toast('Skrifaðu þyngdina í kílóum, t.d. 62,5');
+    const was = JSON.stringify([x.date, x.note || '', x.entries, x.bw ?? null]), now = JSON.stringify([E.date, E.note, entries, E.bw ?? x.bw ?? null]);
+    if (was !== now) { x.date = E.date; x.note = E.note; x.entries = entries; if ('bw' in E) x.bw = E.bw; x.edited = new Date().toISOString(); delete x.auto; maxFromSession(x); toast('Breytingar vistaðar'); }
     ui.editSes = null;
   }
   if (act === 'del') { if (!confirm('Eyða þessari æfingu úr dagbókinni?\n\nEkki er hægt að taka það til baka. Þjálfarinn fær að vita að æfingunni var eytt.')) return; if (ui.editSes?.id === t.dataset.id) ui.editSes = null; S.sessions.find(s => s.id === t.dataset.id)?.media?.forEach(m => mediaDel(m.id));
@@ -2284,6 +2298,7 @@ document.addEventListener('input', ev => {
   if (t.dataset.ed) {                      // reitur í „Breyta æfingu“ í dagbók; vistast ekki fyrr en ýtt er á „Vista breytingar“
     const E = ui.editSes, f = t.dataset.ed, e = E.entries?.[+t.dataset.i];
     if (f === 'date' || f === 'note' || f === 'reason') E[f] = t.value;
+    else if (f === 'bw') E.bw = num(t.value);
     else if (f === 'res') E.res[t.dataset.rk] = t.dataset.rk === 'time' ? t.value.trim() : num(t.value);
     else if (f === 'name' || f === 'txt') e[f] = t.value;
     else if (f === 'n') { const n = Math.round(num(t.value) || 0); if (n >= 1 && n <= 30) e.sets = Array.from({ length: n }, () => ({ ...e.sets[0] })); }
