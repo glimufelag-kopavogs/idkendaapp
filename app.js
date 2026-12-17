@@ -277,6 +277,7 @@ function viewAux(p) {
       ${p.sub ? `<div class="sub" style="margin-top:6px">${esc(p.sub)}</div>` : ''}
       ${p.note ? `<div class="note" style="white-space:pre-line">${esc(p.note)}</div>` : ''}</div>
     <div class="card"><h2>Skrá æfingu</h2><div class="sub">Fylltu út æfingarnar sem þú tókst. Hinar mega vera tómar.</div>`) + `
+      ${T ? tgTimer(p) : ''}
       <label class="row" style="margin:10px 0${T ? ' 12px' : ''};gap:10px"><span class="sub">Dagsetning</span>${dateField('data-ax="date"', d.date)}</label>
       ${T ? `<div class="row between" style="margin-bottom:10px"><span class="sub">Hakaðu við það sem þú tókst.</span><button class="linkbtn" data-act="tgall" data-id="${esc(p.id)}" style="flex:none">${p.items.every(it => tgOk(d, it)) ? 'Taka hök af' : 'Haka við allar'}</button></div>` : ''}
       ${p.items.map((it, i) => { const v = d.v[it.name] || {}, last = auxLast(p, it.name), mine = d.media.filter(m => m.ex === it.name), goal = it.type === 'timi' ? auxGoal(p, it) : null, up = hasUpp(it) ? it.upptaka : null, vids = mine.some(m => m.kind === 'video');
@@ -287,7 +288,7 @@ function viewAux(p) {
           ${(t => t ? `<div class="sub" style="margin-top:4px">${esc(t)}</div>` : '')(T ? tgNote(it) : it.note)}
           ${up ? `<div class="uppinfo${vids ? ' ok' : ''}" style="margin-left:0">${CAM} <b>${vids ? 'Myndband komið ✓' : 'Taktu upp'}</b>${uppTxt(up) ? ' · ' + esc(uppTxt(up)) : ''}</div>` : ''}
           ${mediaGrid(mine, true, null, 'delauxmedia')}
-          ${T && it.type !== 'timi' ? tgTimer(p, it, i) + fields(it, i) : `<div class="edrow" style="grid-template-columns:repeat(2,1fr);margin-top:8px">${it.type === 'timi' ? f(`data-ax="min" data-i="${i}"`, v.min, 'mín', 'decimal') : f(`data-ax="n" data-i="${i}"`, v.n, 'sett') + (auxSek(it) ? f(`data-ax="sek" data-i="${i}"`, v.sek, 'sek') : f(`data-ax="reps" data-i="${i}"`, v.reps, 'endurt.'))}</div>`}</div>`; }).join('')}
+          ${T && it.type !== 'timi' ? fields(it, i) : `<div class="edrow" style="grid-template-columns:repeat(2,1fr);margin-top:8px">${it.type === 'timi' ? f(`data-ax="min" data-i="${i}"`, v.min, 'mín', 'decimal') : f(`data-ax="n" data-i="${i}"`, v.n, 'sett') + (auxSek(it) ? f(`data-ax="sek" data-i="${i}"`, v.sek, 'sek') : f(`data-ax="reps" data-i="${i}"`, v.reps, 'endurt.'))}</div>`}</div>`; }).join('')}
       ${T ? '' : `<div data-auxbox>${rpeRow(d.rpe)}</div>`}
       <label class="sub" for="axnote" style="display:block;margin-top:14px">Athugasemd til þjálfara</label>
       <textarea id="axnote" data-ax="note" placeholder="Hvernig gekk? Eitthvað sem þjálfarinn á að vita?">${esc(d.note)}</textarea>
@@ -398,12 +399,18 @@ function ctSide(C, rx, part, k) {     // upphitun og lok úr töflu prógrammsin
   const segs = out.length && out.reduce((a, x) => a + x.t, 0) === tot ? out : [{ t: tot, l: row[1] }];
   return segs.map(x => ({ t: x.t, k, l: part, lota: x.l.charAt(0).toUpperCase() + x.l.slice(1), part }));
 }
-// Sama klukka á teygjunum (17.12.2026): ein æfing í einu, id = tg|prógram|númer æfingar. „Á hvora hlið“: tíminn tvisvar og 10 sek til að skipta.
-const tgTime = (p, it) => auxSek(it) ? tgVal(p, it, auxDraft(p).v[it.name]).sek || tgGoal(it) : tgGoal(it);
-function tgSegs({ p, it }) { const t = tgTime(p, it); if (!t) return null; const work = lota => ({ t, k: 'work', l: it.name, lota, part: 'Teygja' });
-  return [{ t: 10, k: 'ready', l: 'Tilbúinn', lota: it.name, part: 'Byrjun' }, ...(/hvor[na]? hlið/i.test(it.sr || '') ? [work('Fyrri hlið'), { t: 10, k: 'rest', l: 'Skiptu um hlið', lota: it.name, part: 'Teygja' }, work('Seinni hlið')] : [work(it.sr || '')])]; }
-function ctFind(id) { if (!/^tg\|/.test(id)) return condFind(id); const [, pid, i] = id.split('|'), p = auxOf().find(x => x.id === pid), it = p?.items[+i]; return it ? { C: null, day: { id, tg: { p, it, i: +i } } } : null; }
-function tgDone(id) { const { p, it, i } = ctFind(id)?.day.tg || {}; if (!it) return; (auxDraft(p).v[it.name] ||= {}).ok = true; auxStore(); document.querySelector(`[data-act="tgtick"][data-i="${i}"]`)?.setAttribute('aria-pressed', 'true'); }   // tíminn búinn: hakað við
+// Sama klukka á teygjunum (17.12.2026): ein stór klukka keyrir allar æfingarnar í röð, id = tg|prógram|allar. 15 sek á milli æfinga, 10 sek til að skipta um hlið eða á milli setta.
+const tgTime = (p, it) => it.type === 'timi' ? null : tgGoal(it) || (auxSek(it) ? tgVal(p, it, auxDraft(p).v[it.name]).sek : null);
+const tgRuns = it => { const m = /(\d+)(?:–\d+)?\s*(?:×|sett\b)/.exec(it.sr || ''), n = Math.min(m ? +m[1] : 1, 10), two = /hvor[na]? hlið/i.test(it.sr || ''), out = [];
+  for (let k = 1; k <= n; k++) for (const h of two ? ['Fyrri hlið', 'Seinni hlið'] : ['']) out.push([n > 1 ? `Sett ${k} af ${n}` : '', h].filter(Boolean).join(' · ')); return out; };
+function tgSegs({ p }) { const L = p.items.map((it, n) => ({ it, n, t: tgTime(p, it) })).filter(x => x.t), out = [];
+  L.forEach(({ it, n, t }, j) => { const R = tgRuns(it), pos = `${j + 1} af ${L.length}`, nx = L[j + 1] ? `Næst: ${L[j + 1].it.name}` : 'Síðasta æfingin';
+    out.push({ t: j ? 15 : 10, k: j ? 'rest' : 'ready', l: j ? `Næsta æfing · ${pos}` : `Tilbúinn · ${pos}`, lota: it.name, sr: it.sr || '', nx: '', n, part: 'Teygja' });
+    R.forEach((r, i) => { if (i) out.push({ t: 10, k: 'rest', l: /Seinni/.test(r) ? 'Skiptu um hlið' : 'Hvíld', lota: it.name, sr: r, nx, n, part: 'Teygja' });
+      out.push({ t, k: 'work', l: `Æfing ${pos}`, lota: it.name, sr: r || it.sr || '', nx, n, last: i === R.length - 1, part: 'Teygja' }); }); });
+  return out.length ? out : null; }
+function ctFind(id) { if (!/^tg\|/.test(id)) return condFind(id); const [, pid, i] = id.split('|'), p = auxOf().find(x => x.id === pid); return p && i === 'allar' ? { C: null, day: { id, tg: { p } } } : null; }
+function tgDone(id, n) { const { p } = ctFind(id)?.day.tg || {}, it = p?.items[n]; if (!it) return; (auxDraft(p).v[it.name] ||= {}).ok = true; auxStore(); document.querySelector(`[data-act="tgtick"][data-i="${n}"]`)?.setAttribute('aria-pressed', 'true'); }   // tíminn búinn: hakað við
 function ctSegs(C, d) { if (d.tg) return tgSegs(d.tg); const main = ctMain(d); if (!main) return null;
   const warm = ctSide(C, /^upphitun/i, 'Upphitun', 'warm'), cool = ctSide(C, /^(niðurl|lok|róleg)/i, 'Lok', 'cool');
   return [{ t: 10, k: 'ready', l: 'Tilbúinn', lota: 'Byrjar eftir smástund', part: 'Byrjun' }, ...warm, ...main, ...cool]; }
@@ -417,18 +424,20 @@ function ctPos() { let e = ((CT.pause ?? Date.now()) - CT.t0) / 1000, i = 0; whi
 function ctStop(keep) { clearInterval(ctIv); ctIv = null; ctLock?.release?.().catch(() => {}); ctLock = null; if (!keep) { CT = null; ctSave(); } }
 function ctTick() {
   if (!CT) return; const { i, left } = ctPos(), box = document.getElementById('ctbox'), seg = CT.segs[i];
-  if (i !== CT.i) { if (CT.i != null && !CT.pause) { if (!seg) [0, .25, .5].forEach(a => ctBeep(1320, .18, a)); else ctBeep(seg.k === 'work' ? 1320 : 660, .55); navigator.vibrate?.(seg && seg.k === 'work' ? [250, 80, 250] : 250); } CT.i = i; CT.sec = null; }
+  if (i !== CT.i) { if (CT.i != null && !CT.hopp) CT.segs.slice(CT.i, i).forEach(x => { if (x.last) tgDone(CT.id, x.n); }); CT.hopp = false;
+    if (CT.i != null && !CT.pause) { if (!seg) [0, .25, .5].forEach(a => ctBeep(1320, .18, a)); else ctBeep(seg.k === 'work' ? 1320 : 660, .55); navigator.vibrate?.(seg && seg.k === 'work' ? [250, 80, 250] : 250); } CT.i = i; CT.sec = null; }
   const sec = Math.ceil(left); if (seg && !CT.pause && sec <= 3 && sec >= 1 && sec !== CT.sec && seg.t > 4) { CT.sec = sec; ctBeep(880, .09); }
-  if (!seg) { ctStop(true); CT.done = true; ctSave(); if (/^tg\|/.test(CT.id)) tgDone(CT.id); }
+  if (!seg) { ctStop(true); CT.done = true; ctSave(); }
   if (!box || box.dataset.id !== CT.id) return;
   const nx = CT.segs[i + 1], tot = CT.segs.reduce((a, x) => a + x.t, 0), gone = tot - CT.segs.slice(i).reduce((a, x) => a + x.t, 0) + (seg ? seg.t - left : 0);
   box.dataset.k = seg ? seg.k : 'done';
   box.querySelector('.ctphase').textContent = seg ? seg.l : 'Búið';
   box.querySelector('.cttime').textContent = seg ? ctClock(left) : '0:00';
-  box.querySelector('.ctlota').textContent = seg ? seg.lota || '' : /^tg\|/.test(CT.id) ? 'Vel gert.' : 'Vel gert. Skráðu æfinguna hér fyrir neðan.';
-  box.querySelector('.ctnext').textContent = seg ? (nx ? `Næst: ${nx.l.toLowerCase()} ${ctClock(nx.t)}` : 'Síðasti kaflinn') + ` · ${ctClock(tot - gone)} eftir${/^tg\|/.test(CT.id) ? '' : ' af æfingunni'}` : '';
+  const tg = /^tg\|/.test(CT.id); if (tg) box.querySelector('.ctsr').textContent = seg ? seg.sr : '';
+  box.querySelector('.ctlota').textContent = seg ? seg.lota || '' : 'Vel gert. Skráðu æfinguna hér fyrir neðan.';
+  box.querySelector('.ctnext').textContent = seg && tg ? [seg.nx, `${ctClock(tot - gone)} eftir`].filter(Boolean).join(' · ') : seg ? (nx ? `Næst: ${nx.l.toLowerCase()} ${ctClock(nx.t)}` : 'Síðasti kaflinn') + ` · ${ctClock(tot - gone)} eftir af æfingunni` : '';
   const pb = box.querySelector('[data-act=ctpause]'), sb = box.querySelector('[data-act=ctskip]'), eb = box.querySelector('[data-act=ctend]');   // hnapparnir uppfærðir á staðnum: spjaldið er ekki teiknað upp á nýtt, svo það sem er komið í skráningarreitina helst
-  if (!seg) { pb?.remove(); sb?.remove(); if (eb) eb.textContent = 'Loka klukku'; } else { if (pb) pb.textContent = CT.pause ? 'Halda áfram' : 'Hlé'; if (sb) sb.textContent = /^tg\|/.test(CT.id) ? 'Áfram' : seg.part === 'Byrjun' || seg.part === 'Upphitun' ? 'Beint í aðalhluta' : 'Næsti kafli'; }
+  if (!seg) { pb?.remove(); sb?.remove(); box.querySelector('[data-act=ctback]')?.remove(); if (eb) eb.textContent = 'Loka klukku'; } else { if (pb) pb.textContent = CT.pause ? 'Halda áfram' : 'Hlé'; if (sb && !tg) sb.textContent = seg.part === 'Byrjun' || seg.part === 'Upphitun' ? 'Beint í aðalhluta' : 'Næsti kafli'; }
   box.querySelector('.ctbar i').style.width = (100 * gone / tot).toFixed(1) + '%';
 }
 function ctStart(C, d, at) { const segs = ctSegs(C, d); if (!segs) return; if (at?.pre) ctPre({ segs });
@@ -438,10 +447,14 @@ const ctPosOf = (segs, at) => { let e = ((at.pause ?? Date.now()) - at.t0) / 100
 function ctResume() { try { const v = JSON.parse(localStorage.getItem('gfk-klukka') || 'null'); if (!v || CT || v.who !== ST.me) return; const { C, day: d } = ctFind(v.id) || {};
   if (!d || Date.now() - v.t0 > 3 * 3600e3) return localStorage.removeItem('gfk-klukka'); ctStart(C, d, v); } catch {} }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { ctWake(); ctTick(); } });
-const tgTimer = (p, it, i) => tgTime(p, it) ? condTimer(null, { id: `tg|${p.id}|${i}`, tg: { p, it, i } }) : '';
+const tgTimer = p => condTimer(null, { id: `tg|${p.id}|allar`, tg: { p } });
 function condTimer(C, d) {
   const segs = ctSegs(C, d); if (!segs) return '';
-  if (d.tg && CT?.id !== d.id) return `<div class="ctstart tg"><button class="btn small" data-act="ctgo" data-id="${esc(d.id)}" aria-label="Ræsa klukku: ${esc(d.tg.it.name)}">▶ ${ctClock(tgTime(d.tg.p, d.tg.it))}${segs.length > 2 ? ' × 2' : ''}</button></div>`;
+  if (d.tg && CT?.id !== d.id) return `<div class="ctstart tg"><button class="btn primary block" data-act="ctgo" data-id="${esc(d.id)}">▶ Ræsa klukku</button><div class="sub" style="margin-top:6px">${new Set(segs.map(x => x.n)).size} æfingar í röð · ${ctClock(segs.reduce((a, x) => a + x.t, 0))} í allt</div></div>`;
+  if (d.tg) return `<div class="ctbox tg" id="ctbox" data-id="${esc(d.id)}" data-k="ready" role="timer" aria-live="off">
+    <div class="ctphase"></div><div class="ctlota"></div><div class="cttime">0:00</div><div class="ctsr"></div><div class="ctbar"><i></i></div><div class="ctnext"></div>
+    <div class="row" style="gap:8px;margin-top:12px">${CT.done ? '' : `<button class="btn" data-act="ctback" aria-label="Til baka">‹</button><button class="btn" data-act="ctpause" style="flex:1">${CT.pause ? 'Halda áfram' : 'Hlé'}</button><button class="btn" data-act="ctskip" aria-label="Áfram">›</button>`}</div>
+    <button class="linkbtn" data-act="ctend" style="margin-top:8px">${CT.done ? 'Loka klukku' : 'Hætta'}</button></div>`;
   const sum = p => segs.filter(x => x.part === p).reduce((a, x) => a + x.t, 0), parts = ['Upphitun', 'Aðalhluti', 'Lok'].filter(sum).map(p => `${p.toLowerCase()} ${ctClock(sum(p))}`).join(' · ');
   if (CT?.id !== d.id) return `<div class="ctstart"><button class="btn primary block" data-act="ctgo" data-id="${esc(d.id)}">Ræsa klukku</button><div class="sub" style="margin-top:6px">${esc(parts.charAt(0).toUpperCase() + parts.slice(1))}. Hljóðmerki við hverja lotu. Hafðu símann ólæstan.</div></div>`;
   const warm = !CT.done && CT.segs[ctPos().i]?.part !== 'Aðalhluti' && CT.segs[ctPos().i]?.part !== 'Lok';
@@ -1509,9 +1522,10 @@ const glBtn = (v, l, on) => `<button data-act="glsyn" data-v="${v}" aria-pressed
 function viewBjjOld(top) {
   const L = glOlds(), B = L.find(x => x.id === ui.glOld) || L[0], G = {}; bjjSet = ticks(B);
   B.sessions.forEach(x => (G[x.tag || 'Vika ' + x.week] ||= []).push(x));
-  const part = ([tag, list]) => { const p = B.periods.find(q => q[0].split(' · ')[0] === tag) || [tag, ''], m = p[1].match(/^(Vika [\d–-]+): (.*)$/s);
-    return `<details class="ex th"><summary class="row between"><span class="grow"><h3>${esc(p[0])}</h3><span class="sub">${m ? esc(m[1]) + ' · ' : ''}<span data-stn="${esc(list.map(sCode).join('\n'))}">${list.filter(x => bjjSet.has(sCode(x))).length}</span>/${list.length} kláraðar</span></span></summary>
-      ${p[1] ? `<p class="cap">${esc(m ? m[2] : p[1])}</p>` : ''}${list.map(x => bjjSession(x, false)).join('')}</details>`; };
+  const part = ([tag, list], i) => {   // litir beltaborðans, einn á hvern hluta
+    const p = B.periods.find(q => q[0].split(' · ')[0] === tag) || [tag, ''], m = p[1].match(/^(Vika [\d–-]+): (.*)$/s);
+    return `<details class="ex th fz fz${i % 5}"><summary class="row"><i class="fznr" aria-hidden="true">${i + 1}</i><span class="grow"><h3>${esc(p[0].split(' · ').slice(1).join(' · ') || p[0])}</h3><span class="sub">${m ? esc(m[1]) + ' · ' : ''}<span data-stn="${esc(list.map(sCode).join('\n'))}">${list.filter(x => bjjSet.has(sCode(x))).length}</span>/${list.length} kláraðar</span></span></summary>
+      <div class="fzin">${p[1] ? `<p class="cap">${esc(m ? m[2] : p[1])}</p>` : ''}${list.map(x => bjjSession(x, false)).join('')}</div></details>`; };
   return top + (L.length > 1 ? `<div class="chips" role="group" aria-label="Velja gamalt prógramm">${L.map(x => `<button class="chip" data-act="glold" data-v="${esc(x.id)}" aria-pressed="${x === B}">${esc(x.title)}</button>`).join('')}</div>` : '')
     + `<div data-old="${esc(B.id)}"><div class="card bjj steps"><div class="row between"><h2>${esc(B.title)}</h2><span class="tag">${esc(B.size)}</span></div><div class="sub" style="margin-bottom:12px">${esc(B.sub)}</div>${Object.entries(G).map(part).join('')}</div>${bjjBar(B, bjjSet)}</div>`;
 }
@@ -2121,10 +2135,12 @@ document.addEventListener('click', async ev => {
   if (act === 'ctgo') { const { C, day: d } = ctFind(t.dataset.id) || {}; if (!d) return; const old = CT; if (old && !old.done && old.id !== d.id && !confirm('Önnur klukka er í gangi. Hætta við hana?')) return;
     ctStart(C, d); const el = t.closest('.ctstart'); if (old || !el) render(); else el.outerHTML = condTimer(C, d); ctTick(); return; }
   if (act === 'ctpause' && CT) { if (CT.pause) { CT.t0 += Date.now() - CT.pause; CT.pause = null; ctAudio?.resume?.(); ctWake(); } else { CT.pause = Date.now(); ctLock?.release?.().catch(() => {}); } ctSave(); ctTick(); return; }
-  if (act === 'ctskip' && CT) { const { i } = ctPos(), part = CT.segs[i]?.part; let j = i + 1;
+  if (act === 'ctback' && CT) { const { i, left } = ctPos(), S0 = CT.segs, n = S0[i]?.n; if (n == null) return; let j = S0.findIndex(x => x.n === n); if (i === j && S0[i].t - left < 4 && j > 0) j = S0.findIndex(x => x.n === S0[j - 1].n);   // byrjun æfingarinnar, eða sú á undan ef hún er rétt að byrja
+    CT.hopp = j !== CT.i; CT.t0 = (CT.pause ?? Date.now()) - S0.slice(0, j).reduce((a, x) => a + x.t, 0) * 1000; CT.sec = null; ctSave(); ctTick(); return; }
+  if (act === 'ctskip' && CT) { CT.hopp = true; const { i } = ctPos(), part = CT.segs[i]?.part; let j = i + 1;
     if (part === 'Byrjun' || part === 'Upphitun') { ctPre(CT); const r = CT.segs.findIndex(x => x.part === 'Aðalhluti') - 1; if (i < r) j = r; }   // beint í aðalhluta: fyrst 15 sek til að koma sér á hjólið
     CT.t0 = (CT.pause ?? Date.now()) - CT.segs.slice(0, j).reduce((a, x) => a + x.t, 0) * 1000; ctSave(); ctTick(); return; }
-  if (act === 'ctend' && CT) { if (!CT.done && !/^tg\|/.test(CT.id) && !confirm('Hætta og núllstilla klukkuna?')) return; const id = CT.id, { C, day: d } = ctFind(id) || {}, el = document.getElementById('ctbox'); ctStop(); if (el && d) el.outerHTML = condTimer(C, d); else render(); return; }
+  if (act === 'ctend' && CT) { if (!CT.done && !confirm('Hætta og núllstilla klukkuna?')) return; const id = CT.id, { C, day: d } = ctFind(id) || {}, el = document.getElementById('ctbox'); ctStop(); if (el && d) el.outerHTML = condTimer(C, d); else render(); return; }
   if (act === 'condday') { const cm = cmSync();   // vörn: ekki opna aðra þolæfingu meðan önnur er hálfskráð
     if (cm && cm.id !== t.dataset.id && cmLive(cm)) { const dd = condFind(cm.id)?.day; return alert(`Þú átt eftir að ljúka ${dd ? 'Æfingu ' + dd.code + ' – ' + dd.name : 'þolæfingu'}.\n\nLjúktu henni fyrst eða hættu við hana. Hún er á línunni neðst.`); }
     ui.condDay = ui.condDay === t.dataset.id && !t.dataset.open ? null : t.dataset.id; render(); $('#condpanel')?.closest('.wk')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }

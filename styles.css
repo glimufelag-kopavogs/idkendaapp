@@ -520,3 +520,8 @@ details.lg { scroll-margin-top: 12px; }
 .dayhead { margin: 4px 0 14px; } .dayname { display: block; margin: 2px 0; }
 .daycard > summary::after { content: ''; flex: none; width: 9px; height: 9px; margin: 0 4px 4px 2px; border: solid var(--ink); border-width: 0 2px 2px 0; transform: rotate(45deg); } .daycard[open] > summary::after { margin-bottom: -4px; transform: rotate(225deg); }
 .dayhead h2 { margin: 0; font-size: 1.15rem; font-weight: 800; } .dayhead .sub { display: block; }
+.fz { --fz: #fffdf8; --fzt: #fff; --fzl: var(--ink); } .fz0 { --fzt: var(--ink); --fzl: var(--hair); } .fz1 { --fz: #1d4ed8; --fzl: #1d4ed8; } .fz2 { --fz: #6b2fb3; --fzl: #6b2fb3; } .fz3 { --fz: #6b4226; --fzl: #6b4226; } .fz4 { --fz: #131313; }
+.fz > summary { gap: 12px; } .fznr { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border: 2px solid var(--ink); border-radius: 50%; background: var(--fz); color: var(--fzt); font-style: normal; font-weight: 800; }
+.fzin { margin: 10px 0 8px 15px; padding-left: 16px; border-left: 4px solid var(--fzl); } .fzin > p:first-child { margin-top: 0; } .fzin .tag:not(.pr) { display: none; }
+.ctbox.tg { padding: 18px 14px 10px; } .ctbox.tg .ctlota { font-size: 1.45rem; font-weight: 800; line-height: 1.15; margin-top: 4px; min-height: 2.3em; display: grid; place-items: center; } .ctbox.tg .cttime { font-size: 6.4rem; letter-spacing: -.03em; } .ctbox.tg .ctsr { font-weight: 700; min-height: 1.45em; }
+.ctbox.tg .btn[aria-label] { width: 60px; padding-inline: 0; font-size: 1.4rem; line-height: 1; } .ctbox.tg[data-k=work] .linkbtn { color: #fff; } .ctbox.tg[data-k=done] .ctlota { min-height: 0; }
