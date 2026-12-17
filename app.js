@@ -685,6 +685,38 @@ async function hydrateGr() {
     } catch (e) { grCopy(); GVU.delete(key); if (el.isConnected) el.outerHTML = grFrame(id, el.dataset.t); }
   }
 }
+// Glímumyndbönd (17.12.2026): þau eru læst á Google-netfang hvers iðkanda og opnast því á Drive. Appið skráir opnun og tímann þar til iðkandinn kemur aftur í appið; það sér ekki spilunina sjálfa.
+const GM_K = 'gfk-glimumynd', GM_MAX = 2 * 36e5, gmA = v => grFile(v.url) ? ` data-gm="${esc(grFile(v.url))}"` : '';
+function gmBack() {                    // kominn aftur í appið: tíminn skráður einu sinni. Lengri fjarvera en tveir tímar segir ekkert um áhorf og er sleppt.
+  let w; try { w = JSON.parse(localStorage.getItem(GM_K) || 'null'); } catch { w = null; } if (!w) return;
+  const ms = Date.now() - w.t; if (ms < 3000) return; localStorage.removeItem(GM_K);
+  if (w.me === ST.me && ms <= GM_MAX) { track('glimumynd', w.id, { v: w.v, s: Math.round(ms / 1000) }); flushEv(); }
+}
+function gmOpen(id) {
+  if (!ST.cloud || acting() || S.mode === 'coach') return; gmBack();
+  const w = { id, v: Date.now().toString(36), t: Date.now(), me: ST.me }; localStorage.setItem(GM_K, JSON.stringify(w)); track('glimumynd', id, { v: w.v, s: 0 }); flushEv();
+}
+const gmLink = ev => { const a = ev.target.closest?.('a[data-gm]'); if (a && (ev.type === 'click' || ev.button === 1)) gmOpen(a.dataset.gm); };
+document.addEventListener('click', gmLink, true); document.addEventListener('auxclick', gmLink, true);
+document.addEventListener('pointerdown', ev => { if (!ev.target.closest?.('a[data-gm]')) gmBack(); }, true);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) gmBack(); }); window.addEventListener('focus', gmBack); window.addEventListener('pageshow', gmBack);
+function gmVids(B, out = {}) {         // öll myndbönd glímuprógramms: drive-auðkenni -> heiti
+  if (B && typeof B === 'object') { const id = typeof B.url === 'string' && B.title ? grFile(B.url) : ''; if (id) out[id] ||= { t: B.title, c: vCode(B) }; for (const v of Object.values(B)) if (v && typeof v === 'object') gmVids(v, out); }
+  return out;
+}
+const GMS = {}, loadGms = id => { if (GMS[id] !== undefined || !ST.cloud || !sky.gmViews) return; GMS[id] = null; sky.gmViews(id).then(x => { GMS[id] = x; if (ui.athlete === id || $(`[data-gms="${id}"]`)) render(); }).catch(() => { delete GMS[id]; }); };
+const gmTime = s => s < 60 ? 'innan við mínútu' : s < 3600 ? Math.round(s / 60) + ' mín.' : fmt(s / 3600) + ' klst.';
+function gmCard(a) {                   // þjálfari: hvaða glímumyndbönd iðkandinn hefur opnað og hakað við
+  const own = a.bjjOwn, P = [own, own?.only ? null : S.bjj].filter(Boolean), V = Object.assign({}, ...P.map(B => gmVids(B))), n = Object.keys(V).length; if (!n || !ST.cloud) return '';
+  const hak = new Set(P.flatMap(B => [...ticks(B, a)])), by = {};
+  for (const e of GMS[a.id] || []) { const x = by[e.stadur] ||= { v: {}, last: e.timi }; x.v[e.gogn?.v] = Math.max(x.v[e.gogn?.v] || 0, e.gogn?.s || 0); if (e.timi > x.last) x.last = e.timi; }
+  const rows = Object.entries(by).filter(([id]) => V[id]).sort((x, y) => y[1].last.localeCompare(x[1].last)), only = Object.entries(V).filter(([id, v]) => hak.has(v.c) && !by[id]), all = ui.gmAll ? rows : rows.slice(0, 5);
+  return `<div class="card" data-gms="${esc(a.id)}"><div class="row between"><h2>Glímumyndbönd</h2><span class="sub">${rows.length}/${n} opnuð</span></div>
+    ${GMS[a.id] ? (rows.length ? `<div class="sub">Tíminn frá því myndband er opnað þar til iðkandinn kemur aftur í appið.</div><ul class="list gmlist">${all.map(([id, x]) => { const t = Object.values(x.v), s = t.reduce((p, q) => p + q, 0);
+      return `<li class="row between"><span class="grow">${esc(V[id].t)}<br><span class="sub">opnað${t.length > 1 ? ` ${t.length} sinnum` : ''} · ${s ? gmTime(s) + (t.length > 1 ? ' samtals' : '') : 'tími óþekktur'} · ${dstr(x.last.slice(0, 10))}</span></span>${hak.has(V[id].c) ? '<span class="tag">✓ Horft</span>' : ''}</li>`; }).join('')}</ul>
+      ${rows.length > 5 ? `<button class="linkbtn" data-act="sh" data-v="gmAll">${ui.gmAll ? 'Sýna færri' : 'Sýna fleiri'}</button>` : ''}` : '<div class="sub">Ekkert myndband opnað úr appinu síðan skráning hófst 17. desember.</div>') : '<div class="sub">Sæki …</div>'}
+    ${GMS[a.id] && only.length ? `<div class="sub" style="margin-top:8px">${only.length === 1 ? 'Eitt myndband er hakað' : only.length + ' myndbönd eru hökuð'} án skráðrar opnunar. Hök frá því fyrir 17. desember teljast með.</div>` : ''}</div>`;
+}
 // Þjálfari: áhorf á greiningar. Hver spilun telst einu sinni, með hæsta hlutfallinu sem náðist.
 let GVS;
 const loadGvs = () => { if (GVS !== undefined || !ST.cloud || !sky.grViews) return; GVS = null; sky.grViews().then(x => { GVS = x; document.querySelectorAll('[data-gvs]').forEach(el => { el.innerHTML = gvRows(el.dataset.gvs); }); }).catch(() => { GVS = undefined; }); };
@@ -1304,7 +1336,7 @@ function bjjSession(x, open) {
   return `<details class="ex bjj" ${open ? 'open' : ''}>
     <summary class="row between"><span class="grow"><h3>${esc(x.title)}</h3><span class="sub">${esc(x.label)}</span></span><span class="tag pr" data-donetag ${bjjSet?.has(sCode(x)) ? '' : 'hidden'}>Kláruð</span><span class="tag ${x.tag ? '' : x.prog === 'k' ? 'kg' : 'bf'}">${x.tag ? esc(x.tag) : x.prog === 'k' ? 'K Guard' : 'Butterfly'}</span></summary>
     ${x.focus ? `<p>${esc(x.focus)}</p>` : ''}
-    ${x.watch.length ? `<div class="note"><b>${x.lite ? 'Horfa á fyrir æfinguna' : 'Horfa á fyrir lotuna'}</b><ul class="watch">${x.watch.map(v => `<li><a href="${esc(v.url)}" target="_blank" rel="noopener">${v.k ? esc(v.k) + ' · ' : ''}${esc(v.title)}</a>${bjjSet ? `<button class="chip seen" data-act="bjjtick" data-code="${esc(vCode(v))}" aria-pressed="${bjjSet.has(vCode(v))}">${bjjSet.has(vCode(v)) ? '✓ Horft' : 'Búinn að horfa'}</button>` : ''}</li>`).join('')}</ul></div>` : ''}
+    ${x.watch.length ? `<div class="note"><b>${x.lite ? 'Horfa á fyrir æfinguna' : 'Horfa á fyrir lotuna'}</b><ul class="watch">${x.watch.map(v => `<li><a href="${esc(v.url)}"${gmA(v)} target="_blank" rel="noopener">${v.k ? esc(v.k) + ' · ' : ''}${esc(v.title)}</a>${bjjSet ? `<button class="chip seen" data-act="bjjtick" data-code="${esc(vCode(v))}" aria-pressed="${bjjSet.has(vCode(v))}">${bjjSet.has(vCode(v)) ? '✓ Horft' : 'Búinn að horfa'}</button>` : ''}</li>`).join('')}</ul></div>` : ''}
     ${x.warm ? `<h4>Upphitun</h4><p>${esc(x.warm)}</p>` : ''}
     ${x.show ? `<h4>Sýning</h4><p>${esc(x.show)}</p>` : x.keys.length ? `<h4>${x.warm ? 'Tækni dagsins' : x.lite ? 'Mundu þetta' : 'Lyklar'}</h4><ol>${li(x.keys)}</ol>` : ''}
     ${x.drill ? `<h4>Dríll</h4><p>${esc(x.drill)}</p>` : ''}
@@ -1345,11 +1377,11 @@ function bjjBar(B, set) {
   const p = bjjProg(B, set);
   return `<div class="card bjjprog"><div class="row between"><h2>Framvinda</h2><b id="bjjn">${p.n}/${p.of} ${p.unit}</b></div>
     <div class="goal"><div class="bar"><i id="bjjbar" style="width:${pct(p.n, p.of)}%"></i></div>
-      <div class="row between"><span class="sub" id="bjjp">${pct(p.n, p.of)} % búið</span>${p.vof ? `<span class="sub" id="bjjv">Myndbönd: ${p.v}/${p.vof} horfð</span>` : ''}</div></div></div>`;
+      <div class="row between"><span class="sub" id="bjjp">${pct(p.n, p.of)} % búið</span>${p.vof ? `<span class="sub" id="bjjv">Myndbönd: ${p.v}/${p.vof} horfð</span>` : ''}</div></div>${Object.keys(gmVids(B)).length ? '<div class="sub" style="margin-top:8px">Þjálfarinn sér hvaða myndbönd þú opnar og hve lengi.</div>' : ''}</div>`;
 }
 let bjjSet = null;                   // hök prógrammsins sem verið er að teikna (null = engir hnappar)
 function viewBjjSteps(B, pick) {
-  const done = ticks(B), vid = v => `<a href="${esc(v.url)}" target="_blank" rel="noopener">${esc(v.title)}</a> <span class="sub">${esc(v.meta)}</span>`;
+  const done = ticks(B), vid = v => `<a href="${esc(v.url)}"${gmA(v)} target="_blank" rel="noopener">${esc(v.title)}</a> <span class="sub">${esc(v.meta)}</span>`;
   const box = (code, label) => `<button class="check tick" data-act="tick" data-code="${esc(code)}" aria-pressed="${done.has(code)}" aria-label="${esc(label)}">✓</button>`;
   return head('Glíma', esc(B.title)) + pick + bjjBar(B, done) + `
     <div class="card bjj"><details><summary class="row between"><span><h2>Svona virkar þetta</h2><span class="sub">${esc(B.sub)}</span></span><span class="tag">${esc(B.size)}</span></summary>
@@ -1730,6 +1762,7 @@ function viewAthlete(a) {
     <h2 class="h">Síðustu æfingar</h2>
     <div class="card"><ul class="list">${sessions.slice(0, ui.sesAll ? 30 : 5).map(x => coachSession(a, x, false)).join('') || '<li class="sub">Engar æfingar skráðar.</li>'}</ul>
       ${sessions.length > 5 ? `<button class="linkbtn" data-act="sh" data-v="sesAll">${ui.sesAll ? 'Sýna færri' : 'Sýna fleiri'}</button>` : ''}</div>
+    ${(x => x ? gmCard(x) : '')(ST.athletes.find(x => x.id === a.id))}
     ${(L => L.length ? `<div class="card"><h2>Heilsutékk</h2><div class="sub">Dagleg svör iðkandans, 1–5. Aðeins þú sérð þau.</div><table class="plan" style="margin-top:8px">${(ui.tekkAll ? L : L.slice(0, 3)).map(c => `<tr><td>${dstr(c.dags || c.vika, !!c.dags).replace(/\.$/, '')}${c.dags ? '' : ' (vika)'}</td><td${c.eymsli >= 4 || c.svefn <= 2 || c.orka <= 2 ? ' class="chg"' : ''}>${esc(tekkTxt(c))}</td></tr>`).join('')}</table>${L.length > 3 ? `<button class="linkbtn" data-act="sh" data-v="tekkAll">${ui.tekkAll ? 'Sýna færri' : 'Sýna fleiri'}</button>` : ''}</div>` : '')((ST.athletes.find(x => x.id === a.id)?.checkins || []).slice(-14).reverse())}
     <div class="card"><h2>Max-tölur</h2><div class="legend">${Object.entries(a.maxes).map(([k, v]) => `<span><span class="cap">${esc(k)}</span> <b style="color:var(--text)">${fmt(v)} kg</b></span>`).join('')}</div></div>
     ${cur ? `<div class="chips" role="group" aria-label="Velja lyftu">${names.map(n => `<button class="chip" data-act="ex" data-name="${esc(n)}" aria-pressed="${n === cur}">${esc(n)}</button>`).join('')}</div>
@@ -1861,7 +1894,7 @@ function render() {
   const badge = coach ? unseenCount() + (ui.changes || []).filter(c => c.nytt).length : 0;
   $('#tabs').innerHTML = tabs.map(([id, label, icon]) =>
     `<button ${id === 'skipta' ? 'data-act="mode"' : id === 'haetta' ? 'data-act="actstop"' : `data-tab="${id}"`} ${id === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>${label}${id === 'innsent' && badge ? `<i class="badge">${badge}</i>` : ''}</button>`).join('');
-  hydrateMedia(); hydrateGr(); if (coach) loadGvs();
+  hydrateMedia(); hydrateGr(); if (coach) loadGvs(); document.querySelectorAll('[data-gms]').forEach(el => loadGms(el.dataset.gms));
 }
 
 
@@ -2089,7 +2122,7 @@ document.addEventListener('click', async ev => {
   if (act === 'logtab') { ui.logTab = t.dataset.v; ui.fbOpen = null; window.scrollTo(0, 0); }
   if (act === 'logmore') ui.logMore = (ui.logMore || 20) + 30;
   if (act === 'mode') { S.mode = S.mode === 'coach' ? 'athlete' : 'coach'; tab = S.mode === 'coach' ? 'hopur' : 'eg'; ui.athlete = null; history.replaceState(null, '', '#' + tab); window.scrollTo(0, 0); }
-  if (act === 'ath') { ui.athlete = t.dataset.id; ui.exercise = null; ui.athSet = ui.sesAll = ui.tekkAll = false; window.scrollTo(0, 0); }
+  if (act === 'ath') { ui.athlete = t.dataset.id; ui.exercise = null; ui.athSet = ui.sesAll = ui.tekkAll = ui.gmAll = false; window.scrollTo(0, 0); }
   if (act === 'back') ui.athlete = null;
   if (act === 'group') ui.group = t.dataset.v || null;
   if (act === 'sh') { if (t.dataset.v === 'ntOpen' && ui.ntOpen) { ui.ntTitle = $('#nttitle')?.value || ''; ui.ntText = $('#nttext')?.value || ''; } ui[t.dataset.v] = !ui[t.dataset.v]; return render(); }   // opna eða loka hluta í þjálfarasýn
