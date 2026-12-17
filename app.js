@@ -147,10 +147,11 @@ const uppMissing = x => Object.keys(x.upp || {}).filter(n => !uppVid(x, n).lengt
 const uppOf = (d, entries) => { const o = {}; for (const e of d.entries || []) { const u = e.target?.upptaka; if (u && typeof u === 'object' && entries.some(x => x.name === e.name)) o[e.name] = { t: uppT(u), ...(e.target.pct ? { pct: e.target.pct } : {}) }; } return Object.keys(o).length ? { upp: o } : {}; };
 const uppItem = (x, name) => x.auxId ? (cur().auka || []).find(p => p.id === x.auxId)?.items?.find(it => it.name === name)?.upptaka || null : pDays().find(d => d.id === x.dayId)?.items.find(it => it.name === name)?.upptaka || null;
 const uppInput = (sid, name) => `<input type="file" accept="video/*" data-uppvid="${esc(sid)}" data-ex="${esc(name)}" hidden>`;
+const mMiss = new Set(), MISS_TXT = '<span class="chg">ekki komið úr síma iðkanda</span>';
 function uppState(m, own) {
   if (m.drive) return ST.role === 'thjalfari' ? `<a href="https://drive.google.com/file/d/${esc(m.drive)}/view" target="_blank" rel="noopener">Opna á Drive</a>` : 'komið til þjálfara ✓';
   if (!ST.cloud) return 'vistað í þessu tæki';
-  if (!own) return 'á leið á Drive';
+  if (!own) return `<span data-uppst="${esc(m.id)}">${mMiss.has(m.id) ? MISS_TXT : 'á leið á Drive'}</span>`;   // mMiss: skráin er ekki komin upp úr tæki iðkandans
   const u = sky.mediaUp(m.id);
   return u === 'fail' ? '<span class="chg">fór ekki upp</span> · <button class="linkbtn" data-act="upretry" style="padding:0">Reyna aftur</button>' : u === 'done' ? 'komið upp, á leið til þjálfara' : m.bitar ? `hleðst upp <span data-uppct="${esc(m.id)}">${sky.mediaPct(m.id) ?? 0} %</span> · hafðu appið opið` : 'hleðst upp…';
 }
@@ -792,6 +793,12 @@ function mediaGrid(media, removable, sid, delAct = 'delmedia', gr = null) {   //
       : (m.ex || m.text ? `<div class="mcap">${m.ex ? `<b>${esc(m.ex)}</b>` : ''}${m.ex && m.text ? '<br>' : ''}${esc(m.text || '')}</div>` : '')}${gr ? grBlock(m, gr) : ''}</div>`).join('')}</div>`;
 }
 const urls = new Map();
+function mediaGone(id) {             // skrá sem er hvorki í þessu tæki né í geymslunni. Hjá þjálfara þýðir það að hún er ekki komin upp úr tæki iðkandans.
+  const owner = ST.athletes.find(a => a.sessions.some(s => s.media?.some(m => m.id === id)));
+  if (!(ST.role === 'thjalfari' && owner && owner.id !== SELF)) return 'Skrá fannst ekki';
+  mMiss.add(id); document.querySelectorAll(`[data-uppst="${id}"]`).forEach(el => { el.innerHTML = MISS_TXT; });
+  return 'Ekki komið úr síma iðkanda';
+}
 async function hydrateMedia() {
   for (const el of document.querySelectorAll('.media[data-mid]:not([data-ready])')) {
     el.dataset.ready = '1';
@@ -804,7 +811,7 @@ async function hydrateMedia() {
       el.prepend(node);
     } catch (e) { const r = ST.cloud ? sky.mediaInfo(id) : null, vid = el.dataset.kind === 'video';   // flutt á Drive þjálfara eða eytt eftir 7 daga
       el.insertAdjacentHTML('afterbegin', r?.flutt ? (ST.role === 'thjalfari' && /^https:\/\/drive\.google\.com\//.test(r.drive_slod || '') ? `<a class="sub" href="${esc(r.drive_slod)}" target="_blank" rel="noopener">Opna á Drive</a>` : '<span class="sub">Geymt hjá þjálfara</span>')
-        : r?.eytt ? `<span class="sub">${vid ? 'Myndbandi' : 'Mynd'} eytt eftir 7 daga</span>` : `<span class="sub">${vid && ST.cloud && ST.athletes.some(a => a.sessions.some(s => s.media?.some(m => m.id === id && m.bitar))) ? 'Á leið á Drive' : 'Skrá fannst ekki'}</span>`); }
+        : r?.eytt ? `<span class="sub">${vid ? 'Myndbandi' : 'Mynd'} eytt eftir 7 daga</span>` : `<span class="sub">${vid && ST.cloud && ST.athletes.some(a => a.sessions.some(s => s.media?.some(m => m.id === id && m.bitar))) ? 'Á leið á Drive' : mediaGone(id)}</span>`); }
   }
 }
 const uniform = sets => sets.every(x => x.kg === sets[0].kg && x.reps === sets[0].reps && (x.sek ?? null) === (sets[0].sek ?? null));
