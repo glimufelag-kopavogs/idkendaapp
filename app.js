@@ -1639,6 +1639,11 @@ function planCard() {
     <div class="savebar"><button class="btn primary grow" data-act="pesave">Vista prógrammið</button><button class="btn" data-act="pecancel">Hætta við</button></div>`;
 }
 
+function maxRows(P) {               // max-tölur sem eiga við: þær sem eru skráðar og þær sem prógrammið reiknar út frá. Hnébeygja, bekkpressa og réttstöðulyfta aðeins þegar ekkert annað er til.
+  const refs = {}; for (const it of pDays().flatMap(d => d.items || [])) if (it.ref && it.pct && it.ref !== 'líkamsþyngd' && !(it.ref in P.maxes)) refs[it.ref] = null;
+  const o = { ...P.maxes, ...refs };
+  return Object.keys(o).length ? o : { 'hnébeygja': null, 'bekkpressa': null, 'réttstöðulyfta': null };
+}
 function viewMe() {
   const P = S.profile;
   return head(esc(P.name), ST.cloud && (ST.role !== 'thjalfari' || acting()) ? '' : esc(P.group)) + `
@@ -1646,7 +1651,7 @@ function viewMe() {
       <select id="mesel" data-me style="margin-top:6px">${[...ST.athletes].sort((a, b) => abc(a.profile.name, b.profile.name)).map(a => `<option value="${esc(a.id)}" ${a.id === cur().id ? 'selected' : ''}>${esc(a.profile.name)}</option>`).join('')}</select>
       <div class="sub" style="margin-top:6px">Í frumgerðinni velur þú iðkanda hér. Í alvöru útgáfunni ræður innskráningin.</div></div>`}
     <div class="card"><h2>Max-tölur</h2><div class="sub">Þyngdir í prógramminu reiknast út frá þessum tölum.</div>
-      ${Object.entries({ 'hnébeygja': null, 'bekkpressa': null, 'réttstöðulyfta': null, ...P.maxes }).map(([k, v]) => `<div class="set" style="grid-template-columns:1fr 110px"><span class="cap">${esc(k)}</span>
+      ${Object.entries(maxRows(P)).map(([k, v]) => `<div class="set" style="grid-template-columns:1fr 110px"><span class="cap">${esc(k)}</span>
         <label class="field"><input inputmode="decimal" data-max="${esc(k)}" value="${fmt(v)}" aria-label="Max í ${esc(k)}"><span>kg</span></label></div>`).join('')}
     </div>
     ${planCard()}
