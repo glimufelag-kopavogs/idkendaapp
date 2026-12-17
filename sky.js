@@ -95,6 +95,7 @@ export async function pushRemove(endpoint) { ok(await (await client()).from('pus
 export async function pushTest() { const r = await (await client()).functions.invoke('senda-aminningar', { body: { profa: true } }); if (r.error) throw r.error; return r.data; }
 export async function liftChanges() { return ok(await (await client()).rpc('lyftitimar_breytingar')) || []; }   // þjálfari: breytingar iðkenda á lyftingatímum
 export async function liftSeen(nr) { ok(await (await client()).rpc('lyftitimar_skodad', { p_nr: nr })); }
+export async function scoreboard(group, as) { return ok(await (await client()).rpc('stigatafla', { p_hopur: group, ...(as ? { p_sem: as } : {}) })); }   // stigatafla hóps: samtölur hvers og eins, engar æfingar
 export async function teamWeek() { return ok(await (await client()).rpc('hopur_vikan')); }   // samtölur Afrekshópsins þessa viku, án nafna
 export async function resetLogin(id) { return ok(await (await client()).rpc('endurstilla_innskraningu', { p_id: id })); }
 export async function signOut() { await (await client()).auth.signOut(); localStorage.removeItem(MODE_KEY); }
