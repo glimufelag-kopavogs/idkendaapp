@@ -485,7 +485,7 @@ function viewCond() {
   const C = condOf();
   if (!C?.weeks?.length) return head('Þolæfingar', '') + `<div class="card"><h2>Ekkert þolprógram enn</h2><div class="sub">Þjálfarinn á eftir að setja það inn. Það birtist hér þegar það er tilbúið.</div></div>`;
   const done = condDone(), days = condDays(C), next = days.find(x => !done.has(x.id));
-  const comp = C.comp?.date ? C.comp : S.plan?.comp, hasCd = false;   // mótið er það sama og í lyftingaplaninu nema þolprógrammið tilgreini annað
+  const comp = C.comp?.date ? C.comp : S.plan?.comp, hasCd = false, meet = meetLines(C.weeks.map((w, i) => i), C.start);   // mótið er það sama og í lyftingaplaninu nema þolprógrammið tilgreini annað
   const left = i => weeksLeft(C.start, i, comp.date);
   const opin = ui.condDay && ui.condMedia?.id === ui.condDay && !days.some(x => x.id === ui.condDay) ? condFind(ui.condDay) : null;   // var í gangi þegar nýja prógrammið tók við
   return head('Þolæfingar', esc(C.title)) + (opin ? `<div class="wk open">${condPanel(opin.C, ui.condDay)}</div>` : '') + `
@@ -496,10 +496,10 @@ function viewCond() {
       ${C.sub ? `<div class="sub" style="margin-top:10px">${esc(C.sub)}</div>` : ''}
       ${C.naest ? `<div class="row between thnext"><span>Næsta prógram: <b>${esc(C.naest.title.split(' · ')[0])}</b></span><span class="sub">byrjar ${dstr(C.naest.start)}</span></div>` : ''}</div>
     <h2 class="h">${esc(C.title.split(' · ')[0])}</h2>
-    <div class="weeks">${C.weeks.map((w, wi) => { const open = w.days.some(x => x.id === ui.condDay), n = hasCd ? left(wi) : null, cd = cdText(n, comp);
+    <div class="weeks">${meet(-1)}${C.weeks.map((w, wi) => { const open = w.days.some(x => x.id === ui.condDay), n = hasCd ? left(wi) : null, cd = cdText(n, comp);
       return `<div class="${hasCd ? 'wkline' : ''}">${hasCd ? `<i class="wkcd" title="${esc(cd)}" aria-label="${esc(cd)}">${n >= 0 ? n : ''}</i>` : ''}<div class="wk ${w.days.some(x => x.id === next?.id) ? 'now' : ''} ${open ? 'open' : ''}"><div class="wkrow"><b class="pw">V${esc(w.n)}</b>
       <span class="wkdays">${w.days.map(x => `<button class="dayb ${done.has(x.id) ? 'done' : x.id === next?.id ? 'next' : ''} ${x.id === ui.condDay ? 'sel' : ''} ${condTest(x) ? 'test' : ''}" data-act="condday" data-id="${esc(x.id)}" aria-expanded="${x.id === ui.condDay}" aria-label="Vika ${esc(w.n)}, æfing ${esc(x.code)}${condTest(x) ? ', próf' : ''}${done.has(x.id) ? ', búin' : x.id === next?.id ? ', næsta æfing' : ''}">${esc(x.code)}</button>`).join('')}</span></div>
-      ${open ? condPanel(C, ui.condDay) : ''}</div></div>`; }).join('')}</div>
+      ${open ? condPanel(C, ui.condDay) : ''}</div></div>${meet(wi)}`; }).join('')}</div>
     <details class="help wkhelp"><summary>Hvað þýða merkin?</summary><div class="wklegend sub"><span><i class="dayb sel"></i>Valin</span><span><i class="dayb next"></i>Næsta æfing</span><span><i class="dayb done"></i>Búin</span><span><i class="dayb"></i>Eftir</span>${days.some(condTest) ? '<span><i class="dayb test"></i>Próf</span>' : ''}${hasCd ? `<span><i class="wkcd">9</i>Vikur í ${esc(comp.name || 'mót')}</span>` : ''}</div></details>
     ${(C.info || []).length ? `<h2 class="h">Gott að vita</h2><div class="card">${C.info.map(x => `<details class="ex"><summary><h3>${esc(x.title)}</h3></summary>
       ${x.note ? `<div class="sub" style="margin:6px 0">${esc(x.note)}</div>` : ''}
@@ -532,7 +532,7 @@ function progWeeks() {
     const v = w.days.map(wkOf).filter(x => x != null), a = Math.min(...v), b = Math.max(...v);   // N í heitinu ræður; talið er aðeins ef það vantar
     const pw = !w.days.length ? '' : v.length ? (a === b ? `${a}` : `${a}–${b}`) : `${++c}`;
     const comp = ok ? comps.find(c => weeksLeft(P.start, i, c.date) >= 0) || null : null;
-    return { w, name: nm[i], first, pw, blk, comp, left: comp ? weeksLeft(P.start, i, comp.date) : ok ? -1 : null }; });
+    return { i, w, name: nm[i], first, pw, blk, comp, left: comp ? weeksLeft(P.start, i, comp.date) : ok ? -1 : null }; });
 }
 // Framsetning: ein lína á hverja viku prógrammsins. Dagarnir raðast eftir „vika N, dagur M“ í heiti þeirra, óháð því hvernig planið er
 // geymt (þar getur ein vika náð yfir tvær eða staðið tóm). Tómar línur hverfa. Prógrömm án vikunúmera í heitum halda sinni röð.
@@ -549,7 +549,15 @@ function byProgWeek(rows) {
 }
 // Max-dagur í lyftingum: merktur í planinu, heitir MAX-PRÓF eða er með lyftu þar sem þyngdin/settin eru „max“ (t.d. „TÆKNILEGT MAX“, „Vinna upp í max“).
 const liftTest = d => !!d.test || /max-próf/i.test(d.title || '') || (d.items || []).some(it => /(^|\s)max($|\s)/i.test(`${it.w || ''} | ${it.sr || ''}`.replace(/\|/g, ' ')));
-const compMark = comp => `<span class="wkcomp" title="Mótsvika">${esc(comp?.name || 'Mót')}</span>`;   // heiti mótsins inni í kassa mótsvikunnar
+// Öll mót iðkandans, úr lyftingaplani og þolprógrammi, í tímaröð.
+const compsOf = () => { const P = S.plan || {}, seen = new Set(); return [...(P.comps?.length ? P.comps : P.comp ? [P.comp] : []), ...(condOf()?.comp ? [condOf().comp] : [])].filter(c => c?.date && !seen.has(c.date) && seen.add(c.date)).sort((a, b) => a.date.localeCompare(b.date)); };
+// Grönn lína á milli vikna þar sem mót er (ósk Eiðs 17.12.2026). idx = almanaksvika hverrar línu talin frá start; mót eftir síðustu viku fara neðst.
+function meetLines(idx, start) {
+  const today = iso(new Date()), at = {};
+  compsOf().forEach(c => { let k = -1; if (start) { const m = -weeksLeft(c.date, 0, start); idx.forEach((v, i) => { if (v <= m) k = i; }); } else k = idx.length - 1;
+    if (c.date < today && (k < 0 || !start)) return; (at[k] ||= []).push(c); });
+  return k => (at[k] || []).map(c => `<div class="wkmeet"><span><b>${esc(c.name || 'Mót')}</b> ${dstr(c.date)}</span></div>`).join('');
+}
 const cdText = (n, comp) => n == null || n < 0 ? '' : n === 0 ? `Mótsvika${comp?.name ? ' · ' + comp.name : ''}` : `${n} ${n === 1 ? 'vika' : 'vikur'} í ${comp?.name || 'mót'}`;
 // Lyftingar: yfirlit yfir allar vikur. Iðkandinn velur dag, skoðar æfinguna og bætir henni við daginn í dag.
 function viewLiftWeeks() {
@@ -558,7 +566,7 @@ function viewLiftWeeks() {
   const live = touched && (dr.key === 'frjals' || days.some(x => x.id === dr.key)) ? dr : null;
   const all = progWeeks(), ni = nextIndex(), last = {}; let k = 0;
   all.forEach(x => { k += x.w.days.length; last[x.blk] = k - 1; });
-  const PW = byProgWeek(all.filter(x => last[x.blk] >= ni)), hasCd = false;   // klárað prógram hverfur héðan, æfingarnar eru áfram í dagbókinni
+  const PW = byProgWeek(all.filter(x => last[x.blk] >= ni)), hasCd = false, meet = meetLines(PW.map(x => x.i), S.plan.start);   // klárað prógram hverfur héðan, æfingarnar eru áfram í dagbókinni
   return head('Lyftingar', esc(S.plan.title)) + `
     ${bwCard()}
     ${!live && days.length ? '' : `<div class="card"><div class="row between"><h2>Í dag</h2><span class="row" style="gap:10px"><span class="sub">${dstr(iso(new Date()), true)}</span>${live ? '<button class="xbtn" data-act="liftdrop" aria-label="Taka æfinguna af deginum" title="Taka æfinguna af deginum">×</button>' : ''}</span></div>
@@ -573,11 +581,11 @@ function viewLiftWeeks() {
         <button class="btn primary block" style="margin-top:10px" data-act="liftadd" data-id="${esc(nd.id)}">Opna æfinguna</button><button class="btn block missbtn" data-act="missgo" data-k="l">Ég komst ekki á æfingu</button>`
       : '<div class="sub" style="margin-top:6px">Prógrammið er búið. Vel gert.</div>'}</div>`; })()}
     <h2 class="h">${esc(PW[0]?.name || S.plan.title)}</h2>
-    <div class="weeks">${PW.map(({ w, name, first, pw, left, comp }, wi) => { const open = w.days.some(x => x.id === ui.liftDay), cd = cdText(left, comp);
+    <div class="weeks">${meet(-1)}${PW.map(({ w, name, first, pw, left, comp }, wi) => { const open = w.days.some(x => x.id === ui.liftDay), cd = cdText(left, comp);
       return `${first && wi ? `<h2 class="h newprog">${esc(name || 'Næsta prógram')}</h2>` : ''}
       <div class="${hasCd ? 'wkline' : ''}">${hasCd ? `<i class="wkcd" title="${esc(cd)}" aria-label="${esc(cd)}">${left >= 0 ? left : ''}</i>` : ''}<div class="wk ${w.days.some(x => x.id === next) ? 'now' : ''} ${open ? 'open' : ''}"><div class="wkrow"><b class="pw">${pw ? 'V' + pw : ''}</b>
       <span class="wkdays">${w.days.map((x, i) => `<button class="dayb ${done.has(x.id) ? 'done' : x.id === next ? 'next' : ''} ${x.id === ui.liftDay ? 'sel' : ''} ${liftTest(x) ? 'test' : ''}" data-act="liftday" data-id="${esc(x.id)}" aria-expanded="${x.id === ui.liftDay}" aria-label="Vika ${vdOf(x)?.[0] ?? pw}, dagur ${dayNo(x, i)}${liftTest(x) ? ', max' : ''}${dayUpp(x) ? ', taka upp' : ''}${done.has(x.id) ? ', búin' : x.id === next ? ', næsta æfing' : ''}">${dayNo(x, i)}${dayUpp(x) ? `<span class="daycam">${CAM}</span>` : ''}</button>`).join('')}</span></div>
-      ${open ? liftPanel(ui.liftDay) : ''}</div></div>`; }).join('')}</div>
+      ${open ? liftPanel(ui.liftDay) : ''}</div></div>${meet(wi)}`; }).join('')}</div>
     <details class="help wkhelp"><summary>Hvað þýða merkin?</summary><div class="wklegend sub"><span><i class="dayb sel"></i>Valin</span><span><i class="dayb next"></i>Næsta æfing</span><span><i class="dayb done"></i>Búin</span><span><i class="dayb"></i>Eftir</span>${PW.some(x => x.w.days.some(liftTest)) ? '<span><i class="dayb test"></i>Max</span>' : ''}${PW.some(x => x.w.days.some(dayUpp)) ? `<span><span class="daycam">${CAM}</span>Taka upp</span>` : ''}${hasCd ? `<span><i class="wkcd">9</i>Vikur í ${esc((c => c.length === 1 ? c[0] : 'næsta mót')([...new Set(PW.map(x => x.comp?.name).filter(Boolean))]) || 'mót')}</span>` : ''}</div></details>
     <button class="btn block ghost" style="margin-top:14px" data-act="liftfree">Frjáls æfing (utan prógramms)</button>`;
 }
@@ -672,8 +680,8 @@ function fbMark(x) {
   if (ST.cloud && sky.readFeedback) sky.readFeedback(x.id).catch(() => toast('Náði ekki að vista. Reyndu aftur.'));
 }
 function gmAuto(id) {                  // glíma: hakið „Horft“ sett í öllum prógrömmum iðkandans þar sem myndbandið er
-  const own = cur().bjjOwn, sh = own && (own.only || ui.bjj !== 'hopur') ? own : S.bjj; let n = 0;
-  for (const B of [own, own?.only ? null : S.bjj]) { if (!B?.sessions || B.kind === 'steps') continue;
+  const own = cur().bjjOwn, vo = $('[data-old]'), sh = (vo && glOldB(vo)) || (own && (own.only || ui.bjj !== 'hopur') ? own : S.bjj); let n = 0;
+  for (const B of [own, own?.only ? null : S.bjj, ...glOlds()]) { if (!B?.sessions || B.kind === 'steps') continue;
     const set = ticks(B), L = [...new Set(B.sessions.flatMap(x => x.watch || []).filter(v => grFile(v.url) === id).map(vCode))].filter(c => !set.has(c)); if (!L.length) continue;
     L.forEach(c => set.add(c)); saveTicks(B, set); n++; if (B === sh && $('#bjjn')) L.forEach(c => bjjPaint(B, set, c, true)); }
   if (n) toast('Myndbandið er merkt horft');
@@ -729,7 +737,7 @@ function gmVids(B, out = {}) {         // öll myndbönd glímuprógramms: drive
 const GMS = {}, loadGms = id => { if (GMS[id] !== undefined || !ST.cloud || !sky.gmViews) return; GMS[id] = null; sky.gmViews(id).then(x => { GMS[id] = x; if (ui.athlete === id || $(`[data-gms="${id}"]`)) render(); }).catch(() => { delete GMS[id]; }); };
 const gmTime = s => s < 60 ? 'innan við mínútu' : s < 3600 ? Math.round(s / 60) + ' mín.' : fmt(s / 3600) + ' klst.';
 function gmCard(a) {                   // þjálfari: hvaða glímumyndbönd iðkandinn hefur opnað og hakað við
-  const own = a.bjjOwn, P = [own, own?.only ? null : S.bjj].filter(Boolean), V = Object.assign({}, ...P.map(B => gmVids(B))), n = Object.keys(V).length; if (!n || !ST.cloud) return '';
+  const own = a.bjjOwn, P = [own, own?.only ? null : S.bjj, ...glOlds()].filter(Boolean), V = Object.assign({}, ...P.map(B => gmVids(B))), n = Object.keys(V).length; if (!n || !ST.cloud) return '';
   const hak = new Set(P.flatMap(B => [...ticks(B, a)])), by = {};
   for (const e of GMS[a.id] || []) { const x = by[e.stadur] ||= { v: {}, last: e.timi }; x.v[e.gogn?.v] = Math.max(x.v[e.gogn?.v] || 0, e.gogn?.s || 0); if (e.timi > x.last) x.last = e.timi; }
   const rows = Object.entries(by).filter(([id]) => V[id]).sort((x, y) => y[1].last.localeCompare(x[1].last)), only = Object.entries(V).filter(([id, v]) => hak.has(v.c) && !by[id]), all = ui.gmAll ? rows : rows.slice(0, 5);
@@ -1438,7 +1446,7 @@ const GL_K = 'gfk-glima-stada', GL_MIN = 90 * 6e4, GO_K = 'gfk-glima-opnud';
 const glOn = () => tab === 'program' && ui.prog === 'glima' && S.mode !== 'coach' && !ST.gate;
 const glGet = () => { const g = lsGet(GL_K); return g.me === ST.me && Date.now() - g.t < GL_MIN ? g : null; };
 const glKey = () => (cur().bjjOwn && (cur().bjjOwn.only || ui.bjj !== 'hopur') ? 'mitt' : 'hopur');
-function glSave(more = {}) { if (!glOn()) return; localStorage.setItem(GL_K, JSON.stringify({ ...(glGet() || { open: {} }), me: ST.me, t: Date.now(), bjj: ui.bjj || null, day: ui.bjjDay || null, syn: ui.glSyn || null, y: Math.round(window.scrollY), on: 1, ...more })); }
+function glSave(more = {}) { if (!glOn()) return; localStorage.setItem(GL_K, JSON.stringify({ ...(glGet() || { open: {} }), me: ST.me, t: Date.now(), bjj: ui.bjj || null, day: ui.bjjDay || null, syn: ui.glSyn || null, tp: ui.glTp || null, old: ui.glOld || null, y: Math.round(window.scrollY), on: 1, ...more })); }
 function glKeys() {                    // lykill á hvern fellikafla: heiti hans og kaflanna utan um hann
   const n = {}, K = new Map(), h = d => { const x = d.querySelector('summary'); return (x.querySelector('h2,h3')?.textContent || '') + '~' + (x.querySelector('.sub')?.textContent || ''); };
   document.querySelectorAll('#view details').forEach(d => { if (!d.querySelector('summary')) return; const up = d.parentElement.closest('details'); let k = (up ? K.get(up) : d.closest('[data-gday]') ? 'dagur' : glKey()) + '>' + h(d); n[k] = (n[k] || 0) + 1; if (n[k] > 1) k += '#' + n[k]; K.set(d, k); });
@@ -1483,13 +1491,34 @@ function glSteps(B, today) {
   const rest = B.sessions.filter(x => !used.has(x)), H = {}, gs = B === S.bjj ? [] : S.bjj?.steps || [];
   rest.forEach(x => { const st = byName && gs.find(q => q.title === x.block); if (st) (H[st.code] ||= [st, []])[1].push(x); });
   const fromG = gs.map(st => H[st.code]).filter(Boolean), left = rest.filter(x => !fromG.some(e => e[1].includes(x)));
-  return `${own.map(([, L], i) => card(name(i), L, true)).join('')}${fromG.length ? card('Með hópnum', fromG, false) : ''}
-    ${left.length ? `<div class="card bjj steps"><h2>Aðrar æfingar</h2>${line({ code: '', title: 'Utan þrepa' }, left, false, false)}</div>` : ''}`;
+  // Eitt spjald í einu, valið með hnöppum efst, svo seinna prógrammið (t.d. Butterfly) sé ekki neðst á síðunni (ósk Eiðs 17.12.2026).
+  const P = own.map(([, L], i) => [name(i), card(name(i), L, true)]);
+  if (fromG.length) P.push(['Með hópnum', card('Með hópnum', fromG, false)]);
+  if (left.length) P.push(['Aðrar æfingar', `<div class="card bjj steps"><h2>Aðrar æfingar</h2>${line({ code: '', title: 'Utan þrepa' }, left, false, false)}</div>`]);
+  const at = P.some(e => e[0] === ui.glTp) ? ui.glTp : P[0][0];
+  return (P.length > 1 ? `<div class="chips" role="group" aria-label="Velja prógramm">${P.map(e => `<button class="chip" data-act="gltp" data-v="${esc(e[0])}" aria-pressed="${e[0] === at}">${esc(e[0])}</button>`).join('')}</div>` : '')
+    + P.map(e => `<div data-tp="${esc(e[0])}" ${e[0] === at ? '' : 'hidden'}>${e[1]}</div>`).join('');
+}
+// Gömul prógrömm (ósk Eiðs 17.12.2026): liggja í S.bjj.gomul, ódagsett, og allir sjá þau. Hvert um sig heldur eigin hökum undir eigin id.
+const glOlds = () => S.bjj?.gomul || [];
+const glOldB = t => t.closest?.('[data-old]') && glOlds().find(x => x.id === t.closest('[data-old]').dataset.old);
+const glBtn = (v, l, on) => `<button data-act="glsyn" data-v="${v}" aria-pressed="${on}">${l}</button>`;
+function viewBjjOld(top) {
+  const L = glOlds(), B = L.find(x => x.id === ui.glOld) || L[0], G = {}; bjjSet = ticks(B);
+  B.sessions.forEach(x => (G[x.tag || 'Vika ' + x.week] ||= []).push(x));
+  const part = ([tag, list]) => { const p = B.periods.find(q => q[0].split(' · ')[0] === tag) || [tag, ''], m = p[1].match(/^(Vika [\d–-]+): (.*)$/s);
+    return `<details class="ex th"><summary class="row between"><span class="grow"><h3>${esc(p[0])}</h3><span class="sub">${m ? esc(m[1]) + ' · ' : ''}<span data-stn="${esc(list.map(sCode).join('\n'))}">${list.filter(x => bjjSet.has(sCode(x))).length}</span>/${list.length} kláraðar</span></span></summary>
+      ${p[1] ? `<p class="cap">${esc(m ? m[2] : p[1])}</p>` : ''}${list.map(x => bjjSession(x, false)).join('')}</details>`; };
+  return top + (L.length > 1 ? `<div class="chips" role="group" aria-label="Velja gamalt prógramm">${L.map(x => `<button class="chip" data-act="glold" data-v="${esc(x.id)}" aria-pressed="${x === B}">${esc(x.title)}</button>`).join('')}</div>` : '')
+    + `<div data-old="${esc(B.id)}"><div class="card bjj steps"><div class="row between"><h2>${esc(B.title)}</h2><span class="tag">${esc(B.size)}</span></div><div class="sub" style="margin-bottom:12px">${esc(B.sub)}</div>${Object.entries(G).map(part).join('')}</div>${bjjBar(B, bjjSet)}</div>`;
 }
 function viewBjj() {
   const own = cur().bjjOwn, showOwn = own && (own.only || ui.bjj !== 'hopur');
   const pick = own && !own.only ? `<div class="chips" role="group" aria-label="Velja glímuprógram"><button class="chip" data-act="bjjtab" data-v="mitt" aria-pressed="${showOwn}">Mitt prógram</button><button class="chip" data-act="bjjtab" data-v="hopur" aria-pressed="${!showOwn}">Hópurinn</button></div>` : '';
-  if (showOwn && own.kind !== 'dated') return own.kind === 'steps' ? viewBjjSteps(own, pick) : viewBjjOwn(own, pick);
+  const oldSeg = glOlds().length ? `<div class="seg logseg" role="group" aria-label="Velja sýn">${glBtn('dagatal', 'Prógrammið', true)}${glBtn('gomul', 'Gömul', false)}</div>` : '';
+  if (glOlds().length && ui.glSyn === 'gomul') { const dt = !(showOwn && own.kind !== 'dated'), C = showOwn ? own : S.bjj, th = dt && C.steps?.length;
+    return viewBjjOld(head('Glíma', 'Gömul prógrömm') + pick + `<div class="seg logseg" role="group" aria-label="Velja sýn">${glBtn('dagatal', dt ? 'Dagatal' : 'Prógrammið', false)}${th ? glBtn('threp', 'Þrepin', false) : ''}${glBtn('gomul', 'Gömul', true)}</div>`); }
+  if (showOwn && own.kind !== 'dated') return own.kind === 'steps' ? viewBjjSteps(own, pick + oldSeg) : viewBjjOwn(own, pick + oldSeg);
   const B = showOwn ? own : S.bjj;   // dagsett sérprógram (t.d. Pin Escapes) birtist eins og prógramm hópsins
   if (!B.sessions) return viewBjjDemo(B);
   const today = iso(new Date()), nextDate = B.sessions.find(x => x.date >= today)?.date;
@@ -1501,8 +1530,8 @@ function viewBjj() {
   if (!B.steps?.length) B.sessions.forEach(x => (months[x.date.slice(0, 7)] ||= []).push(x));
   const dated = list => list.map((x, i) => `${i === 0 || list[i - 1].date !== x.date ? `<div class="bjjdate ${x.date < today ? 'past' : ''}">${dstr(x.date, true)}${x.date === nextDate ? ' · næst' : ''}</div>` : ''}${bjjSession(x, false)}`).join('');
   // Tvær sýnir efst (ósk Eiðs 17.12.2026): dagatalið með æfingu dagsins og þrepin öll. Framvindan er undir.
-  const canT = !!(B.steps?.length && B.sessions.length), thr = canT && ui.glSyn === 'threp', sb = (v, l, on) => `<button data-act="glsyn" data-v="${v}" aria-pressed="${on}">${l}</button>`;
-  const seg = canT ? `<div class="seg logseg" role="group" aria-label="Velja sýn">${sb('dagatal', 'Dagatal', !thr)}${sb('threp', 'Þrepin', thr)}</div>` : '', bar = B.sessions.length ? bjjBar(B, bjjSet) : '';
+  const canT = !!(B.steps?.length && B.sessions.length), thr = canT && ui.glSyn === 'threp', old = glOlds().length;
+  const seg = canT || old ? `<div class="seg logseg" role="group" aria-label="Velja sýn">${glBtn('dagatal', 'Dagatal', !thr)}${canT ? glBtn('threp', 'Þrepin', thr) : ''}${old ? glBtn('gomul', 'Gömul', false) : ''}</div>` : '', bar = B.sessions.length ? bjjBar(B, bjjSet) : '';
   if (thr) return head('Glíma', esc(B.title)) + pick + seg + glSteps(B, today) + bar + '<div class="sub">Þjálfarinn setur glímuprógrammið. Því er ekki hægt að breyta hér.</div>';
   return head('Glíma', esc(B.title)) + pick + seg + `
     ${next.length ? `<div class="card" data-gday><div class="row between">${arrow(days[di - 1], 'Fyrri æfing', '‹')}<div class="grow" style="text-align:center"><h2>${dayT}</h2><span class="sub">${dstr(day, true)}</span></div>${arrow(days[di + 1], 'Næsta æfing á eftir', '›')}</div>
@@ -1948,7 +1977,7 @@ function render() {
   if (!ui.booted) { ui.booted = true; const f = new URLSearchParams(location.search).get('fjarvera');   // opnað úr áminningu: fjarveruformið með óskráðu æfingarnar valdar
     if (f != null && !ST.gate) { ui.miss = true; ui.missPre = f; tab = 'dagbok'; history.replaceState(null, '', location.pathname + '#dagbok'); }
     const g = f == null && !ST.gate && S.mode !== 'coach' && !acting() && ['idag', 'program', 'glima'].includes(tab) && !draftLive(S.draft) ? glGet() : null;
-    if (g?.on) { tab = 'program'; ui.prog = 'glima'; ui.bjj = g.bjj || undefined; ui.bjjDay = g.day; ui.glSyn = g.syn; ui.glY = g.y; history.replaceState(null, '', '#program'); } }
+    if (g?.on) { tab = 'program'; ui.prog = 'glima'; ui.bjj = g.bjj || undefined; ui.bjjDay = g.day; ui.glSyn = g.syn; ui.glTp = g.tp; ui.glOld = g.old; ui.glY = g.y; history.replaceState(null, '', '#program'); } }
   cmSync(); autoLog(); remSync(); maxSync(); ctResume();
   const coach = S.mode === 'coach', tabs = acting() ? TABS_ACT : coach ? TABS_COACH : TABS;
   if (!coach) {                                       // eldri slóðir: Í dag, Glíma og Mæting eru nú undir Prógröm og Ég
@@ -2356,7 +2385,7 @@ document.addEventListener('click', async ev => {
     return location.reload();
   }
   if (act === 'bjjtick') {          // klárað / búinn að horfa / viðmið náð: uppfært á staðnum svo æfingin haldist opin
-    const own = cur().bjjOwn, B = own && (own.only || ui.bjj !== 'hopur') ? own : S.bjj, set = ticks(B), code = t.dataset.code, on = !set.has(code);
+    const own = cur().bjjOwn, B = glOldB(t) || (own && (own.only || ui.bjj !== 'hopur') ? own : S.bjj), set = ticks(B), code = t.dataset.code, on = !set.has(code);
     on ? set.add(code) : set.delete(code);
     saveTicks(B, set); bjjSet = set;
     bjjPaint(B, set, code, on);
@@ -2372,8 +2401,15 @@ document.addEventListener('click', async ev => {
     d.querySelector('[data-count]').textContent = `${bits.filter(x => x.getAttribute('aria-pressed') === 'true').length}/${bits.length}`;
     return;
   }
-  if (act === 'bjjtab') { ui.bjj = t.dataset.v; ui.bjjDay = null; render(); glSave(); return; }
+  if (act === 'bjjtab') { ui.bjj = t.dataset.v; ui.bjjDay = null; if (ui.glSyn === 'gomul') ui.glSyn = null; render(); glSave(); return; }
   if (act === 'glday') { ui.bjjDay = t.dataset.v || null; render(); glSave(); return; }
+  if (act === 'gltp') {
+    ui.glTp = t.dataset.v;
+    document.querySelectorAll('[data-act=gltp]').forEach(e => e.setAttribute('aria-pressed', e.dataset.v === ui.glTp));
+    document.querySelectorAll('[data-tp]').forEach(e => { e.hidden = e.dataset.tp !== ui.glTp; });
+    glSave(); return;
+  }
+  if (act === 'glold') { ui.glOld = t.dataset.v; render(); glSave(); return; }
   if (act === 'glsyn') { ui.glSyn = t.dataset.v; render(); glSave(); return; }
   if (act === 'glall') { ui.glAll = true; return render(); }
   if (act === 'tgtick' || act === 'tgall') { const p = auxOf().find(x => x.id === t.dataset.id); if (!p) return; const d = auxDraft(p), all = act === 'tgall', L = all ? p.items : [p.items[+t.dataset.i]], on = all ? !p.items.every(it => tgOk(d, it)) : !tgOk(d, L[0]);
@@ -2390,7 +2426,7 @@ document.addEventListener('click', async ev => {
   }
   if (act === 'impbjj') {
     if (!confirm('Setja glímuprógrammið af tölvunni í skýið? Allir innskráðir iðkendur sjá það.')) return;
-    try { await sky.setBjj(LOCAL.bjj); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
+    try { await sky.setBjj({ ...LOCAL.bjj, ...(S.bjj.gomul ? { gomul: S.bjj.gomul } : {}) }); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
     return location.reload();
   }
   if (act === 'addath') {
