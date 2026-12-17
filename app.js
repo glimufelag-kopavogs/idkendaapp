@@ -1409,7 +1409,8 @@ function bjjPaint(B, set, code, on) {  // hak uppfært á skjánum án þess að
     if (code[0] === 's') { b.textContent = on ? '✓ Æfingin er kláruð' : 'Merkja æfinguna kláraða'; b.closest('details').querySelector('[data-donetag]').toggleAttribute('hidden', !on); } });
   const p = bjjProg(B, set); $('#bjjn').textContent = `${p.n}/${p.of} ${p.unit}`; $('#bjjbar').style.width = pct(p.n, p.of) + '%'; $('#bjjp').textContent = pct(p.n, p.of) + ' % búið';
   if ($('#bjjv')) $('#bjjv').textContent = `Myndbönd: ${p.v}/${p.vof} horfð`;
-  if ($('#bjjsteps')) $('#bjjsteps').textContent = `${B.steps.filter(st => set.has('t|' + st.code)).length}/${B.steps.length}`;
+  document.querySelectorAll('[data-stt]').forEach(e => { e.hidden = !set.has(e.dataset.stt); if (e.nextElementSibling?.matches('[data-now]')) e.nextElementSibling.hidden = !e.hidden; });
+  document.querySelectorAll('[data-stn]').forEach(e => { e.textContent = e.dataset.stn.split('\n').filter(c => set.has(c)).length; });
 }
 let bjjSet = null;                   // hök prógrammsins sem verið er að teikna (null = engir hnappar)
 function viewBjjSteps(B, pick) {
@@ -1419,14 +1420,14 @@ function viewBjjSteps(B, pick) {
     <div class="card bjj"><details><summary class="row between"><span><h2>Svona virkar þetta</h2><span class="sub">${esc(B.sub)}</span></span><span class="tag">${esc(B.size)}</span></summary>
       <ol>${B.how.map(x => `<li>${esc(x)}</li>`).join('')}</ol><div class="note">${esc(B.note)}</div></details></div>
     ${B.tracks.map(tr => `<h2 class="h">${esc(tr.title)}</h2><div class="sub" style="margin:4px 0 10px">${esc(tr.sub)}</div>
-      ${tr.steps.map(s => `<div class="card"><details data-step="${esc(s.code)}">
-        <summary class="row between"><span class="grow"><h2>${esc(s.code)} · ${esc(s.title)}</h2><span class="sub">${esc(s.focus)}</span></span><span class="tag" data-count>${s.bits.filter(b => done.has(b.code)).length}/${s.bits.length}</span></summary>
+      <div class="card steps">${tr.steps.map(s => `<details class="ex th" data-step="${esc(s.code)}">
+        <summary class="row between"><span class="grow"><h3>${esc(s.code)} · ${esc(s.title)}</h3><span class="sub">${esc(s.focus)}</span></span><span class="tag" data-count>${s.bits.filter(b => done.has(b.code)).length}/${s.bits.length}</span></summary>
         ${s.bits.map(b => `<div class="ex bjj"><div class="row between"><h3 class="grow">${esc(b.code)} · ${esc(b.title)}</h3>${box(b.code, b.title + ' búið')}</div>
           <p>▶ ${vid(b.video)}</p><ul>${b.keys.map(k => `<li>${esc(k)}</li>`).join('')}</ul>
           <div class="note"><b>Í glímu:</b> ${esc(b.game)}</div></div>`).join('')}
         <div class="ex bjj"><div class="row between"><span class="grow"><h3>Viðmið</h3><p style="margin-top:4px">${esc(s.goal)}</p></span>${box(s.code, 'Viðmið ' + s.code + ' náð')}</div>
           ${s.notes.map(([a, c]) => `<p class="sub"><b>${esc(a)}:</b> ${esc(c)}</p>`).join('')}</div>
-      </details></div>`).join('')}`).join('')}
+      </details>`).join('')}</div>`).join('')}
     ${B.extras.groups.length ? `<h2 class="h">Aukaarmar</h2><div class="sub" style="margin:-4px 0 10px">${esc(B.extras.sub)}</div>
       ${B.extras.groups.map(g => `<div class="card bjj"><details><summary class="row between"><h2>${esc(g.title)}</h2><span class="tag">${g.items.length} armar</span></summary>
         ${g.items.map(x => `<h4>${esc(x.title)}</h4><ul>${x.videos.map(v => `<li>${vid(v)}</li>`).join('')}</ul>`).join('')}</details></div>`).join('')}` : ''}
@@ -1436,8 +1437,8 @@ function viewBjjSteps(B, pick) {
 const GL_K = 'gfk-glima-stada', GL_MIN = 90 * 6e4, GO_K = 'gfk-glima-opnud';
 const glOn = () => tab === 'program' && ui.prog === 'glima' && S.mode !== 'coach' && !ST.gate;
 const glGet = () => { const g = lsGet(GL_K); return g.me === ST.me && Date.now() - g.t < GL_MIN ? g : null; };
-const glKey = () => (cur().bjjOwn && (cur().bjjOwn.only || ui.bjj !== 'hopur') ? 'mitt' : 'hopur') + '/' + (ui.bjjView || '');
-function glSave(more = {}) { if (!glOn()) return; localStorage.setItem(GL_K, JSON.stringify({ ...(glGet() || { open: {} }), me: ST.me, t: Date.now(), bjj: ui.bjj || null, view: ui.bjjView || null, day: ui.bjjDay || null, y: Math.round(window.scrollY), on: 1, ...more })); }
+const glKey = () => (cur().bjjOwn && (cur().bjjOwn.only || ui.bjj !== 'hopur') ? 'mitt' : 'hopur');
+function glSave(more = {}) { if (!glOn()) return; localStorage.setItem(GL_K, JSON.stringify({ ...(glGet() || { open: {} }), me: ST.me, t: Date.now(), bjj: ui.bjj || null, day: ui.bjjDay || null, y: Math.round(window.scrollY), on: 1, ...more })); }
 function glKeys() {                    // lykill á hvern fellikafla: heiti hans og kaflanna utan um hann
   const n = {}, K = new Map(), h = d => { const x = d.querySelector('summary'); return (x.querySelector('h2,h3')?.textContent || '') + '~' + (x.querySelector('.sub')?.textContent || ''); };
   document.querySelectorAll('#view details').forEach(d => { if (!d.querySelector('summary')) return; const up = d.parentElement.closest('details'); let k = (up ? K.get(up) : d.closest('[data-gday]') ? 'dagur' : glKey()) + '>' + h(d); n[k] = (n[k] || 0) + 1; if (n[k] > 1) k += '#' + n[k]; K.set(d, k); });
@@ -1463,6 +1464,28 @@ function glLast(B) {                   // ódagsett prógrömm: myndböndin sem 
   const V = gmVids(B), L = (lsGet(GO_K)[ST.me] || []).filter(id => V[id]).slice(0, 8); if (!L.length) return '';
   return `<div class="card bjj"><details open><summary class="row between"><h2>Síðast opnuð</h2><span class="tag">${L.length}</span></summary><ul class="watch">${L.map(id => `<li><a href="https://drive.google.com/file/d/${esc(id)}/view" data-gm="${esc(id)}" target="_blank" rel="noopener">${esc(V[id].t)}</a></li>`).join('')}</ul></details></div>`;
 }
+// Öll þrepin á einum stað (17.12.2026): ein lína á þrep, flokkuð eftir prógrammi. Æfing tilheyrir þrepi eftir heiti þess, annars eftir merki (t.d. „Þ1/Þ3 · nogi“).
+function glSteps(B, today) {
+  const St = B.steps || [], byName = St.some(st => B.sessions.some(x => x.block === st.title)), used = new Set();
+  const inSt = st => B.sessions.filter(x => byName ? x.block === st.title : String(x.tag || '').split(' · ')[0].split('/').includes(st.code)).map(x => (used.add(x), x));
+  const span = L => L[0].date === L.at(-1).date ? dstr(L[0].date) : `${dstr(L[0].date)} – ${dstr(L.at(-1).date)}`;
+  const dated = L => L.map((x, i) => `${i === 0 || L[i - 1].date !== x.date ? `<div class="bjjdate ${x.date < today ? 'past' : ''}">${dstr(x.date, true)}${x.date === today ? ' · í dag' : ''}</div>` : ''}${bjjSession(x, false)}`).join('');
+  const line = (st, L, now, tick) => `<details class="ex th${now ? ' now' : ''}"><summary class="row between"><span class="grow"><h3>${st.code ? esc(st.code) + ' · ' : ''}${esc(st.title)}</h3>
+      <span class="sub">${L.length ? `${span(L)} · <span data-stn="${esc(L.map(sCode).join('\n'))}">${L.filter(x => bjjSet.has(sCode(x))).length}</span>/${L.length} kláraðar` : esc(st.range || '')}</span></span>
+      ${tick ? `<span class="tag done" data-stt="${esc('t|' + st.code)}" ${bjjSet.has('t|' + st.code) ? '' : 'hidden'}>✓ Náð</span>` : ''}${now ? `<span class="tag pr" data-now ${tick && bjjSet.has('t|' + st.code) ? 'hidden' : ''}>Núna</span>` : ''}</summary>
+    ${st.focus ? `<p>${esc(st.focus)}</p>` : ''}
+    ${tick && st.goal ? `<div class="note row between"><span class="grow"><b>Viðmið:</b> ${esc(st.goal)}</span><button class="check tick" data-act="bjjtick" data-code="${esc('t|' + st.code)}" aria-pressed="${bjjSet.has('t|' + st.code)}" aria-label="${esc('Viðmið ' + st.code + ' náð')}">✓</button></div>` : ''}
+    ${dated(L)}</details>`;
+  const card = (title, list, tick) => { const nd = ([, L]) => L.find(x => x.date >= today)?.date || '9', now = list.filter(e => nd(e) !== '9').sort((a, b) => nd(a).localeCompare(nd(b)))[0]; return `<div class="card bjj steps"><div class="row between"><h2>${esc(title)}</h2><span class="tag">${list.length} þrep</span></div>${list.map(e => line(e[0], e[1], e === now, tick)).join('')}</div>`; };
+  const G = {}; St.forEach(st => (G[st.code.replace(/[\s\d]+$/, '')] ||= []).push([st, inSt(st)]));
+  const own = Object.entries(G), parts = String(B.title).split(' + '), name = i => own.length === 1 ? B.title : parts.length === own.length ? parts[i] : own[i][0];
+  // Æfingar sem fylgja þrepum hópsins (jólaæfingar í sérprógrammi): heiti þrepanna sótt í prógramm hópsins. Viðmiðin eru merkt þar.
+  const rest = B.sessions.filter(x => !used.has(x)), H = {}, gs = B === S.bjj ? [] : S.bjj?.steps || [];
+  rest.forEach(x => { const st = byName && gs.find(q => q.title === x.block); if (st) (H[st.code] ||= [st, []])[1].push(x); });
+  const fromG = gs.map(st => H[st.code]).filter(Boolean), left = rest.filter(x => !fromG.some(e => e[1].includes(x)));
+  return `<h2 class="h">Öll þrepin</h2>${own.map(([, L], i) => card(name(i), L, true)).join('')}${fromG.length ? card('Með hópnum', fromG, false) : ''}
+    ${left.length ? `<div class="card bjj steps"><h2>Aðrar æfingar</h2>${line({ code: '', title: 'Utan þrepa' }, left, false, false)}</div>` : ''}`;
+}
 function viewBjj() {
   const own = cur().bjjOwn, showOwn = own && (own.only || ui.bjj !== 'hopur');
   const pick = own && !own.only ? `<div class="chips" role="group" aria-label="Velja glímuprógram"><button class="chip" data-act="bjjtab" data-v="mitt" aria-pressed="${showOwn}">Mitt prógram</button><button class="chip" data-act="bjjtab" data-v="hopur" aria-pressed="${!showOwn}">Hópurinn</button></div>` : '';
@@ -1474,37 +1497,20 @@ function viewBjj() {
   const next = B.sessions.filter(x => x.date === day), dayT = day === today ? 'Æfing í dag' : day === nextDate ? 'Næsta æfing' : day < today ? 'Liðin æfing' : 'Síðar';
   const arrow = (d, l, c) => `<button class="btn small daynav" data-act="glday" data-v="${d || ''}" aria-label="${l}" ${d ? '' : 'disabled'}>${c}</button>`;
   bjjSet = ticks(B);
-  const tbox = (code, label) => `<button class="check tick" data-act="bjjtick" data-code="${esc(code)}" aria-pressed="${bjjSet.has(code)}" aria-label="${esc(label)}">✓</button>`;
-  // Tvær leiðir til að skoða prógrammið: eftir þrepum eða eftir dagsetningum. Þrepasýnin er aðeins í boði þegar æfingarnar tilheyra þrepum.
-  const inStep = st => B.sessions.filter(x => x.block === st.title);
-  const canSteps = !!B.steps?.length && B.steps.every(st => inStep(st).length);
-  const bySteps = canSteps && ui.bjjView !== 'dags';
-  const rest = bySteps ? B.sessions.filter(x => !B.steps.some(st => st.title === x.block)) : B.sessions;
   const months = {};
-  rest.forEach(x => (months[x.date.slice(0, 7)] ||= []).push(x));
+  if (!B.steps?.length) B.sessions.forEach(x => (months[x.date.slice(0, 7)] ||= []).push(x));
   const dated = list => list.map((x, i) => `${i === 0 || list[i - 1].date !== x.date ? `<div class="bjjdate ${x.date < today ? 'past' : ''}">${dstr(x.date, true)}${x.date === nextDate ? ' · næst' : ''}</div>` : ''}${bjjSession(x, false)}`).join('');
-  const viewPick = canSteps ? `<div class="chips" role="group" aria-label="Raða prógramminu"><button class="chip" data-act="bjjview" data-v="threp" aria-pressed="${bySteps}">Þrep</button><button class="chip" data-act="bjjview" data-v="dags" aria-pressed="${!bySteps}">Dagsetningar</button></div>` : '';
   return head('Glíma', esc(B.title)) + pick + (B.sessions.length ? bjjBar(B, bjjSet) : '') + `
     ${next.length ? `<div class="card" data-gday><div class="row between">${arrow(days[di - 1], 'Fyrri æfing', '‹')}<div class="grow" style="text-align:center"><h2>${dayT}</h2><span class="sub">${dstr(day, true)}</span></div>${arrow(days[di + 1], 'Næsta æfing á eftir', '›')}</div>
       ${next.map(x => bjjSession(x, true)).join('')}${day === nextDate ? '<button class="btn block missbtn" data-act="missgo" data-k="g">Ég komst ekki á æfingu</button>' : nextDate ? '<button class="btn block" style="margin-top:12px" data-act="glday" data-v="">Aftur á næstu æfingu</button>' : ''}</div>${glOld(B, today)}` : `<div class="card"><h2>${B.sessions.length ? 'Prógrammið er búið' : 'Ekkert glímuprógram enn'}</h2><div class="sub">${B.sessions.length ? 'Allar lotur eru að baki.' : 'Þjálfarinn á eftir að setja það inn.'}</div></div>`}
+    ${B.steps?.length ? glSteps(B, today) : ''}
+    ${B.steps?.length && (B.periods.length || B.info?.length) ? '<h2 class="h">Um prógrammið</h2>' : ''}
     ${B.periods.length ? `<div class="card"><h2>Fyrirkomulag</h2><div class="sub">${esc(B.sub)}</div>
-      <table class="plan">${B.periods.map(([a, b]) => `<tr><td><b>${esc(a)}</b></td><td style="text-align:left">${esc(b)}</td></tr>`).join('')}</table></div>
-    <h2 class="h">Allt prógrammið</h2>` : ''}
+      <table class="plan">${B.periods.map(([a, b]) => `<tr><td><b>${esc(a)}</b></td><td style="text-align:left">${esc(b)}</td></tr>`).join('')}</table></div>` : ''}
     ${(B.info || []).map(c => `<div class="card bjj"><details><summary class="row between"><h2>${esc(c.title)}</h2><span class="sub">›</span></summary>
       ${c.lead ? `<p>${esc(c.lead)}</p>` : ''}${c.items.length ? `<ul>${c.items.map(k => `<li>${esc(k)}</li>`).join('')}</ul>` : ''}
       ${c.links.length ? `<ul>${c.links.map(v => `<li><a href="${esc(v.url)}" target="_blank" rel="noopener">${esc(v.title)}</a></li>`).join('')}</ul>` : ''}</details></div>`).join('')}
-    ${viewPick}
-    ${bySteps ? `<h2 class="h">${esc(B.stepsTitle || 'Þrepin')}</h2>
-    ${B.steps.map(st => { const list = inStep(st); return `<div class="card bjj"><details ${list.some(x => x.date === nextDate) ? 'open' : ''}>
-      <summary class="row between"><span class="grow"><h2>${esc(st.code)} · ${esc(st.title)}</h2><span class="sub">${esc(st.range)}</span></span><span class="tag">${list.length} æfingar</span></summary>
-      <p>${esc(st.focus)}</p>
-      <div class="note row between"><span class="grow"><b>Viðmið:</b> ${esc(st.goal)}</span>${tbox('t|' + st.code, 'Viðmið ' + st.code + ' náð')}</div>
-      ${dated(list)}</details></div>`; }).join('')}
-    ${rest.length ? '<h2 class="h">Aðrar æfingar</h2>' : ''}` : B.steps?.length ? `<div class="card bjj"><details><summary class="row between"><span><h2>${esc(B.stepsTitle || 'Þrepin')}</h2><span class="sub">Hakaðu við þegar viðmiðið næst.</span></span><span class="tag" id="bjjsteps">${B.steps.filter(st => bjjSet.has('t|' + st.code)).length}/${B.steps.length}</span></summary>
-      ${B.steps.map(st => `<div class="ex bjj"><div class="row between"><span class="grow"><h3>${esc(st.code)} · ${esc(st.title)}</h3><span class="sub">${esc(st.range)}</span></span>${tbox('t|' + st.code, 'Viðmið ' + st.code + ' náð')}</div>
-        <p>${esc(st.focus)}</p><div class="note"><b>Viðmið:</b> ${esc(st.goal)}</div></div>`).join('')}</details></div>
-    ${B.periods.length ? '' : '<h2 class="h">Allt prógrammið</h2>'}` : ''}
-    ${Object.entries(months).map(([m, list]) => `<div class="card"><details ${m === (nextDate || '').slice(0, 7) && !bySteps ? 'open' : ''}>
+    ${Object.entries(months).map(([m, list]) => `<div class="card"><details ${m === (nextDate || '').slice(0, 7) ? 'open' : ''}>
       <summary class="row between"><h2 class="cap">${MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}</h2><span class="tag">${list.length} ${list.every(x => x.lite) ? 'æfingar' : 'lotur'}</span></summary>
       ${dated(list)}
     </details></div>`).join('')}
@@ -1938,7 +1944,7 @@ function render() {
   if (!ui.booted) { ui.booted = true; const f = new URLSearchParams(location.search).get('fjarvera');   // opnað úr áminningu: fjarveruformið með óskráðu æfingarnar valdar
     if (f != null && !ST.gate) { ui.miss = true; ui.missPre = f; tab = 'dagbok'; history.replaceState(null, '', location.pathname + '#dagbok'); }
     const g = f == null && !ST.gate && S.mode !== 'coach' && !acting() && ['idag', 'program', 'glima'].includes(tab) && !draftLive(S.draft) ? glGet() : null;
-    if (g?.on) { tab = 'program'; ui.prog = 'glima'; ui.bjj = g.bjj || undefined; ui.bjjView = g.view || undefined; ui.bjjDay = g.day; ui.glY = g.y; history.replaceState(null, '', '#program'); } }
+    if (g?.on) { tab = 'program'; ui.prog = 'glima'; ui.bjj = g.bjj || undefined; ui.bjjDay = g.day; ui.glY = g.y; history.replaceState(null, '', '#program'); } }
   cmSync(); autoLog(); remSync(); maxSync(); ctResume();
   const coach = S.mode === 'coach', tabs = acting() ? TABS_ACT : coach ? TABS_COACH : TABS;
   if (!coach) {                                       // eldri slóðir: Í dag, Glíma og Mæting eru nú undir Prógröm og Ég
@@ -2369,7 +2375,6 @@ document.addEventListener('click', async ev => {
     L.forEach(it => { (d.v[it.name] ||= {}).ok = on; }); auxStore(); if (all) return render(); t.setAttribute('aria-pressed', on); return; }
   if (act === 'teygj') { ui.teygj = t.dataset.id; return render(); }
   if (act === 'prog') { if (ui.prog === 'glima' && t.dataset.v !== 'glima') glSave({ on: 0 }); ui.prog = t.dataset.v; window.scrollTo(0, 0); render(); glSave(); return; }
-  if (act === 'bjjview') { ui.bjjView = t.dataset.v; render(); glSave(); return; }
   if (act === 'setownbjj' || act === 'delownbjj') {
     const id = t.dataset.id, who = ST.athletes.find(x => x.id === id), src = act === 'setownbjj' ? LOCAL.bjjExtra.find(x => x.id === document.querySelector(`[data-impbjj="${id}"]`).value) : null;
     if (act === 'setownbjj' && !src) return toast('Veldu prógram fyrst');
