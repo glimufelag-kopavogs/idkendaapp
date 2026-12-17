@@ -232,13 +232,19 @@ const longDate = d => { const x = new Date(d + 'T12:00'); return `${x.getDate()}
 // Prógröm: lyftingar, þolæfingar og glíma undir einum flipa.
 const PROGS = [['lyftingar', 'Lyftingar'], ['conditioning', 'Þolæfingar'], ['glima', 'Glíma']];
 function viewProgram() {
-  const AX = auxOf(), L = [...PROGS, ...AX.map(x => ['auka:' + x.id, x.title])];
+  const ALL = auxOf(), TG = ALL.filter(isTeygj), AX = ALL.filter(x => !isTeygj(x)), L = [...PROGS, ...(TG.length ? [['teygjur', 'Teygjur']] : []), ...AX.map(x => ['auka:' + x.id, x.title])];
   const p = L.some(x => x[0] === ui.prog) ? ui.prog : 'lyftingar', ax = AX.find(x => 'auka:' + x.id === p);
-  const body = ax ? viewAux(ax) : p === 'glima' ? viewBjj() : p === 'conditioning' ? viewCond() : viewToday();
-  return `<div class="seg progseg${AX.length ? ' n' + L.length : ''}" role="group" aria-label="Velja prógram">${L.map(([id, l]) => `<button data-act="prog" data-v="${id}" aria-pressed="${id === p}">${l}</button>`).join('')}</div>` + body;
+  const body = ax ? viewAux(ax) : p === 'teygjur' ? viewTeygjur(TG) : p === 'glima' ? viewBjj() : p === 'conditioning' ? viewCond() : viewToday();
+  return `<div class="seg progseg${L.length > 3 ? ' n' + L.length : ''}" role="group" aria-label="Velja prógram">${L.map(([id, l]) => `<button data-act="prog" data-v="${id}" aria-pressed="${id === p}">${l}</button>`).join('')}</div>` + body;
 }
 // ---------- Aukaprógram (`auka` í Drive-skránni): æfingar án fastra daga, t.d. frá sjúkraþjálfara. Iðkandinn tekur þær þegar hann vill og skráir sjálfur.
 const auxOf = () => (cur().auka || []).filter(p => p && p.id && !p.lokid && Array.isArray(p.items));
+// Teygjur (17.12.2026): aukaprógram með "flokkur": "teygjur" fer í sameiginlegan flipa. Fleiri en eitt: iðkandinn velur á milli. Æfing með "eining": "sek" er skráð í sekúndum.
+const isTeygj = p => p.flokkur === 'teygjur', auxSek = it => it.type !== 'timi' && it.eining === 'sek';
+function viewTeygjur(TG) {
+  const p = TG.find(x => x.id === ui.teygj) || TG[0];
+  return (TG.length > 1 ? `<div class="row" style="gap:8px;flex-wrap:wrap;margin:0 0 12px" role="group" aria-label="Velja teygjuprógram">${TG.map(x => `<button class="chip" data-act="teygj" data-id="${esc(x.id)}" aria-pressed="${x === p}">${esc(x.title)}</button>`).join('')}</div>` : '') + viewAux(p);
+}
 const auxSes = p => S.sessions.filter(x => x.auxId === p.id).sort((a, b) => b.date.localeCompare(a.date));
 const auxMin = e => e ? num(e.txt) ?? e.min ?? null : null;
 const auxLast = (p, name) => { for (const x of auxSes(p)) { const e = x.entries.find(q => q.name === name); if (e) return e; } return null; };
@@ -255,7 +261,7 @@ function auxDraft(p) {
 const auxStore = () => { try { if (ui.aux) localStorage.setItem(ui.aux.k, JSON.stringify(ui.aux)); } catch {} };
 function viewAux(p) {
   const d = auxDraft(p), L = auxSes(p), f = (attr, v, unit, mode = 'numeric') => `<label class="field"><input inputmode="${mode}" ${attr} value="${esc(fmt(v))}" aria-label="${unit}"><span>${unit}</span></label>`;
-  return head(esc(p.title), '') + `
+  return head(isTeygj(p) ? 'Teygjur' : esc(p.title), '') + `
     <div class="card"><div class="row between"><h2>${esc(p.title)}</h2><span class="sub">${L.length ? `${L.length} skipti · síðast ${dstr(L[0].date).replace(/\.$/, '')}` : 'Ekkert skráð enn'}</span></div>
       ${p.sub ? `<div class="sub" style="margin-top:6px">${esc(p.sub)}</div>` : ''}
       ${p.note ? `<div class="note" style="white-space:pre-line">${esc(p.note)}</div>` : ''}</div>
@@ -263,13 +269,13 @@ function viewAux(p) {
       <label class="row" style="margin-top:10px;gap:10px"><span class="sub">Dagsetning</span>${dateField('data-ax="date"', d.date)}</label>
       ${p.items.map((it, i) => { const v = d.v[it.name] || {}, last = auxLast(p, it.name), mine = d.media.filter(m => m.ex === it.name), goal = it.type === 'timi' ? auxGoal(p, it) : null, up = hasUpp(it) ? it.upptaka : null, vids = mine.some(m => m.kind === 'video');
         return `<div class="ex"><div class="exrow g3" style="grid-template-columns:1fr auto"><div><h3>${nm(it)}</h3>
-          <span class="sub">${it.type === 'timi' ? `Mark í dag: <b>${esc(fmt(goal))} mín</b>${last ? ` · síðast ${esc(fmt(auxMin(last)))} mín` : ''}` : last?.sets?.length ? `Síðast: ${esc(summ(last.sets))}` : 'Þú hefur ekki skráð þessa æfingu áður'}</span></div>
+          ${it.sr ? `<b style="font-size:.95rem">${esc(it.sr)}</b> ` : ''}<span class="sub">${it.type === 'timi' ? `Mark í dag: <b>${esc(fmt(goal))} mín</b>${last ? ` · síðast ${esc(fmt(auxMin(last)))} mín` : ''}` : last?.sets?.length ? `Síðast: ${esc(summ(last.sets))}` : it.sr ? '' : 'Þú hefur ekki skráð þessa æfingu áður'}</span></div>
           <label class="excam${mine.length ? ' has' : ''}" aria-label="Mynd eða myndband af ${esc(it.name)}" title="Mynd eða myndband"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>${mine.length ? `<b>${mine.length}</b>` : ''}
             <input type="file" accept="${up ? 'video/*' : 'image/*,video/*'}" multiple data-media data-aux="${esc(p.id)}" data-axi="${i}" hidden></label></div>
           ${it.note ? `<div class="sub" style="margin-top:4px">${esc(it.note)}</div>` : ''}
           ${up ? `<div class="uppinfo${vids ? ' ok' : ''}" style="margin-left:0">${CAM} <b>${vids ? 'Myndband komið ✓' : 'Taktu upp'}</b>${uppTxt(up) ? ' · ' + esc(uppTxt(up)) : ''}</div>` : ''}
           ${mediaGrid(mine, true, null, 'delauxmedia')}
-          <div class="edrow" style="grid-template-columns:repeat(2,1fr);margin-top:8px">${it.type === 'timi' ? f(`data-ax="min" data-i="${i}"`, v.min, 'mín', 'decimal') : f(`data-ax="n" data-i="${i}"`, v.n, 'sett') + f(`data-ax="reps" data-i="${i}"`, v.reps, 'endurt.')}</div></div>`; }).join('')}
+          <div class="edrow" style="grid-template-columns:repeat(2,1fr);margin-top:8px">${it.type === 'timi' ? f(`data-ax="min" data-i="${i}"`, v.min, 'mín', 'decimal') : f(`data-ax="n" data-i="${i}"`, v.n, 'sett') + (auxSek(it) ? f(`data-ax="sek" data-i="${i}"`, v.sek, 'sek') : f(`data-ax="reps" data-i="${i}"`, v.reps, 'endurt.'))}</div></div>`; }).join('')}
       <div data-auxbox>${rpeRow(d.rpe)}</div>
       <label class="sub" for="axnote" style="display:block;margin-top:14px">Athugasemd til þjálfara</label>
       <textarea id="axnote" data-ax="note" placeholder="Hvernig gekk? Eitthvað sem þjálfarinn á að vita?">${esc(d.note)}</textarea>
@@ -279,7 +285,7 @@ function auxSave(p) {
   const d = auxDraft(p), entries = [];
   for (const it of p.items) { const v = d.v[it.name] || {};
     if (it.type === 'timi') { if (v.min > 0) entries.push({ name: it.name, sets: [], txt: `${fmt(v.min)} mín`, min: v.min }); }
-    else if (v.n > 0 || v.reps > 0) entries.push({ name: it.name, sets: Array.from({ length: Math.min(Math.max(Math.round(v.n || 1), 1), 20) }, () => ({ kg: null, reps: v.reps ?? null, done: true })) }); }
+    else if (auxSek(it) ? v.n > 0 || v.sek > 0 : v.n > 0 || v.reps > 0) entries.push({ name: it.name, sets: Array.from({ length: Math.min(Math.max(Math.round(v.n || 1), 1), 20) }, () => ({ kg: null, reps: auxSek(it) ? null : v.reps ?? null, ...(auxSek(it) && v.sek != null ? { sek: v.sek } : {}), done: true })) }); }
   if (!entries.length && !d.media.length) return toast('Fylltu út að minnsta kosti eina æfingu');
   if (d.rpe == null && !acting()) return rpeAsk();
   // Upptökur í aukaprógrammi (17.12.2026): aðeins æfingar sem voru fylltar út. Sama áminning og í lyftingum (uppGate).
@@ -2232,6 +2238,7 @@ document.addEventListener('click', async ev => {
     return;
   }
   if (act === 'bjjtab') { ui.bjj = t.dataset.v; return render(); }
+  if (act === 'teygj') { ui.teygj = t.dataset.id; return render(); }
   if (act === 'prog') { ui.prog = t.dataset.v; window.scrollTo(0, 0); return render(); }
   if (act === 'bjjview') { ui.bjjView = t.dataset.v; return render(); }
   if (act === 'setownbjj' || act === 'delownbjj') {
