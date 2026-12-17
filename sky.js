@@ -52,6 +52,7 @@ export async function setTarget(st, id) {
   myId = id; synced = snapshot(st);
 }
 export async function setElite(id, on) { ok(await (await client()).rpc('setja_afrek', { p_id: id, p_afrek: on })); }   // Afrekshópur, aukahópur við hlið aldurshópsins
+export async function setExtra(id, name, on) { ok(await (await client()).rpc('setja_aukahop', { p_id: id, p_heiti: name, p_i: on })); }   // aukahópur með eigin heiti
 export async function setGroup(id, group) { ok(await (await client()).rpc('setja_hop', { p_id: id, p_hopur: group })); }
 export async function setPlan(id, plan, maxes) { ok(await (await client()).rpc('setja_program', { p_id: id, p_plan: plan, p_maxes: maxes || null })); }
 // Æfingar sem iðkendur breyttu eða eyddu eftir á (úr breytingasögunni). Aðeins þjálfari.
@@ -127,7 +128,7 @@ export async function pull() {
   const fb = new Map(endurgjof.map(x => [x.idkandi_id + '|' + x.lota_id, x]));
   const athletes = rows.sort((a, b) => a.nafn.localeCompare(b.nafn, 'is')).map(r => {
     const { _orig, ...plan } = r.plan || EMPTY_PLAN;
-    return { id: r.id, role: r.hlutverk, email: r.netfang, code: r.skraningarkodi || null, linked: !!r.user_id, profile: { name: r.nafn, group: r.hopur, elite: !!r.afrek, maxes: r.maxes || {} },
+    return { id: r.id, role: r.hlutverk, email: r.netfang, code: r.skraningarkodi || null, linked: !!r.user_id, profile: { name: r.nafn, group: r.hopur, elite: !!r.afrek, extra: r.aukahopar || [], maxes: r.maxes || {} },
       plan, ...(_orig ? { planOrig: _orig } : {}), bjjOwn: r.glima || null, cond: r.threk || null, auka: r.auka || null, bjjDone: r.glimuhak || {}, draft: r.drog || null, checkins: r.stodutekk || [], weekPlan: r.vikuplan || null, condDraft: r.tholdrog || null, reminders: r.aminningar || null, liftTimes: r.lyftitimar || null, attendance: r.maeting || { synced: null, items: [] },
       sessions: lotur.filter(l => l.idkandi_id === r.id).map(l => {
         const s = { ...l.gogn, id: l.id, date: l.dags }, f = fb.get(r.id + '|' + l.id);
