@@ -1438,7 +1438,7 @@ const GL_K = 'gfk-glima-stada', GL_MIN = 90 * 6e4, GO_K = 'gfk-glima-opnud';
 const glOn = () => tab === 'program' && ui.prog === 'glima' && S.mode !== 'coach' && !ST.gate;
 const glGet = () => { const g = lsGet(GL_K); return g.me === ST.me && Date.now() - g.t < GL_MIN ? g : null; };
 const glKey = () => (cur().bjjOwn && (cur().bjjOwn.only || ui.bjj !== 'hopur') ? 'mitt' : 'hopur');
-function glSave(more = {}) { if (!glOn()) return; localStorage.setItem(GL_K, JSON.stringify({ ...(glGet() || { open: {} }), me: ST.me, t: Date.now(), bjj: ui.bjj || null, day: ui.bjjDay || null, y: Math.round(window.scrollY), on: 1, ...more })); }
+function glSave(more = {}) { if (!glOn()) return; localStorage.setItem(GL_K, JSON.stringify({ ...(glGet() || { open: {} }), me: ST.me, t: Date.now(), bjj: ui.bjj || null, day: ui.bjjDay || null, syn: ui.glSyn || null, y: Math.round(window.scrollY), on: 1, ...more })); }
 function glKeys() {                    // lykill á hvern fellikafla: heiti hans og kaflanna utan um hann
   const n = {}, K = new Map(), h = d => { const x = d.querySelector('summary'); return (x.querySelector('h2,h3')?.textContent || '') + '~' + (x.querySelector('.sub')?.textContent || ''); };
   document.querySelectorAll('#view details').forEach(d => { if (!d.querySelector('summary')) return; const up = d.parentElement.closest('details'); let k = (up ? K.get(up) : d.closest('[data-gday]') ? 'dagur' : glKey()) + '>' + h(d); n[k] = (n[k] || 0) + 1; if (n[k] > 1) k += '#' + n[k]; K.set(d, k); });
@@ -1483,7 +1483,7 @@ function glSteps(B, today) {
   const rest = B.sessions.filter(x => !used.has(x)), H = {}, gs = B === S.bjj ? [] : S.bjj?.steps || [];
   rest.forEach(x => { const st = byName && gs.find(q => q.title === x.block); if (st) (H[st.code] ||= [st, []])[1].push(x); });
   const fromG = gs.map(st => H[st.code]).filter(Boolean), left = rest.filter(x => !fromG.some(e => e[1].includes(x)));
-  return `<h2 class="h">Öll þrepin</h2>${own.map(([, L], i) => card(name(i), L, true)).join('')}${fromG.length ? card('Með hópnum', fromG, false) : ''}
+  return `${own.map(([, L], i) => card(name(i), L, true)).join('')}${fromG.length ? card('Með hópnum', fromG, false) : ''}
     ${left.length ? `<div class="card bjj steps"><h2>Aðrar æfingar</h2>${line({ code: '', title: 'Utan þrepa' }, left, false, false)}</div>` : ''}`;
 }
 function viewBjj() {
@@ -1500,10 +1500,14 @@ function viewBjj() {
   const months = {};
   if (!B.steps?.length) B.sessions.forEach(x => (months[x.date.slice(0, 7)] ||= []).push(x));
   const dated = list => list.map((x, i) => `${i === 0 || list[i - 1].date !== x.date ? `<div class="bjjdate ${x.date < today ? 'past' : ''}">${dstr(x.date, true)}${x.date === nextDate ? ' · næst' : ''}</div>` : ''}${bjjSession(x, false)}`).join('');
-  return head('Glíma', esc(B.title)) + pick + (B.sessions.length ? bjjBar(B, bjjSet) : '') + `
+  // Tvær sýnir efst (ósk Eiðs 17.12.2026): dagatalið með æfingu dagsins og þrepin öll. Framvindan er undir.
+  const canT = !!(B.steps?.length && B.sessions.length), thr = canT && ui.glSyn === 'threp', sb = (v, l, on) => `<button data-act="glsyn" data-v="${v}" aria-pressed="${on}">${l}</button>`;
+  const seg = canT ? `<div class="seg logseg" role="group" aria-label="Velja sýn">${sb('dagatal', 'Dagatal', !thr)}${sb('threp', 'Þrepin', thr)}</div>` : '', bar = B.sessions.length ? bjjBar(B, bjjSet) : '';
+  if (thr) return head('Glíma', esc(B.title)) + pick + seg + glSteps(B, today) + bar + '<div class="sub">Þjálfarinn setur glímuprógrammið. Því er ekki hægt að breyta hér.</div>';
+  return head('Glíma', esc(B.title)) + pick + seg + `
     ${next.length ? `<div class="card" data-gday><div class="row between">${arrow(days[di - 1], 'Fyrri æfing', '‹')}<div class="grow" style="text-align:center"><h2>${dayT}</h2><span class="sub">${dstr(day, true)}</span></div>${arrow(days[di + 1], 'Næsta æfing á eftir', '›')}</div>
       ${next.map(x => bjjSession(x, true)).join('')}${day === nextDate ? '<button class="btn block missbtn" data-act="missgo" data-k="g">Ég komst ekki á æfingu</button>' : nextDate ? '<button class="btn block" style="margin-top:12px" data-act="glday" data-v="">Aftur á næstu æfingu</button>' : ''}</div>${glOld(B, today)}` : `<div class="card"><h2>${B.sessions.length ? 'Prógrammið er búið' : 'Ekkert glímuprógram enn'}</h2><div class="sub">${B.sessions.length ? 'Allar lotur eru að baki.' : 'Þjálfarinn á eftir að setja það inn.'}</div></div>`}
-    ${B.steps?.length ? glSteps(B, today) : ''}
+    ${bar}
     ${B.steps?.length && (B.periods.length || B.info?.length) ? '<h2 class="h">Um prógrammið</h2>' : ''}
     ${B.periods.length ? `<div class="card"><h2>Fyrirkomulag</h2><div class="sub">${esc(B.sub)}</div>
       <table class="plan">${B.periods.map(([a, b]) => `<tr><td><b>${esc(a)}</b></td><td style="text-align:left">${esc(b)}</td></tr>`).join('')}</table></div>` : ''}
@@ -1944,7 +1948,7 @@ function render() {
   if (!ui.booted) { ui.booted = true; const f = new URLSearchParams(location.search).get('fjarvera');   // opnað úr áminningu: fjarveruformið með óskráðu æfingarnar valdar
     if (f != null && !ST.gate) { ui.miss = true; ui.missPre = f; tab = 'dagbok'; history.replaceState(null, '', location.pathname + '#dagbok'); }
     const g = f == null && !ST.gate && S.mode !== 'coach' && !acting() && ['idag', 'program', 'glima'].includes(tab) && !draftLive(S.draft) ? glGet() : null;
-    if (g?.on) { tab = 'program'; ui.prog = 'glima'; ui.bjj = g.bjj || undefined; ui.bjjDay = g.day; ui.glY = g.y; history.replaceState(null, '', '#program'); } }
+    if (g?.on) { tab = 'program'; ui.prog = 'glima'; ui.bjj = g.bjj || undefined; ui.bjjDay = g.day; ui.glSyn = g.syn; ui.glY = g.y; history.replaceState(null, '', '#program'); } }
   cmSync(); autoLog(); remSync(); maxSync(); ctResume();
   const coach = S.mode === 'coach', tabs = acting() ? TABS_ACT : coach ? TABS_COACH : TABS;
   if (!coach) {                                       // eldri slóðir: Í dag, Glíma og Mæting eru nú undir Prógröm og Ég
@@ -2370,6 +2374,7 @@ document.addEventListener('click', async ev => {
   }
   if (act === 'bjjtab') { ui.bjj = t.dataset.v; ui.bjjDay = null; render(); glSave(); return; }
   if (act === 'glday') { ui.bjjDay = t.dataset.v || null; render(); glSave(); return; }
+  if (act === 'glsyn') { ui.glSyn = t.dataset.v; render(); glSave(); return; }
   if (act === 'glall') { ui.glAll = true; return render(); }
   if (act === 'tgtick' || act === 'tgall') { const p = auxOf().find(x => x.id === t.dataset.id); if (!p) return; const d = auxDraft(p), all = act === 'tgall', L = all ? p.items : [p.items[+t.dataset.i]], on = all ? !p.items.every(it => tgOk(d, it)) : !tgOk(d, L[0]);
     L.forEach(it => { (d.v[it.name] ||= {}).ok = on; }); auxStore(); if (all) return render(); t.setAttribute('aria-pressed', on); return; }
