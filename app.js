@@ -139,7 +139,7 @@ const uppTxt = u => [u?.hvad, u?.sjonarhorn].map(x => String(x || '').trim()).fi
 const uppVid = (x, name) => (x.media || []).filter(m => m.ex === name && m.kind === 'video');
 const uppMissing = x => Object.keys(x.upp || {}).filter(n => !uppVid(x, n).length && !x.upp[n].g);
 const uppOf = (d, entries) => { const o = {}; for (const e of d.entries || []) { const u = e.target?.upptaka; if (u && typeof u === 'object' && entries.some(x => x.name === e.name)) o[e.name] = { t: uppT(u), ...(e.target.pct ? { pct: e.target.pct } : {}) }; } return Object.keys(o).length ? { upp: o } : {}; };
-const uppItem = (x, name) => pDays().find(d => d.id === x.dayId)?.items.find(it => it.name === name)?.upptaka || null;
+const uppItem = (x, name) => x.auxId ? (cur().auka || []).find(p => p.id === x.auxId)?.items?.find(it => it.name === name)?.upptaka || null : pDays().find(d => d.id === x.dayId)?.items.find(it => it.name === name)?.upptaka || null;
 const uppInput = (sid, name) => `<input type="file" accept="video/*" data-uppvid="${esc(sid)}" data-ex="${esc(name)}" hidden>`;
 function uppState(m, own) {
   if (m.drive) return ST.role === 'thjalfari' ? `<a href="https://drive.google.com/file/d/${esc(m.drive)}/view" target="_blank" rel="noopener">Opna á Drive</a>` : 'komið til þjálfara ✓';
@@ -255,12 +255,13 @@ function viewAux(p) {
       ${p.note ? `<div class="note" style="white-space:pre-line">${esc(p.note)}</div>` : ''}</div>
     <div class="card"><h2>Skrá æfingu</h2><div class="sub">Fylltu út æfingarnar sem þú tókst. Hinar mega vera tómar.</div>
       <label class="row" style="margin-top:10px;gap:10px"><span class="sub">Dagsetning</span>${dateField('data-ax="date"', d.date)}</label>
-      ${p.items.map((it, i) => { const v = d.v[it.name] || {}, last = auxLast(p, it.name), mine = d.media.filter(m => m.ex === it.name), goal = it.type === 'timi' ? auxGoal(p, it) : null;
+      ${p.items.map((it, i) => { const v = d.v[it.name] || {}, last = auxLast(p, it.name), mine = d.media.filter(m => m.ex === it.name), goal = it.type === 'timi' ? auxGoal(p, it) : null, up = hasUpp(it) ? it.upptaka : null, vids = mine.some(m => m.kind === 'video');
         return `<div class="ex"><div class="exrow g3" style="grid-template-columns:1fr auto"><div><h3>${nm(it)}</h3>
           <span class="sub">${it.type === 'timi' ? `Mark í dag: <b>${esc(fmt(goal))} mín</b>${last ? ` · síðast ${esc(fmt(auxMin(last)))} mín` : ''}` : last?.sets?.length ? `Síðast: ${esc(summ(last.sets))}` : 'Þú hefur ekki skráð þessa æfingu áður'}</span></div>
           <label class="excam${mine.length ? ' has' : ''}" aria-label="Mynd eða myndband af ${esc(it.name)}" title="Mynd eða myndband"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>${mine.length ? `<b>${mine.length}</b>` : ''}
-            <input type="file" accept="image/*,video/*" multiple data-media data-aux="${esc(p.id)}" data-axi="${i}" hidden></label></div>
+            <input type="file" accept="${up ? 'video/*' : 'image/*,video/*'}" multiple data-media data-aux="${esc(p.id)}" data-axi="${i}" hidden></label></div>
           ${it.note ? `<div class="sub" style="margin-top:4px">${esc(it.note)}</div>` : ''}
+          ${up ? `<div class="uppinfo${vids ? ' ok' : ''}" style="margin-left:0">${CAM} <b>${vids ? 'Myndband komið ✓' : 'Taktu upp'}</b>${uppTxt(up) ? ' · ' + esc(uppTxt(up)) : ''}</div>` : ''}
           ${mediaGrid(mine, true, null, 'delauxmedia')}
           <div class="edrow" style="grid-template-columns:repeat(2,1fr);margin-top:8px">${it.type === 'timi' ? f(`data-ax="min" data-i="${i}"`, v.min, 'mín', 'decimal') : f(`data-ax="n" data-i="${i}"`, v.n, 'sett') + f(`data-ax="reps" data-i="${i}"`, v.reps, 'endurt.')}</div></div>`; }).join('')}
       <div data-auxbox>${rpeRow(d.rpe)}</div>
@@ -275,11 +276,15 @@ function auxSave(p) {
     else if (v.n > 0 || v.reps > 0) entries.push({ name: it.name, sets: Array.from({ length: Math.min(Math.max(Math.round(v.n || 1), 1), 20) }, () => ({ kg: null, reps: v.reps ?? null, done: true })) }); }
   if (!entries.length && !d.media.length) return toast('Fylltu út að minnsta kosti eina æfingu');
   if (d.rpe == null && !acting()) return rpeAsk();
+  // Upptökur í aukaprógrammi (17.12.2026): aðeins æfingar sem voru fylltar út. Sama áminning og í lyftingum (uppGate).
+  const upp = Object.fromEntries(p.items.filter(it => hasUpp(it) && entries.some(e => e.name === it.name)).map(it => [it.name, { t: uppT(it.upptaka) }])), has = Object.keys(upp).length > 0;
   const old = S.sessions.find(x => x.auxId === p.id && x.date === d.date);   // ein færsla á dag í hverju aukaprógrammi
   if (old) { const had = new Set(entries.map(e => e.name)); old.entries = [...old.entries.filter(e => !had.has(e.name)), ...entries];
     old.media = [...(old.media || []), ...d.media.filter(m => !(old.media || []).some(o => o.id === m.id))]; if (d.note) old.note = d.note; if (d.rpe != null) old.rpe = d.rpe;
+    if (has) { old.upp = { ...upp, ...(old.upp || {}) }; for (const n in old.upp) if (old.upp[n].g && uppVid(old, n).length) delete old.upp[n].g; }
     old.edited = new Date().toISOString(); if (!acting()) old.seen = false; }
-  else S.sessions.push({ id: 's-' + Date.now(), date: d.date, title: p.title, aux: true, auxId: p.id, note: d.note, ...(d.rpe != null ? { rpe: d.rpe } : {}), entries, media: d.media, seen: acting() });
+  else S.sessions.push({ id: 's-' + Date.now(), date: d.date, title: p.title, aux: true, auxId: p.id, ...(has ? { upp } : {}), note: d.note, ...(d.rpe != null ? { rpe: d.rpe } : {}), entries, media: d.media, seen: acting() });
+  const sv = old || S.sessions[S.sessions.length - 1]; if (!acting() && uppMissing(sv).length) { ui.uppAsk = sv.id; ui.uppRe = false; }
   localStorage.removeItem(d.k); ui.aux = null; persist(); track('aukaaefing', 'program'); toast('Æfing skráð 💪');
   tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0); render();
 }
