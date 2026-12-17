@@ -210,18 +210,19 @@ table.plan td:last-child { text-align: right; color: var(--ink-2); padding-left:
 .seg button { min-height: 40px; border: 0; border-radius: 999px; background: none; color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .h .hn { color: var(--ink-2); font-weight: 600; margin-left: 6px; }
-details.lg summary { display: grid; grid-template-columns: 44px 1fr auto auto; gap: 12px; align-items: center; }
+details.lg summary { display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: center; }
 .lgdate { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 48px; border-radius: 12px; background: var(--paper-2); line-height: 1; }
 .lgdate b { font-size: 1.2rem; font-weight: 900; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .lgdate span { font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); margin-top: 4px; }
 .lgmain { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.lgmain b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lgmain > b { line-height: 1.25; overflow-wrap: anywhere; } .lgmain > .sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.lgtags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .lgarrow { color: var(--ink-2); font-size: 1.4rem; line-height: 1; transition: transform .15s; }
 details.lg[open] .lgarrow { transform: rotate(90deg); }
 details.lg[open] .lgdate { background: var(--ink); color: var(--paper); }
 details.lg[open] .lgdate span { color: #b9b3a6; }
 .lgbody { padding: 4px 0; }
-.lgbody table.plan td:last-child { white-space: nowrap; }
+.lgbody table.plan td { overflow-wrap: break-word; }
 .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
 .kpis div { background: var(--paper-2); border-radius: 12px; padding: 10px; min-width: 0; }
 .kpis b { display: block; font-size: 1.05rem; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -488,3 +489,16 @@ table.use td:not(:first-child), table.use th:not(:first-child) { text-align: rig
 .grsee > summary::-webkit-details-marker { display: none; }
 
 .thnext { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line, #ddd); }
+
+/* Dagbók (17.12.2026): flipar efst, vikan með orðum, listinn strax á eftir */
+.logseg { margin: 0 0 14px; }
+.wkhead { margin-bottom: 10px; } .wkhead .linkbtn { padding: 0; font-size: .88rem; } .comps .wkhead + .row { border-top: 0; margin-top: 0; padding-top: 0; }
+.wkstrip { margin-top: 0; } .wkstrip > button { min-height: 68px; } .wkstrip em i { width: 10px; height: 10px; }
+.daybox { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--hair); } .daybox .linkbtn { padding: 0; font-size: .88rem; }
+.dayrow { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 4px 0; border: 0; border-top: 1px solid var(--hair); background: none; font: inherit; color: inherit; text-align: left; }
+.daybox > .row + .dayrow { border-top: 0; } button.dayrow { cursor: pointer; } .dayrow .sub { flex: none; }
+.dayrow > i { flex: none; width: 12px; height: 12px; border-radius: 50%; color: var(--ink); background: currentColor; border: 1.5px solid currentColor; }
+.dayrow > i.c { color: var(--cond); } .dayrow > i.g { color: var(--bjj); } .dayrow > i.plan { background: none; border-style: dashed; }
+.dayrow > i.miss { background: linear-gradient(135deg, transparent 42%, currentColor 42% 58%, transparent 58%); opacity: .6; }
+.daybox .tekkdone { margin: 6px 0 0; padding-top: 10px; border-top: 1px solid var(--hair); }
+details.lg { scroll-margin-top: 12px; }
