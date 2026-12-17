@@ -596,9 +596,50 @@ function viewToday() {
 // Geymt með endurgjöfinni (s.gr = { auðkenni myndbands: { text, link } }), ekki í æfingunni sjálfri, svo iðkandinn getur ekki breytt því.
 const grFile = v => (String(v || '').match(/\/file\/d\/([\w-]+)/) || String(v || '').match(/[?&]id=([\w-]+)/) || [])[1] || '';
 const GR_STD = 'Myndbandsgreining er komin.', grHas = x => !!x.gr && (x.media || []).some(m => x.gr[m.id]);
+const grFrame = (id, t) => `<iframe class="grvid" src="https://drive.google.com/file/d/${esc(id)}/preview" title="Greining: ${esc(t)}" allow="autoplay; fullscreen" allowfullscreen loading="lazy"></iframe>`;
+// Áhorf (17.12.2026): appið spilar afrit af greiningunni úr lokuðu geymslunni og skráir hve stór hluti spilaðist. Sé afritið ekki komið er spilari Drive sýndur og ekkert skráð.
+const GVU = new Map(), GVE = new Map(), GVW = new Map();   // slóðir; áhorf í gangi: { v: spilun, b: 50 bútar sem hafa spilast, sent: síðasta %, t: síðasti tími }
+function gvSend(id) { const w = GVW.get(id); if (!w) return; const p = w.b.size * 2; if (p > w.sent) { w.sent = p; track('ahorf', id, { v: w.v, p }); } }
+function gvBind(el, id) {
+  const ny = () => ({ v: Date.now().toString(36), b: new Set(), sent: 0, t: null });
+  el.addEventListener('timeupdate', () => { if (!GVW.has(id)) GVW.set(id, ny()); const w = GVW.get(id), t = el.currentTime, d = el.duration; if (!d || el.seeking) return;
+    if (w.t != null && t > w.t && t - w.t < 1.5 * (el.playbackRate || 1)) for (let i = Math.floor(w.t / d * 50); i <= Math.min(49, Math.floor(t / d * 50)); i++) w.b.add(i);
+    w.t = t; });
+  el.addEventListener('seeking', () => { const w = GVW.get(id); if (w) w.t = null; });
+  el.addEventListener('pause', () => gvSend(id));
+  el.addEventListener('ended', () => { gvSend(id); GVW.delete(id); });   // næsta spilun telst ný
+}
+let grBusy = false;
+async function grCopy() {              // sækir afrit sem vantar, mest fimm umferðir; spilari Drive er sýndur á meðan
+  if (grBusy || !sky.grFetch) return; grBusy = true;
+  try { for (let i = 0; i < 5; i++) { const r = await sky.grFetch(); if (!r?.komin) break; } } catch (e) { console.error(e); }
+  setTimeout(() => { grBusy = false; }, 6e4);
+}
+async function hydrateGr() {
+  for (const el of document.querySelectorAll('[data-gv]:not([data-ready])')) {
+    el.dataset.ready = '1'; const id = el.dataset.gv, key = el.dataset.own + '/gr-' + id;
+    if (GVE.has(key) && GVU.get(key)?.til > Date.now() && !GVE.get(key).isConnected) { el.replaceWith(GVE.get(key)); continue; }   // sami spilari færður til, svo myndbandið stoppi ekki þótt skjárinn teiknist aftur
+    try {
+      if (!GVU.has(key) || GVU.get(key).til < Date.now()) GVU.set(key, { u: await sky.grUrl(key), til: Date.now() + 3 * 36e5 });
+      const v = document.createElement('video'); v.className = 'grvid'; v.controls = v.playsInline = true; v.preload = 'metadata'; v.title = 'Greining: ' + el.dataset.t;
+      gvBind(v, id); v.addEventListener('error', () => { GVU.delete(key); GVE.delete(key); if (v.isConnected) v.outerHTML = grFrame(id, el.dataset.t); }, { once: true });
+      v.src = GVU.get(key).u; GVE.set(key, v); el.replaceWith(v);
+    } catch (e) { grCopy(); GVU.delete(key); if (el.isConnected) el.outerHTML = grFrame(id, el.dataset.t); }
+  }
+}
+// Þjálfari: áhorf á greiningar. Hver spilun telst einu sinni, með hæsta hlutfallinu sem náðist.
+let GVS;
+const loadGvs = () => { if (GVS !== undefined || !ST.cloud || !sky.grViews) return; GVS = null; sky.grViews().then(x => { GVS = x; document.querySelectorAll('[data-gvs]').forEach(el => { el.innerHTML = gvRows(el.dataset.gvs); }); }).catch(() => { GVS = undefined; }); };
+function gvRows(k) {
+  const [aid, sid] = k.split('|'), x = ST.athletes.find(a => a.id === aid)?.sessions.find(s => s.id === sid); if (!x?.gr) return ''; if (!GVS) return '<div class="sub">Sæki áhorf …</div>';
+  return `<table class="plan">${x.media.filter(m => x.gr[m.id]).map(m => { const id = grFile(x.gr[m.id].link), by = {}; let last = '';
+    GVS.filter(e => e.idkandi_id === aid && e.stadur === id).forEach(e => { by[e.gogn.v] = Math.max(by[e.gogn.v] || 0, e.gogn.p); if (e.timi > last) last = e.timi; });
+    const n = Object.keys(by).length, top = Math.max(0, ...Object.values(by));
+    return `<tr><td>${esc(m.ex || 'Myndband')}</td><td>${n ? `horft á ${top}%${n > 1 ? ` · ${n} sinnum` : ''} · ${dstr(last.slice(0, 10))}` : x.coach?.read && x.coach.read < '2026-12-17T00:30' ? 'ekki mælt (merkt búið fyrir 17. des.)' : 'ekkert áhorf skráð'}</td></tr>`; }).join('')}</table>`;
+}
 function grVideos(x) {                 // greiningarmyndbönd æfingar, spiluð beint í appinu
   return x.media.filter(m => x.gr[m.id]).map(m => { const g = x.gr[m.id], id = grFile(g.link);
-    return `<h4 style="margin:14px 0 6px">${esc(m.ex || 'Myndband')}</h4>${id ? `<iframe class="grvid" src="https://drive.google.com/file/d/${esc(id)}/preview" title="Greining: ${esc(m.ex || 'myndband')}" allow="autoplay; fullscreen" allowfullscreen loading="lazy"></iframe>` : ''}
+    return `<h4 style="margin:14px 0 6px">${esc(m.ex || 'Myndband')}</h4>${id ? (ST.cloud ? `<div class="grvid" data-gv="${esc(id)}" data-own="${esc(ST.athletes.find(a => a.sessions.includes(x))?.id || ST.me)}" data-t="${esc(m.ex || 'myndband')}"></div>` : grFrame(id, m.ex || 'myndband')) : ''}
       ${g.text ? `<div class="sub" style="margin-top:6px;white-space:pre-line">${esc(g.text)}</div>` : ''}${grLink(g.link) ? `<a class="linkbtn" href="${esc(g.link)}" target="_blank" rel="noopener" style="display:inline-block">Opna í Drive ›</a>` : ''}`; }).join('');
 }
 const grLink = v => /^https:\/\/(drive|docs)\.google\.com\/\S+$/.test(v || '') ? v : '';
@@ -1489,7 +1530,7 @@ function fbGate(s, n) {
       ${std ? '' : `<p>${esc(s.coach.text)}</p>`}${g ? grVideos(s) : ''}
       ${acting() ? '<button class="btn primary block" style="margin-top:16px" data-act="fblater">Halda áfram</button>' : `<button class="btn primary block" style="margin-top:16px" data-act="fbread" data-id="${esc(s.id)}">${g ? 'Búinn að horfa' : 'Lesið'}</button>
       <button class="linkbtn" data-act="fblater" style="display:block;margin:10px auto 0">${g ? 'Horfa seinna' : 'Lesa seinna'}</button>`}</div>
-    <div class="sub" style="text-align:center">${n > 1 ? `Endurgjöf 1 af ${n}. ` : ''}Geymist undir Dagbók → Endurgjöf.</div>`;
+    <div class="sub" style="text-align:center">${n > 1 ? `Endurgjöf 1 af ${n}. ` : ''}Geymist undir Dagbók → Endurgjöf.${g ? ' Þjálfarinn sér hvað þú hefur horft á mikið.' : ''}</div>`;
 }
 function coachCard() {
   return fbNew().slice(0, 3).map(s =>
@@ -1642,7 +1683,7 @@ function coachSession(a, x, feed) {
       <span class="sub">${esc((feed ? x.title + ' · ' : '') + (x.cond ? [x.plan, condRes(x.res)].filter(Boolean).join(' · ') : x.skipped ? (x.kind ? kindTxt(x.kind) + ' · ' : '') + 'Ástæða: ' + x.reason : x.entries.map(e => e.name).join(' · ') || 'Mynd send'))}${!x.cond && x.rpe != null ? ` · RPE ${x.rpe}` : ''}${x.media?.length ? ` · 📎 ${x.media.length}` : ''}</span></span>
       <span class="sub">${dstr(x.date, true)}</span></summary>
     <table class="plan">${bwRow(x)}${ssRows(x.entries, esCell)}</table>
-    ${grHas(x) ? (n => `<details class="grsee"><summary class="btn small primary">Horfa á greiningu · ${n} ${n === 1 ? 'myndband' : 'myndbönd'}</summary>${grVideos(x)}</details>`)(x.media.filter(m => x.gr[m.id]).length) : ''}
+    ${grHas(x) ? (n => `<details class="grsee"><summary class="btn small primary">Horfa á greiningu · ${n} ${n === 1 ? 'myndband' : 'myndbönd'}</summary>${grVideos(x)}</details>${ST.cloud ? `<div data-gvs="${esc(a.id + '|' + x.id)}">${gvRows(a.id + '|' + x.id)}</div>` : ''}`)(x.media.filter(m => x.gr[m.id]).length) : ''}
     ${uppList(x, false)}
     ${mediaGrid(x.media, false, null, undefined, { map: x.gr, edit: true })}
     ${x.media?.length ? `<button class="btn small" style="margin-top:8px" data-act="grsave" data-aid="${esc(a.id)}" data-sid="${esc(x.id)}">Vista greiningu</button><div class="sub" style="margin-top:4px">Iðkandinn sér greininguna undir myndbandinu sínu. Hlekkurinn þarf að vera deildur þannig að hann geti opnað hann.</div>` : ''}
@@ -1728,14 +1769,14 @@ function render() {
     const x = S.sessions.filter(q => uppMissing(q).length).sort((a, b) => b.date.localeCompare(a.date))[0];
     if (x) { ui.uppAsk = x.id; ui.uppRe = true; } else ui.uppChk = true; }
   if (ui.uppAsk) { const x = !coach && !acting() ? S.sessions.find(q => q.id === ui.uppAsk) : null; if (x && uppMissing(x).length) { $('#view').innerHTML = uppGate(x); $('#tabs').innerHTML = ''; return; } ui.uppAsk = null; }
-  if (!coach && !ST.gate && !ui.fbLater && !draftLive(S.draft) && !CT && !cmLive(ui.condMedia)) { const L = fbNew(); if (L.length) { $('#view').innerHTML = fbGate(L[0], L.length); $('#tabs').innerHTML = ''; return; } }
+  if (!coach && !ST.gate && !ui.fbLater && !draftLive(S.draft) && !CT && !cmLive(ui.condMedia)) { const L = fbNew(); if (L.length) { $('#view').innerHTML = fbGate(L[0], L.length); $('#tabs').innerHTML = ''; hydrateGr(); return; } }
   $('#view').innerHTML = (acting() ? `<div class="note coach" style="margin:0 0 12px">Þú sérð appið eins og <b>${esc(cur().profile.name)}</b> sér það. Það sem þú skráir vistast á þann iðkanda. Ýttu á „Hætta“ neðst til að fara til baka.</div>` : '') + (!coach && tab === 'program' ? coachCard() : '') + (!coach && ST.cloud && tab === 'program' ? noticeCard('new') : '') + VIEWS[tab]() + openBar(coach);
   if (ST.cloud && NT === undefined) loadNT();
   if (coach && ST.cloud && ui.changes === undefined) { ui.changes = null; sky.changes().then(x => { ui.changes = x; if (S.mode === 'coach') render(); }).catch(() => { ui.changes = []; }); }
   const badge = coach ? unseenCount() + (ui.changes || []).filter(c => c.nytt).length : 0;
   $('#tabs').innerHTML = tabs.map(([id, label, icon]) =>
     `<button ${id === 'skipta' ? 'data-act="mode"' : id === 'haetta' ? 'data-act="actstop"' : `data-tab="${id}"`} ${id === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>${label}${id === 'innsent' && badge ? `<i class="badge">${badge}</i>` : ''}</button>`).join('');
-  hydrateMedia();
+  hydrateMedia(); hydrateGr(); if (coach) loadGvs();
 }
 
 
@@ -1984,6 +2025,7 @@ document.addEventListener('click', async ev => {
   if (act === 'batchcancel') ui.batch = null;
   if (act === 'batchsave') { if (!ui.saving) saveBatch(); return; }
   if (act === 'ntgroup') { ui.ntTitle = $('#nttitle')?.value || ''; ui.ntText = $('#nttext')?.value || ''; ui.ntGroup = t.dataset.v; ui.ntOne = null; return render(); }
+  if (act === 'fbread' || act === 'fblater') [...GVW.keys()].forEach(gvSend);
   if (act === 'fbread') { const x = S.sessions.find(x => x.id === t.dataset.id); if (x?.coach) { localStorage.setItem(FB_KEY, JSON.stringify([...fbRead(), fbKey(x)].slice(-200))); x.coach.read = new Date().toISOString();
       if (ST.cloud && sky.readFeedback) sky.readFeedback(x.id).catch(() => toast('Náði ekki að vista. Reyndu aftur.')); toast('Geymist undir Dagbók → Endurgjöf'); }
     window.scrollTo(0, 0); return render(); }
@@ -2042,7 +2084,7 @@ document.addEventListener('click', async ev => {
     if (Object.keys(gr).length) x.gr = gr; else delete x.gr;
     if (x.gr && !x.coach) x.coach = { text: 'Myndbandsgreining er komin. Hún geymist undir Dagbók → Endurgjöf.', date: iso(new Date()) };   // svo iðkandinn fái hana á forsíðuna eins og aðra endurgjöf
     else if (x.coach) { x.coach.date = iso(new Date()); delete x.coach.read; }
-    x.seen = true; persist(); toast('Greining vistuð'); render(); return;
+    x.seen = true; persist(); toast('Greining vistuð'); render(); if (ST.cloud) setTimeout(grCopy, 4000); return;
   }
   if (act === 'seen' || act === 'comment') {
     const x = athletes().find(a => a.id === t.dataset.aid)?.sessions.find(s => s.id === t.dataset.sid); if (!x) return;
@@ -2406,7 +2448,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && ST
 document.addEventListener('click', ev => { const t = ev.target.closest?.('[data-act]'); if (t) track('smellur', t.dataset.act, t.dataset.v || t.dataset.k ? { v: String(t.dataset.v || t.dataset.k).slice(0, 30) } : null); }, true);
 window.addEventListener('error', ev => track('villa', ev.message || 'villa'));
 window.addEventListener('unhandledrejection', ev => track('villa', String(ev.reason?.message || ev.reason || 'villa')));
-document.addEventListener('visibilitychange', () => { if (document.hidden) flushEv(); }); window.addEventListener('pagehide', flushEv); setInterval(flushEv, 20000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { [...GVW.keys()].forEach(gvSend); flushEv(); } }); window.addEventListener('pagehide', () => { [...GVW.keys()].forEach(gvSend); flushEv(); }); setInterval(flushEv, 20000);
 track('opna', ((navigator.standalone || matchMedia('(display-mode: standalone)').matches) ? 'app' : 'vafri') + ' · ' + ((navigator.userAgent.match(/iPhone|iPad|Android|Macintosh|Windows/) || ['annað'])[0]), { w: innerWidth });
 let uppHid = 0;   // app sem hefur legið í bakgrunni í hálftíma telst opnað aftur
 document.addEventListener('visibilitychange', () => { if (document.hidden) { uppHid = Date.now(); return; } if (uppHid && Date.now() - uppHid > 18e5 && !ui.uppAsk) { ui.uppChk = false; if (!ST.gate && S.mode !== 'coach' && S.sessions.some(x => uppMissing(x).length) && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) render(); } });

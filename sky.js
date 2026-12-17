@@ -81,6 +81,10 @@ export async function readNotice(id) { ok(await (await client()).from('tilkynnin
 export async function readFeedback(id) { ok(await (await client()).rpc('endurgjof_lesin', { p_lota: id })); }   // iðkandi merkir endurgjöf lesna
 // Notkunarskráning: atburðir iðkandans sjálfs (síða, hnappur, villa). Aldrei texti sem hann skrifar. Aðeins þjálfari les yfirlitið.
 export async function logEvents(rows) { if (!selfId || !rows.length) return; ok(await (await client()).from('atburdir').insert(rows.map(r => ({ ...r, idkandi_id: selfId })))); }
+// Greiningarmyndbönd: slóð á afritið í lokuðu geymslunni (gildir í 4 tíma) og áhorf iðkenda (aðeins þjálfari les).
+export async function grUrl(path) { return ok(await (await client()).storage.from(BUCKET).createSignedUrl(path, 4 * 3600)).signedUrl; }
+export async function grFetch() { const r = await (await client()).functions.invoke('saekja-greiningar', { body: {} }); if (r.error) throw r.error; return r.data; }   // þjónninn sækir afrit sem vantar af Drive (mest 2 í einu)
+export async function grViews() { return ok(await (await client()).from('atburdir').select('idkandi_id,stadur,timi,gogn').eq('tegund', 'ahorf').order('timi', { ascending: false }).limit(1000)) || []; }
 export async function usage(days) { return ok(await (await client()).rpc('atburdir_yfirlit', { p_dagar: days })); }
 // Áminningar í símann: opinberi lykill sendinganna, áskrift þessa tækis og prufusending.
 export async function pushKey() { return ok(await (await client()).rpc('push_opinber')); }
