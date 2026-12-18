@@ -220,7 +220,7 @@ table.plan td:last-child { text-align: right; color: var(--ink-2); padding-left:
 .sbmine li { padding: 0; } .sbmet { width: 100%; min-height: 46px; display: grid; grid-template-columns: 1fr auto 34px; gap: 10px; align-items: center; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; padding: 4px 0; }
 .sbmet b { text-align: right; font-variant-numeric: tabular-nums; } .sbmet[aria-pressed="true"] > span:first-child { font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
 .grpart { border-top: 1px solid var(--line, rgba(0,0,0,.12)); } .grpart > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; list-style: none; min-height: 44px; } .grpart > summary::-webkit-details-marker { display: none; }
-.grpart > summary::after { content: ''; flex: none; width: 7px; height: 7px; margin: 0 5px 3px 2px; border: solid var(--ink); border-width: 0 2px 2px 0; transform: rotate(45deg); } .grpart[open] > summary::after { margin-bottom: -3px; transform: rotate(225deg); } .grpart[open] { padding-bottom: 10px; }
+.grpart > summary::after { content: ''; flex: none; width: 7px; height: 7px; margin: 0 5px 3px 2px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); } .grpart[open] > summary::after { margin-bottom: -3px; transform: rotate(225deg); } .grpart[open] { padding-bottom: 10px; }
 .grfb > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; list-style: none; min-height: 44px; } .grfb > summary::-webkit-details-marker { display: none; }
 .grfb > summary::after { content: ''; flex: none; width: 9px; height: 9px; margin: 0 4px 4px 2px; border: solid var(--ink); border-width: 0 2px 2px 0; transform: rotate(45deg); } .grfb[open] > summary::after { margin-bottom: -4px; transform: rotate(225deg); } .grfb[open] > summary { margin-bottom: 10px; }
 .lgmon > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; list-style: none; min-height: 44px; }
@@ -551,3 +551,11 @@ body.tett .logseg { margin: 0 0 10px; } body.tett .chips + .logseg { margin-top:
 
 /* Fídus „Myndir og myndbönd“ af hjá hópnum: hnapparnir til að hengja við æfingu hverfa. Upptökur sem þjálfari biður um standa. */
 body.nomedia label:has(> input[data-media]), body.nomedia label:has(> input[data-condmedia]) { display: none; }
+
+/* Ný tilkynning: lítið fellispjald (18.12.2026) */
+.ntny > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; list-style: none; min-height: 44px; } .ntny > summary::-webkit-details-marker { display: none; } .ntny[open] > summary { margin-bottom: 4px; }
+
+/* Dagbók: upptökur í línum, lítil mynd til vinstri og texti til hægri (18.12.2026) */
+.media-grid.rows { grid-template-columns: 1fr; gap: 14px; } .media-grid.rows .mitem { display: grid; grid-template-columns: 92px 1fr; column-gap: 12px; row-gap: 6px; align-items: start; }
+.media-grid.rows .media { grid-row: 1 / span 4; font-size: .7rem; text-align: center; padding: 4px; } .media-grid.rows .mitem > :not(.media) { grid-column: 2; margin-top: 0; min-width: 0; }
+.sbv { display: flex; flex-direction: column; align-items: flex-end; flex: none; line-height: 1.2; } .sbv .sub { font-size: .78rem; }
