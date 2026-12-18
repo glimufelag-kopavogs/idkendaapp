@@ -548,3 +548,6 @@ body.tett header#top h1 { position: absolute; width: 1px; height: 1px; overflow:
 body.tett header#top p { margin: 0 0 2px; font-size: .84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } body.tett header#top p:empty { display: none; }
 body.tett .progseg { margin: 0 0 8px; } body.tett .progseg button, body.tett .logseg button { min-height: 34px; font-size: .92rem; }
 body.tett .logseg { margin: 0 0 10px; } body.tett .chips + .logseg { margin-top: 6px; } body.tett .chips { padding: 0 0 2px; } body.tett .chip { min-height: 32px; padding: 0 12px; font-size: .86rem; }
+
+/* Fídus „Myndir og myndbönd“ af hjá hópnum: hnapparnir til að hengja við æfingu hverfa. Upptökur sem þjálfari biður um standa. */
+body.nomedia label:has(> input[data-media]), body.nomedia label:has(> input[data-condmedia]) { display: none; }

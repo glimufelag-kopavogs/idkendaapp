@@ -64,7 +64,7 @@ const bwDay = id => { if (!id || !progSeg(id).length) return false; const L = se
 const bwOk = v => v >= 20 && v <= 250;
 const bwForm = (id, later) => `<div class="row" style="gap:10px;margin-top:12px"><label class="field grow"><input inputmode="decimal" id="bwnow" placeholder="${(w => w != null ? 'síðast ' + fmt(w) : '')(lastBw())}" aria-label="Líkamsþyngd, kíló"><span>kg</span></label>
   <button class="btn small primary" style="min-height:46px" data-act="bwsave" data-id="${esc(id)}">Vista</button></div>${later ? '<button class="linkbtn" data-act="bwlater" style="margin-top:8px">Seinna</button>' : ''}`;
-const bwCard = () => { const id = nextDay()?.id, L = id && bwDay(id) ? segSes(id) : []; return L.length ? `<div class="card"><div class="row between"><h2>Líkamsþyngd</h2><span class="sub">einu sinni í prógrammi</span></div>${bwForm(L[L.length - 1].id)}</div>` : ''; };   // gleymdist í fyrstu æfingu: skráð hér, fylgir síðustu æfingu prógrammsins
+const bwCard = () => { const id = fid('likamsthyngd') && nextDay()?.id, L = id && bwDay(id) ? segSes(id) : []; return L.length ? `<div class="card"><div class="row between"><h2>Líkamsþyngd</h2><span class="sub">einu sinni í prógrammi</span></div>${bwForm(L[L.length - 1].id)}</div>` : ''; };   // gleymdist í fyrstu æfingu: skráð hér, fylgir síðustu æfingu prógrammsins
 const bwGate = x => head('Líkamsþyngd', 'einu sinni í hverju prógrammi') + `<div class="card"><h2>Æfingin er skráð 💪</h2><div class="sub">Hvað ertu mörg kíló?</div>${bwForm(x.id, true)}</div>`;
 
 function lastFor(name) {
@@ -233,9 +233,9 @@ const longDate = d => { const x = new Date(d + 'T12:00'); return `${x.getDate()}
 // Prógröm: lyftingar, þolæfingar og glíma undir einum flipa.
 const PROGS = [['lyftingar', 'Lyftingar'], ['conditioning', 'Þolæfingar'], ['glima', 'Glíma']];
 function viewProgram() {
-  const ALL = auxOf(), TG = ALL.filter(isTeygj), AX = ALL.filter(x => !isTeygj(x)), L = [...PROGS, ...(TG.length ? [['teygjur', 'Teygjur']] : []), ...AX.map(x => ['auka:' + x.id, x.title])];
-  const p = L.some(x => x[0] === ui.prog) ? ui.prog : 'lyftingar', ax = AX.find(x => 'auka:' + x.id === p);
-  const body = ax ? viewAux(ax) : p === 'teygjur' ? viewTeygjur(TG) : p === 'glima' ? viewBjj() : p === 'conditioning' ? viewCond() : viewToday();
+  const ALL = auxOf(), TG = ALL.filter(isTeygj), AX = ALL.filter(x => !isTeygj(x)), PK = { lyftingar: 'lyftingar', conditioning: 'thol', glima: 'glima' }, L = [...PROGS.filter(([id]) => fid(PK[id])), ...(TG.length && fid('teygjur') ? [['teygjur', 'Teygjur']] : []), ...AX.map(x => ['auka:' + x.id, x.title])];
+  const p = L.some(x => x[0] === ui.prog) ? ui.prog : L[0]?.[0], ax = AX.find(x => 'auka:' + x.id === p);
+  const body = !p ? '<div class="card"><h2>Ekkert prógram í gangi</h2><div class="sub">Þjálfarinn hefur ekki kveikt á prógrömmum fyrir hópinn þinn.</div></div>' : ax ? viewAux(ax) : p === 'teygjur' ? viewTeygjur(TG) : p === 'glima' ? viewBjj() : p === 'conditioning' ? viewCond() : viewToday();
   return `<div class="seg progseg${L.length > 3 ? ' n' + L.length : ''}" role="group" aria-label="Velja prógram">${L.map(([id, l]) => `<button data-act="prog" data-v="${id}" aria-pressed="${id === p}">${l}</button>`).join('')}</div>` + body;
 }
 // ---------- Aukaprógram (`auka` í Drive-skránni): æfingar án fastra daga, t.d. frá sjúkraþjálfara. Iðkandinn tekur þær þegar hann vill og skráir sjálfur.
@@ -1074,12 +1074,15 @@ const HATID = { '2026-12-14': 'gcl', '2026-12-15': 'gl', '2026-12-16': 'gc', '20
 // Afreksæfing (Afrekshópur 12–17 í Abler): þri. og fim. 18:00–19:00, bætt við að ósk Eiðs 15.12.2026.
 // Fídusar hópa (18.12.2026): það sem var bundið við Afrekshópinn er rofi á hvern hóp (Afrekshópur og aukahópar). Þjálfari kveikir og slekkur.
 // Vanti stillingu gildir sjálfgefið: allt á hjá Afrekshópnum, aðeins stigatafla hjá öðrum, eins og var fyrir breytinguna.
-const FID = [['aminningar', 'Áminningar', 'Áminning í símann um æfingar dagsins'], ['hoplina', 'Hópurinn í vikunni', 'Lína í vikuspjaldinu: hve margir hafa æft'], ['lyftingatimar', 'Lyftingatímar', 'Iðkandi velur sjálfur lyftingadaga undir Ég'], ['stigatafla', 'Stigatafla', 'Samanburður við hópinn í dagbókinni']];
+const FID = [['aminningar', 'Áminningar', 'Áminning í símann um æfingar dagsins'], ['framfarir', 'Framfarir', 'Flipi í dagbók: staða í prógrömmum og leiðin að mótinu'], ['glima', 'Glíma', 'Glímuflipinn undir Prógröm'], ['heilsutekk', 'Heilsutékk', '„Hvernig ertu í dag?“ í dagbókinni'], ['hoplina', 'Hópurinn í vikunni', 'Lína undir Framfarir: hve margir hafa æft'],
+  ['likamsthyngd', 'Líkamsþyngd', 'Skráð einu sinni í hverju prógrammi'], ['lyftingar', 'Lyftingar', 'Lyftingaflipinn undir Prógröm'], ['lyftingatimar', 'Lyftingatímar', 'Iðkandi velur sjálfur lyftingadaga undir Ég'], ['maeting', 'Mæting', 'Mæting úr Abler undir Ég'], ['upptokur', 'Myndir og myndbönd', 'Iðkandi getur hengt myndir og myndbönd við æfingu'],
+  ['stigatafla', 'Stigatafla', 'Samanburður við hópinn í dagbókinni'], ['teygjur', 'Teygjur', 'Teygjuflipinn undir Prógröm'], ['thol', 'Þolæfingar', 'Þolflipinn undir Prógröm']];
+const FID_SER = ['aminningar', 'hoplina', 'lyftingatimar'];   // aðeins á hjá Afrekshópnum nema þjálfari kveiki. Allt annað er á nema þjálfari slökkvi.
 let GF;   // undefined: ósótt · null: í sókn · { hópur: { fídus: true|false } }
 const loadGF = () => { GF = null; (sky.groupFeatures ? sky.groupFeatures() : Promise.resolve({})).then(x => { GF = x || {}; render(); }).catch(() => { GF = {}; }); };
-const fidOn = (g, k) => { if (ST.cloud && GF === undefined) loadGF(); return GF?.[g]?.[k] ?? (g === 'Afrekshópur' || k === 'stigatafla'); };
+const fidOn = (g, k) => { if (ST.cloud && GF === undefined) loadGF(); return GF?.[g]?.[k] ?? (g === 'Afrekshópur' || !FID_SER.includes(k)); };
 const myGroups = (p = cur().profile) => [...(p.elite ? ['Afrekshópur'] : []), ...(p.extra || [])];
-const fid = k => myGroups().some(g => fidOn(g, k));
+const fid = k => { const G = myGroups(); return G.length ? G.some(g => fidOn(g, k)) : !FID_SER.includes(k) && k !== 'stigatafla'; };   // í fleiri en einum hópi: á ef einhver hópanna er með fídusinn á. Utan hópa: almennu fídusarnir á
 const ALM = { g: { 0: '16:30', 1: '18:00', 2: '16:30', 3: '18:00', 4: '16:30', 5: '13:00' }, c: [0, 2, 4], ct: '18:30' };
 const SERSTOK = [['2026-12-14', '2027-01-03', 'Hátíðardagskráin', '14. des. – 3. jan.']];
 const ltLocked = (d = iso(new Date())) => SERSTOK.find(([a, b]) => d >= a && d <= b) || null;
@@ -1214,7 +1217,7 @@ const rpeRow = v => `<div class="tq rpebox" id="rpebox"><span class="sub">Hversu
 const rpeAsk = () => { toast('Veldu hversu erfið æfingin var (1–10)'); setTimeout(() => $('#rpebox')?.scrollIntoView({ block: 'center' }), 60); };
 const tekkTxt = c => TEKK.map(([k, l]) => `${l.split(' ')[0].toLowerCase()} ${c[k]}`).join(' · ');
 function tekkCard() {
-  if (S.mode === 'coach') return '';
+  if (S.mode === 'coach' || !fid('heilsutekk')) return '';
   const have = tekkToday();
   if (have && !ui.tekk) return `<div class="row between tekkdone"><span class="sub">Heilsutékk ✓ ${esc(tekkTxt(have))}</span>${acting() ? '' : '<button class="linkbtn" data-act="tekkedit">Breyta</button>'}</div>`;
   if (acting()) return '';
@@ -1334,7 +1337,7 @@ function viewLog() {
   const names = Object.keys(by).sort((a, b) => by[b].length - by[a].length);
   const sessions = [...S.sessions, ...gl].sort((a, b) => b.date.localeCompare(a.date));
   const shownMax = ui.logMore || 20;
-  const hasProg = !!(names.length || S.plan?.weeks?.length), prog = ui.logTab === 'framfarir' && hasProg, sbOn = sbGroups().length > 0, sbTab = ui.logTab === 'stig' && sbOn;
+  const hasProg = !!(names.length || S.plan?.weeks?.length), prog = ui.logTab === 'framfarir' && hasProg && fid('framfarir'), sbOn = sbGroups().length > 0, sbTab = ui.logTab === 'stig' && sbOn;
   // Endurgjöf: allt sem þjálfarinn hefur sent á einum stað, nýjast efst. Greiningarmyndbandið spilast hér; texti er aukaatriði.
   const grs = S.sessions.filter(x => grHas(x) || x.coach?.text).sort((a, b) => (b.coach?.date || b.date).localeCompare(a.coach?.date || a.date) || b.date.localeCompare(a.date)), grTab = ui.logTab === 'endurgjof';   // flipinn er hjá öllum (18.12.2026), líka án endurgjafar
   let body;
@@ -1392,7 +1395,7 @@ function viewLog() {
       ${op ? `<div class="card"><ul class="list">${g.items.map(logRow).join('')}</ul></div>` : ''}</details>`; }).join('');
   }
   const n = true, tb = (v, t, on) => `<button data-act="logtab" data-v="${v}" aria-pressed="${!!on}">${t}</button>`;
-  return head('Dagbók', esc(compNext())) + (n ? `<div class="seg logseg" role="group" aria-label="Velja sýn">${tb('aefingar', 'Æfingar', !prog && !grTab && !sbTab)}${hasProg ? tb('framfarir', 'Framfarir', prog && !sbTab) : ''}${tb('endurgjof', 'Endurgjöf', grTab && !sbTab)}${sbOn ? tb('stig', 'Stigatafla', sbTab) : ''}</div>` : '') +
+  return head('Dagbók', esc(compNext())) + (n ? `<div class="seg logseg" role="group" aria-label="Velja sýn">${tb('aefingar', 'Æfingar', !prog && !grTab && !sbTab)}${hasProg && fid('framfarir') ? tb('framfarir', 'Framfarir', prog && !sbTab) : ''}${tb('endurgjof', 'Endurgjöf', grTab && !sbTab)}${sbOn ? tb('stig', 'Stigatafla', sbTab) : ''}</div>` : '') +
     (upFail ? `<div class="card"><h3>${upFail === 1 ? 'Eitt myndband fór ekki upp' : upFail + ' skrár fóru ekki upp'}</h3><div class="sub">Æfingin er skráð. Skráin er enn í þessu tæki.</div><button class="btn block" style="margin-top:10px" data-act="upretry">Reyna aftur</button></div>` : '') + body;
 }
 function summ(sets) {
@@ -1725,7 +1728,7 @@ function viewMe() {
     ${planCard()}
     ${liftTimesCard()}
     ${pushCard()}
-    ${S.attendance.synced || S.demo ? `<h2 class="h">Mæting</h2>
+    ${(S.attendance.synced || S.demo) && fid('maeting') ? `<h2 class="h">Mæting</h2>
     <div class="sub" style="margin:-4px 0 8px">${S.attendance.synced ? `Úr Abler · síðast uppfært ${dstr(S.attendance.synced)}` : 'Úr Abler'}</div>
     ${attBody(S.attendance, 12)}` : ''}
     ${S.demo ? `<div class="demo">Sýnigögn. Raunveruleg mæting kemur úr Abler þegar samstillingin er tengd.</div>` : ''}
@@ -1738,7 +1741,7 @@ function viewMe() {
     </div>`;
 }
 
-const head = (h, p) => { document.body.classList.toggle('tett', tab === 'program' && S.mode !== 'coach');   // prógrammasíðan: þéttur haus, valið fyrir neðan segir hvar maður er
+const head = (h, p) => { document.body.classList.toggle('nomedia', S.mode !== 'coach' && !fid('upptokur')); document.body.classList.toggle('tett', tab === 'program' && S.mode !== 'coach');   // prógrammasíðan: þéttur haus, valið fyrir neðan segir hvar maður er
   $('#top').innerHTML = `<div class="brand"><img src="gfk-logo.svg" alt="Glímufélag Kópavogs"><span class="eyebrow">${S.mode === 'coach' ? 'Þjálfari' : 'Iðkendaapp'}</span></div><div class="belti" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><h1>${h}</h1><p>${p || ''}</p>`; return ''; };
 
 // ---------- Þjálfarasýn ----------
