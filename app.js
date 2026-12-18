@@ -1072,13 +1072,21 @@ const HATID = { '2026-12-14': 'gcl', '2026-12-15': 'gl', '2026-12-16': 'gc', '20
 // Almenna starfið utan sérstakra tímabila. Glíma: BJJ 9–13 og BJJ 14–17 í Abler (haust 2026): mán., mið., fös. 16:30–19:00 og lau. 13:00–14:00.
 // Þol: einhvern tíma milli 18 og 19 mán., mið. og fös.; áminningin miðast við 18:30 og kemur því kl. 19:00, þegar glugginn lokast.
 // Afreksæfing (Afrekshópur 12–17 í Abler): þri. og fim. 18:00–19:00, bætt við að ósk Eiðs 15.12.2026.
+// Fídusar hópa (18.12.2026): það sem var bundið við Afrekshópinn er rofi á hvern hóp (Afrekshópur og aukahópar). Þjálfari kveikir og slekkur.
+// Vanti stillingu gildir sjálfgefið: allt á hjá Afrekshópnum, aðeins stigatafla hjá öðrum, eins og var fyrir breytinguna.
+const FID = [['aminningar', 'Áminningar', 'Áminning í símann um æfingar dagsins'], ['hoplina', 'Hópurinn í vikunni', 'Lína í vikuspjaldinu: hve margir hafa æft'], ['lyftingatimar', 'Lyftingatímar', 'Iðkandi velur sjálfur lyftingadaga undir Ég'], ['stigatafla', 'Stigatafla', 'Samanburður við hópinn í dagbókinni']];
+let GF;   // undefined: ósótt · null: í sókn · { hópur: { fídus: true|false } }
+const loadGF = () => { GF = null; (sky.groupFeatures ? sky.groupFeatures() : Promise.resolve({})).then(x => { GF = x || {}; render(); }).catch(() => { GF = {}; }); };
+const fidOn = (g, k) => { if (ST.cloud && GF === undefined) loadGF(); return GF?.[g]?.[k] ?? (g === 'Afrekshópur' || k === 'stigatafla'); };
+const myGroups = (p = cur().profile) => [...(p.elite ? ['Afrekshópur'] : []), ...(p.extra || [])];
+const fid = k => myGroups().some(g => fidOn(g, k));
 const ALM = { g: { 0: '16:30', 1: '18:00', 2: '16:30', 3: '18:00', 4: '16:30', 5: '13:00' }, c: [0, 2, 4], ct: '18:30' };
 const SERSTOK = [['2026-12-14', '2027-01-03', 'Hátíðardagskráin', '14. des. – 3. jan.']];
 const ltLocked = (d = iso(new Date())) => SERSTOK.find(([a, b]) => d >= a && d <= b) || null;
-const ltDays = () => cur().profile.elite && !ltLocked() ? Object.keys(cur().liftTimes?.d || {}).map(Number).sort() : [];
+const ltDays = () => fid('lyftingatimar') && !ltLocked() ? Object.keys(cur().liftTimes?.d || {}).map(Number).sort() : [];
 const ltText = d => Object.keys(d || {}).sort().map(i => `${WD[+i]} ${d[i]}`).join(' · ') || 'Engir dagar valdir';
-function liftTimesCard() {           // undir Ég hjá iðkanda í Afrekshópnum
-  if (!cur().profile.elite) return '';
+function liftTimesCard() {           // undir Ég hjá iðkanda í hópi með fídusinn á
+  if (!fid('lyftingatimar')) return '';
   const L = ltLocked(), cur_ = cur().liftTimes?.d || {}, E = ui.ltEdit;
   if (L) return `<div class="card"><h2>Lyftingatímar</h2><div class="note"><b>Læst: ${esc(L[2])}</b> gildir ${esc(L[3])} Þú stillir þína tíma aftur þegar tímabilinu lýkur.</div>
     ${Object.keys(cur_).length ? `<div class="sub" style="margin-top:8px">Þínir tímar utan tímabilsins: ${esc(ltText(cur_))}</div>` : ''}</div>`;
@@ -1101,7 +1109,7 @@ function liftChangesCard() {         // Innsent hjá þjálfara: hver breytti ly
       ${nw ? '<button class="btn small" style="margin-top:10px" data-act="ltseen">Merkja skoðað</button>' : ''}</div>`;
 }
 function remCalc() {
-  if (!cur().profile.elite) return null;
+  if (!fid('aminningar')) return null;
   const today = iso(new Date()), m = monday(new Date()), wk = wkPlan(), out = [], own = cur().bjjOwn;
   for (const d of Object.keys(HATID).filter(x => x >= today).sort()) {
     const dt = new Date(d + 'T12:00'), i = Math.round((dt - m) / 864e5), H = HATID[d], we = [0, 6].includes(dt.getDay());
@@ -1214,13 +1222,12 @@ function tekkCard() {
   return `<div class="card tekk"><div class="row between"><b>Hvernig ertu í dag?</b><span class="sub">aðeins þjálfarinn sér</span></div>${tekkQs(v)}</div>`;
 }
 // Hópurinn: ein tala fyrir Afrekshópinn þessa viku, án nafna. Sótt úr skýinu (fallið hopur_vikan).
-let TEAM;   // undefined: ósótt · null: í sókn eða ekki í boði · { alls, virkir, aefingar, lyftingar, thol }
-const loadTeam = () => { if (TEAM === undefined) TEAM = null; (sky.teamWeek ? sky.teamWeek() : Promise.resolve(null)).then(x => { TEAM = x || null; render(); }).catch(() => { TEAM = null; }); };
-function teamRow() {                 // ein lína í vikuspjaldinu, án nafna
-  if (!ST.cloud || !cur().profile.elite) return '';
-  if (TEAM === undefined) loadTeam();
-  const t = TEAM; if (!t || !t.alls) return '';
-  return `<div class="row between"><b>Afrekshópurinn</b><span class="sub"><i class="wkcd">${t.virkir}</i>/${t.alls} hafa æft í vikunni</span></div>`;
+const TEAM = {};   // hópur → undefined: ósótt · null: í sókn eða ekki í boði · { alls, virkir, aefingar, lyftingar, thol }
+const loadTeam = g => { TEAM[g] = null; (sky.teamWeekOf ? sky.teamWeekOf(g) : Promise.resolve(null)).then(x => { TEAM[g] = x || null; render(); }).catch(() => { TEAM[g] = null; }); };
+function teamRow() {                 // ein lína á hvern hóp iðkandans í vikuspjaldinu, án nafna
+  if (!ST.cloud) return '';
+  return myGroups().filter(g => fidOn(g, 'hoplina')).map(g => { if (TEAM[g] === undefined) loadTeam(g);
+    const t = TEAM[g]; return !t || !t.alls ? '' : `<div class="row between"><b>${esc(g === 'Afrekshópur' ? 'Afrekshópurinn' : g)}</b><span class="sub"><i class="wkcd">${t.virkir}</i>/${t.alls} hafa æft í vikunni</span></div>`; }).join('');
 }
 // Áætlað á móti kláruðu: hver almanaksvika ber saman fjölda æfinga í planinu (lyftingar + þol) og fjölda skráðra æfinga þá viku.
 // Ástæðan skiptir ekki máli: „komst ekki“ telst ekki klárað. Vikur áður en iðkandinn byrjaði að skrá eru ekki dæmdar.
@@ -1282,11 +1289,11 @@ function roadCard() {                // dagbók: leiðin að mótinu. Ein stika 
 const SB = {};   // lykill → undefined: ósótt · null: í sókn · false: tókst ekki · { hopur, folk }
 const SB_M = [['aefingar', 'Æfingar skráðar'], ['lyftingar', 'Lyftingaæfingar'], ['thol', 'Þolæfingar'], ['glima', 'Glímuæfingar hakaðar'], ['vikur', 'Vikur í röð með æfingu'],
   ['magn', 'Lyft magn'], ['met', 'Ný met'], ['baeting', 'Bæting í lyftum'], ['styrkur', 'Hnébeygja á móti líkamsþyngd'], ['horft', 'Myndbönd horfð'], ['upptokur', 'Upptökur sendar'], ['tekk', 'Heilsutékk svarað']];
-const sbGroups = () => { const p = cur().profile; return ST.cloud && sky.scoreboard ? [...(p.elite ? ['Afrekshópur'] : []), ...(p.extra || [])] : []; };
+const sbGroups = () => ST.cloud && sky.scoreboard ? myGroups().filter(g => fidOn(g, 'stigatafla')) : [];
 const sbVal = (m, k, per) => k === 'styrkur' ? m.styrkur : m.tolur?.[per]?.[k] ?? null;
 const sbFmt = (k, v) => v == null ? '–' : k === 'magn' ? (v >= 1000 ? fmt(Math.round(v / 100) / 10) + ' t' : fmt(v) + ' kg') : k === 'baeting' ? (v > 0 ? '+' : '') + fmt(v) + ' %' : k === 'styrkur' ? fmt(v) + '×' : k === 'stig' ? fmt(v) + ' stig' : fmt(v);
 function sbRank(folk, k, per) {      // röð í einum mælikvarða. Jafnir deila sæti. Stig: fjöldi í hópnum mínus sætið plús einn; núll eða engin gögn gefa ekkert stig.
-  const rows = folk.map(m => ({ m, v: k === 'stig' ? m._stig : sbVal(m, k, per) }));
+  const rows = folk.map(m => ({ m, v: per === 'max' ? m.maxes?.[k] ?? null : k === 'stig' ? m._stig : sbVal(m, k, per) }));
   rows.forEach(r => { r.has = r.v != null && (k === 'baeting' || r.v > 0); r.nr = r.has ? 1 + rows.filter(o => o.v != null && o.v > r.v).length : null; r.pts = r.has ? folk.length - r.nr + 1 : 0; });
   return rows.sort((a, b) => (a.nr ?? 1e9) - (b.nr ?? 1e9) || abc(a.m.nafn, b.m.nafn));
 }
@@ -1294,18 +1301,31 @@ function viewScore() {
   const groups = sbGroups(), g = groups.includes(ui.sbGroup) ? ui.sbGroup : groups[0], per = ui.sbPer === 'alls' ? 'alls' : 'd30', key = g + '|' + cur().id;
   if (SB[key] === undefined) { SB[key] = null; sky.scoreboard(g, acting() ? cur().id : null).then(x => { SB[key] = x || false; render(); }).catch(e => { console.error(e); SB[key] = false; render(); }); }
   const d = SB[key];
+  const lyft = ui.sbView === 'lyftur';   // einfaldur samanburður á max-tölum (18.12.2026), við hlið stiganna
   const top = (groups.length > 1 ? `<div class="chips" role="group" aria-label="Velja hóp">${groups.map(x => `<button class="chip" data-act="sbgrp" data-v="${esc(x)}" aria-pressed="${x === g}">${esc(x)}</button>`).join('')}</div>` : '') +
-    `<div class="seg sbper" role="group" aria-label="Tímabil"><button data-act="sbper" data-v="d30" aria-pressed="${per === 'd30'}">Síðustu 30 dagar</button><button data-act="sbper" data-v="alls" aria-pressed="${per === 'alls'}">Frá upphafi</button></div>`;
+    `<div class="seg sbper" role="group" aria-label="Velja samanburð"><button data-act="sbview" data-v="stig" aria-pressed="${!lyft}">Stig</button><button data-act="sbview" data-v="lyftur" aria-pressed="${lyft}">Lyftur</button></div>` +
+    (lyft ? '' : `<div class="seg sbper" role="group" aria-label="Tímabil"><button data-act="sbper" data-v="d30" aria-pressed="${per === 'd30'}">Síðustu 30 dagar</button><button data-act="sbper" data-v="alls" aria-pressed="${per === 'alls'}">Frá upphafi</button></div>`);
   if (!d) return top + `<div class="card sub">${d === false ? 'Tókst ekki að sækja stigatöfluna. Athugaðu netið og reyndu aftur.' : 'Sæki stigatöfluna…'}</div>`;
-  const folk = d.folk || [], ranks = Object.fromEntries(SB_M.map(([k]) => [k, sbRank(folk, k, per)]));
+  const folk = d.folk || [], who = folk.find(m => m.nafn === ui.sbWho) || folk.find(m => m.eg) || null;   // sá sem er skoðaður: smellt á nafn í röðinni, annars iðkandinn sjálfur
+  const whoH = (t, n) => `<h2 class="h" id="sbwho">${who?.eg ? t : esc(who?.nafn || '')} <span class="hn">${n}</span></h2>${who && !who.eg && folk.some(m => m.eg) ? '<button class="linkbtn" data-act="sbwho" data-v="" style="padding:0;margin:-4px 0 8px">Sýna mína stöðu</button>' : ''}`;
+  if (lyft) {   // max-tala hvers í hverri lyftu, þyngst efst. Lyftur í stafrófsröð.
+    const keys = [...new Set(folk.flatMap(m => Object.keys(m.maxes || {})))].filter(k => !/þyngd/i.test(k)).sort(abc), R = Object.fromEntries(keys.map(k => [k, sbRank(folk, k, 'max')]));
+    if (!keys.length) return top + '<div class="card"><h2>Engar max-tölur enn</h2><div class="sub">Samanburðurinn birtist þegar max-tölur eru skráðar í hópnum.</div></div>';
+    const eg = k => R[k].find(r => r.m === who), sel = keys.includes(ui.sbLift) ? ui.sbLift : keys.find(k => eg(k)?.has) || keys[0], kg = v => v == null ? '–' : fmt(v) + ' kg';
+    return top + `<div class="card"><div class="row between"><h2 class="cap">${esc(sel)}</h2><span class="sub">${esc(g)} · max</span></div>
+      <ol class="list sblist">${R[sel].map(r => `<li class="row between sbp${r.m.eg ? ' eg' : ''}${r.m === who ? ' sel' : ''}" data-act="sbwho" data-v="${esc(r.m.nafn)}" role="button" tabindex="0" aria-pressed="${r.m === who}"><span class="sbn"><i class="sbnr">${r.nr ?? '–'}</i>${esc(r.m.nafn)}</span><b>${kg(r.has ? r.v : null)}</b></li>`).join('')}</ol></div>
+      ${whoH('Lyfturnar þínar', 'max og sæti')}<div class="card"><ul class="list sbmine">${keys.map(k => { const r = eg(k), n = R[k].filter(x => x.has).length;
+        return `<li><button class="sbmet" data-act="sblift" data-v="${esc(k)}" aria-pressed="${k === sel}"><span class="cap">${esc(k)}</span><span class="sub">${r?.has ? kg(r.v) : n + ' með max'}</span><b>${r?.nr ? r.nr + '.' : '–'}</b></button></li>`; }).join('')}</ul></div>`;
+  }
+  const ranks = Object.fromEntries(SB_M.map(([k]) => [k, sbRank(folk, k, per)]));
   folk.forEach(m => { m._stig = SB_M.reduce((n, [k]) => n + ranks[k].find(r => r.m === m).pts, 0); });
   ranks.stig = sbRank(folk, 'stig', per);
-  const sel = ui.sbMet && ranks[ui.sbMet] ? ui.sbMet : 'stig', label = k => k === 'stig' ? 'Heildarstig' : SB_M.find(x => x[0] === k)[1], me = k => ranks[k].find(r => r.m.eg);
+  const sel = ui.sbMet && ranks[ui.sbMet] ? ui.sbMet : 'stig', label = k => k === 'stig' ? 'Heildarstig' : SB_M.find(x => x[0] === k)[1], me = k => ranks[k].find(r => r.m === who);
   const mine = k => { const r = me(k); return `<li><button class="sbmet" data-act="sbmet" data-v="${k}" aria-pressed="${k === sel}"><span>${label(k)}</span><span class="sub">${r ? sbFmt(k, r.v) : '–'}</span><b>${r?.nr ? r.nr + '.' : '–'}</b></button></li>`; };
   return top + `<div class="card"><div class="row between"><h2>${esc(label(sel))}</h2><span class="sub">${esc(g)}</span></div>
-      <ol class="list sblist">${ranks[sel].map(r => `<li class="row between${r.m.eg ? ' eg' : ''}"><span class="sbn"><i class="sbnr">${r.nr ?? '–'}</i>${esc(r.m.nafn)}</span><b>${sbFmt(sel, r.has || sel === 'stig' ? r.v : r.v ?? null)}</b></li>`).join('')}</ol>
+      <ol class="list sblist">${ranks[sel].map(r => `<li class="row between sbp${r.m.eg ? ' eg' : ''}${r.m === who ? ' sel' : ''}" data-act="sbwho" data-v="${esc(r.m.nafn)}" role="button" tabindex="0" aria-pressed="${r.m === who}"><span class="sbn"><i class="sbnr">${r.nr ?? '–'}</i>${esc(r.m.nafn)}</span><b>${sbFmt(sel, r.has || sel === 'stig' ? r.v : r.v ?? null)}</b></li>`).join('')}</ol>
       ${sel === 'stig' ? `<div class="sub" style="margin-top:8px">Stig fást fyrir sæti í hverjum mælikvarða hér fyrir neðan. Efsta sæti gefur ${folk.length} stig.</div>` : ''}</div>
-    ${me('stig') ? `<h2 class="h">Staðan þín <span class="hn">sæti af ${folk.length}</span></h2><div class="card"><ul class="list sbmine">${mine('stig')}${SB_M.map(([k]) => mine(k)).join('')}</ul></div>` : ''}`;
+    ${me('stig') ? `${whoH('Staðan þín', 'sæti af ' + folk.length)}<div class="card"><ul class="list sbmine">${mine('stig')}${SB_M.map(([k]) => mine(k)).join('')}</ul></div>` : ''}`;
 }
 function viewLog() {
   const gl = bjjLog();
@@ -1873,6 +1893,8 @@ function viewTeam() {
     ${no.length ? `<div class="card"><button class="rowbtn" data-act="sh" data-v="noAcc" aria-expanded="${!!ui.noAcc}"><b class="grow">Án aðgangs</b><span class="sub">${no.length} ${ui.noAcc ? '⌃' : '⌄'}</span></button>
       ${ui.noAcc ? `<ul class="list" style="margin-top:12px">${no.map(row).join('')}</ul>` : ''}</div>` : ''}
     ${S.demo ? '<div class="demo">Sýnigögn með tilbúnum iðkendum.</div>' : ''}
+    ${ST.cloud && (g === EL || extra.includes(g)) ? `<div class="card"><button class="rowbtn" data-act="sh" data-v="fidOpen" aria-expanded="${!!ui.fidOpen}"><span class="grow"><b>Fídusar hópsins</b><br><span class="sub">${FID.filter(([k]) => fidOn(g, k)).length} af ${FID.length} í gangi hjá ${esc(g === EL ? 'Afrekshópnum' : g)}</span></span><span class="sub">${ui.fidOpen ? '⌃' : '⌄'}</span></button>
+      ${ui.fidOpen ? `<ul class="list fidlist" style="margin-top:12px">${FID.map(([k, n, t]) => `<li class="row between"><span class="grow"><b>${n}</b><br><span class="sub">${t}</span></span><button class="chip" data-act="setfid" data-g="${esc(g)}" data-v="${k}" aria-pressed="${fidOn(g, k)}" aria-label="${n}">${fidOn(g, k) ? 'Á' : 'Af'}</button></li>`).join('')}</ul>` : ''}</div>` : ''}
     ${ST.cloud ? noticeAdmin() : ''}
     ${ST.cloud ? `<div class="card"><button class="rowbtn" data-act="sh" data-v="adm" aria-expanded="${!!ui.adm}"><span class="grow"><b>Umsýsla</b><br><span class="sub">Bæta við iðkanda, lesa mynd af hópnum, afrit</span></span><span class="sub">${ui.adm ? '⌃' : '⌄'}</span></button></div>` : ''}
     ${ST.cloud && ui.adm ? `<div class="card"><h2>Æfing hópsins af einni mynd</h2>
@@ -2299,7 +2321,10 @@ document.addEventListener('click', async ev => {
   if (act === 'ex') { ui.exercise = t.dataset.name; if (t.classList.contains('lift')) window.scrollTo(0, 0); }
   if (act === 'logtab') { ui.logTab = t.dataset.v; ui.fbOpen = null; if (ui.logTab === 'stig') for (const k in SB) if (SB[k] === false) delete SB[k]; window.scrollTo(0, 0); }
   if (act === 'sbper') ui.sbPer = t.dataset.v;
-  if (act === 'sbgrp') ui.sbGroup = t.dataset.v;
+  if (act === 'sbview') ui.sbView = t.dataset.v;
+  if (act === 'sbwho') { ui.sbWho = t.dataset.v || null; render(); document.getElementById('sbwho')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+  if (act === 'sblift') { ui.sbLift = t.dataset.v; window.scrollTo(0, 0); }
+  if (act === 'sbgrp') { ui.sbGroup = t.dataset.v; ui.sbWho = null; }
   if (act === 'sbmet') { ui.sbMet = t.dataset.v; window.scrollTo(0, 0); }
   if (act === 'logmore') ui.logMore = (ui.logMore || 20) + 30;
   if (act === 'mode') { S.mode = S.mode === 'coach' ? 'athlete' : 'coach'; tab = S.mode === 'coach' ? 'hopur' : 'eg'; ui.athlete = null; history.replaceState(null, '', '#' + tab); window.scrollTo(0, 0); }
@@ -2364,6 +2389,11 @@ document.addEventListener('click', async ev => {
     return render();
   }
   if (act === 'ntread') { const id = t.dataset.id; NT.read.push({ tilkynning_id: id, idkandi_id: cur().id }); render(); sky.readNotice(id).catch(() => toast('Náði ekki að vista. Reyndu aftur.')); return; }
+  if (act === 'setfid') {
+    const g = t.dataset.g, k = t.dataset.v, on = !fidOn(g, k);
+    try { await sky.setGroupFeature(g, k, on); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
+    GF = { ...(GF || {}), [g]: { ...(GF?.[g] || {}), [k]: on } }; toast(`${FID.find(f => f[0] === k)[1]}: ${on ? 'á' : 'af'} hjá „${g}“`);
+  }
   if (act === 'setelite') {
     const who = ST.athletes.find(x => x.id === t.dataset.id), on = !who.profile.elite;
     try { await sky.setElite(who.id, on); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
