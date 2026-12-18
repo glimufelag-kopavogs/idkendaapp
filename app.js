@@ -774,10 +774,10 @@ function gvRows(k) {
     const n = Object.keys(by).length, top = Math.max(0, ...Object.values(by));
     return `<tr><td>${esc(m.ex || 'Myndband')}</td><td>${n ? `horft á ${top}%${n > 1 ? ` · ${n} sinnum` : ''} · ${dstr(last.slice(0, 10))}` : x.coach?.read && x.coach.read < '2026-12-17T00:30' ? 'ekki mælt (merkt búið fyrir 17. des.)' : 'ekkert áhorf skráð'}</td></tr>`; }).join('')}</table>`;
 }
-function grVideos(x) {                 // greiningarmyndbönd æfingar, spiluð beint í appinu
-  return x.media.filter(m => x.gr[m.id]).map(m => { const g = x.gr[m.id], id = grFile(g.link);
-    return `<h4 style="margin:14px 0 6px">${esc(m.ex || 'Myndband')}</h4>${id ? (ST.cloud ? `<div class="grvid" data-gv="${esc(id)}" data-own="${esc(ST.athletes.find(a => a.sessions.includes(x))?.id || ST.me)}" data-t="${esc(m.ex || 'myndband')}"></div>` : grFrame(id, m.ex || 'myndband')) : ''}
-      ${g.text ? `<div class="sub" style="margin-top:6px;white-space:pre-line">${esc(g.text)}</div>` : ''}${grLink(g.link) ? `<a class="linkbtn" href="${esc(g.link)}" target="_blank" rel="noopener" style="display:inline-block">Opna í Drive ›</a>` : ''}`; }).join('');
+function grVideos(x, fold) {           // greiningarmyndbönd æfingar, spiluð beint í appinu. fold: hver lyfta er fellihluti, sú fyrsta opin
+  return x.media.filter(m => x.gr[m.id]).map((m, i) => { const g = x.gr[m.id], id = grFile(g.link), k = x.id + '/' + m.id, op = !fold || ((ui.grOpen ||= {})[k] ??= i === 0);
+    return `${fold ? `<details class="grpart" data-gr="${esc(k)}" ${op ? 'open' : ''}><summary><b>${esc(m.ex || 'Myndband')}</b></summary>` : `<h4 style="margin:14px 0 6px">${esc(m.ex || 'Myndband')}</h4>`}${!op ? '' : id ? (ST.cloud ? `<div class="grvid" data-gv="${esc(id)}" data-own="${esc(ST.athletes.find(a => a.sessions.includes(x))?.id || ST.me)}" data-t="${esc(m.ex || 'myndband')}"></div>` : grFrame(id, m.ex || 'myndband')) : ''}
+      ${g.text ? `<div class="sub" style="margin-top:6px;white-space:pre-line">${esc(g.text)}</div>` : ''}${grLink(g.link) ? `<a class="linkbtn" href="${esc(g.link)}" target="_blank" rel="noopener" style="display:inline-block">Opna í Drive ›</a>` : ''}${fold ? '</details>' : ''}`; }).join('');
 }
 const grLink = v => /^https:\/\/(drive|docs)\.google\.com\/\S+$/.test(v || '') ? v : '';
 function grBlock(m, gr) {
@@ -1336,13 +1336,22 @@ function viewLog() {
   const shownMax = ui.logMore || 20;
   const hasProg = !!(names.length || S.plan?.weeks?.length), prog = ui.logTab === 'framfarir' && hasProg, sbOn = sbGroups().length > 0, sbTab = ui.logTab === 'stig' && sbOn;
   // Endurgjöf: allt sem þjálfarinn hefur sent á einum stað, nýjast efst. Greiningarmyndbandið spilast hér; texti er aukaatriði.
-  const grs = S.sessions.filter(x => grHas(x) || x.coach?.text).sort((a, b) => (b.coach?.date || b.date).localeCompare(a.coach?.date || a.date) || b.date.localeCompare(a.date)), grTab = ui.logTab === 'endurgjof' && grs.length;
+  const grs = S.sessions.filter(x => grHas(x) || x.coach?.text).sort((a, b) => (b.coach?.date || b.date).localeCompare(a.coach?.date || a.date) || b.date.localeCompare(a.date)), grTab = ui.logTab === 'endurgjof';   // flipinn er hjá öllum (18.12.2026), líka án endurgjafar
   let body;
   if (sbTab) body = viewScore();
-  else if (grTab) body = grs.map(x => `<div class="card"><div class="row between"><h3>${esc(x.skipped ? 'Komst ekki á æfingu' : x.title || 'Æfing')}</h3><span class="sub">${dstr(x.date, true)}</span></div>
-    ${x.coach?.text && !x.coach.text.startsWith(GR_STD) ? `<div class="note coach"><b>Þjálfari:</b> ${esc(x.coach.text)}</div>` : ''}
-    ${grHas(x) ? grVideos(x) : ''}
-    <div><button class="linkbtn" data-act="fbopen" data-id="${esc(x.id)}" style="margin-top:6px">Opna æfinguna ›</button></div></div>`).join('');
+  else if (grTab) {
+    // Hver endurgjöf er fellispjald (18.12.2026): sú nýjasta stendur ein efst og er opin. Allar eldri fara undir „Eldri endurgjafir“. Efni lokaðs spjalds er ekki teiknað.
+    const go = ui.grOpen ||= {}, nyjar = grs.slice(0, 1), eldri = grs.slice(1);   // ákvörðun Eiðs 18.12.2026: endurgjöf verður „eldri“ um leið og ný kemur
+    const spjald = (x, fyrst) => { const op = go[x.id] ??= !!fyrst;
+      return `<details class="card grfb" data-gr="${esc(x.id)}" ${op ? 'open' : ''}><summary><span class="grow"><b>${esc(x.skipped ? 'Komst ekki á æfingu' : x.title || 'Æfing')}</b><br><span class="sub">${dstr(x.date, true)}</span></span></summary>
+      ${op ? `${x.coach?.text && !x.coach.text.startsWith(GR_STD) ? `<div class="note coach"><b>Þjálfari:</b> ${esc(x.coach.text)}</div>` : ''}
+      ${grHas(x) ? grVideos(x, true) : ''}
+      <div><button class="linkbtn" data-act="fbopen" data-id="${esc(x.id)}" style="margin-top:6px">Opna æfinguna ›</button></div>` : ''}</details>`; };
+    const eo = go._eldri ??= !nyjar.length;
+    body = (grs.length ? '' : '<div class="card"><h2>Engin endurgjöf enn</h2><div class="sub">Endurgjöf frá þjálfara og greiningarmyndbönd birtast hér og geymast.</div></div>') +
+      nyjar.map((x, i) => spjald(x, i === 0)).join('') +
+      (eldri.length ? `<details class="lgmon" data-gr="_eldri" ${eo ? 'open' : ''}><summary><h2 class="h">Eldri endurgjafir <span class="hn">${eldri.length}</span></h2></summary>${eo ? eldri.map((x, i) => spjald(x, !nyjar.length && i === 0)).join('') : ''}</details>` : '');
+  }
   else if (prog) {
     const since = iso(addDays(new Date(), -30)), prs = [];
     const lifts = names.map(n => { const p = by[n]; let top = -Infinity, when = null;
@@ -1382,8 +1391,8 @@ function viewLog() {
       return `<details class="lgmon" data-lm="${g.k}" ${op ? 'open' : ''}><summary><h2 class="h">${LMON[+g.k.slice(5) - 1]} ${g.k.slice(0, 4)} <span class="hn">${g.items.length}</span></h2></summary>
       ${op ? `<div class="card"><ul class="list">${g.items.map(logRow).join('')}</ul></div>` : ''}</details>`; }).join('');
   }
-  const n = hasProg || grs.length || sbOn, tb = (v, t, on) => `<button data-act="logtab" data-v="${v}" aria-pressed="${!!on}">${t}</button>`;
-  return head('Dagbók', esc(compNext())) + (n ? `<div class="seg logseg" role="group" aria-label="Velja sýn">${tb('aefingar', 'Æfingar', !prog && !grTab && !sbTab)}${hasProg ? tb('framfarir', 'Framfarir', prog && !sbTab) : ''}${grs.length ? tb('endurgjof', 'Endurgjöf', grTab && !sbTab) : ''}${sbOn ? tb('stig', 'Stigatafla', sbTab) : ''}</div>` : '') +
+  const n = true, tb = (v, t, on) => `<button data-act="logtab" data-v="${v}" aria-pressed="${!!on}">${t}</button>`;
+  return head('Dagbók', esc(compNext())) + (n ? `<div class="seg logseg" role="group" aria-label="Velja sýn">${tb('aefingar', 'Æfingar', !prog && !grTab && !sbTab)}${hasProg ? tb('framfarir', 'Framfarir', prog && !sbTab) : ''}${tb('endurgjof', 'Endurgjöf', grTab && !sbTab)}${sbOn ? tb('stig', 'Stigatafla', sbTab) : ''}</div>` : '') +
     (upFail ? `<div class="card"><h3>${upFail === 1 ? 'Eitt myndband fór ekki upp' : upFail + ' skrár fóru ekki upp'}</h3><div class="sub">Æfingin er skráð. Skráin er enn í þessu tæki.</div><button class="btn block" style="margin-top:10px" data-act="upretry">Reyna aftur</button></div>` : '') + body;
 }
 function summ(sets) {
@@ -2790,6 +2799,7 @@ const dragEnd = ev => {
 document.addEventListener('pointerup', dragEnd); document.addEventListener('pointercancel', dragEnd);
 document.addEventListener('focusin', ev => { if (ev.target.matches('.field input')) ev.target.select(); });
 document.addEventListener('toggle', ev => { const k = ev.target.dataset?.lm; if (!k || !ui.logMon || ui.logMon[k] === ev.target.open) return; ui.logMon[k] = ev.target.open; if (ev.target.open) { ui.fbOpen = null; render(); } }, true);
+document.addEventListener('toggle', ev => { const k = ev.target.dataset?.gr; if (!k || !ui.grOpen || ui.grOpen[k] === ev.target.open) return; ui.grOpen[k] = ev.target.open; if (ev.target.open) render(); }, true);
 document.addEventListener('toggle', ev => { const w = ev.target.dataset?.pw; if (w != null && ev.target.open) ui.planWeek = +w; }, true);
 window.addEventListener('hashchange', () => { if (ST.gate) return; tab = location.hash.slice(1) || 'idag'; render(); });
 
