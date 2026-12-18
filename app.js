@@ -770,25 +770,29 @@ function gmOpen(id) {
 }
 // Eigin spilari (18.12.2026): myndbönd sem eru komin í lokuðu geymsluna spilast í appinu og áhorfið er mælt í 50 bútum, eins og á greiningum.
 // Bútarnir geymast á tækinu, svo áhorf í fleiri en einni setu leggst saman. Myndbönd sem vantar í geymsluna opnast áfram á Drive.
-const GMR = new Set(), GB_K = 'gfk-glimubutar', GP_K = 'gfk-glimustadur'; let gmrT = 0;
+const GMR = new Set(), GB_K = 'gfk-glimubutar', GP_K = 'gfk-glimustadur', GH_K = 'gfk-glimuhradi', GM_HR = [0.5, 0.75, 1, 1.25, 1.5, 2]; let gmrT = 0;
 function loadGmr() { if (!ST.cloud || ST.gate || !sky.gmSlod || Date.now() - gmrT < 6e5) return; gmrT = Date.now(); sky.gmSlod().then(r => { GMR.clear(); (r?.ids || []).forEach(i => GMR.add(i)); }).catch(() => {}); }
 async function gmPlay(id, t) {
   if ($('#gmpl')) return; const telja = ST.cloud && !acting() && S.mode !== 'coach', k = ST.me + '|' + id, w = { v: Date.now().toString(36), b: new Set(), sent: -1, t: null }; let v = null;
+  let hr = +localStorage.getItem(GH_K) || 1; if (!GM_HR.includes(hr)) hr = 1;
   const el = document.createElement('dialog'); el.id = 'gmpl'; el.className = 'rpedlg gmpl'; el.setAttribute('aria-labelledby', 'gmplh');
-  el.innerHTML = `<h3 id="gmplh" tabindex="-1" autofocus style="outline:0">${esc(t)}</h3><div class="gmv"><div class="sub">Sæki myndbandið …</div></div><div class="rpex"><span></span><button type="button" class="linkbtn" data-gmclose>Loka</button></div>`;
+  el.innerHTML = `<h3 id="gmplh" tabindex="-1" autofocus style="outline:0">${esc(t)}</h3><div class="gmv"><div class="sub">Sæki myndbandið …</div></div><div class="rpex"><span class="gmsp" role="group" aria-label="Hraði">${GM_HR.map(h => `<button type="button" data-gmsp="${h}" aria-pressed="${h === hr}">${String(h).replace('.', ',')}×</button>`).join('')}</span><button type="button" class="linkbtn" data-gmclose>Loka</button></div>`;
   const send = () => { if (!telja || !v?.duration) return; const all = lsGet(GB_K), set = new Set([...(all[k] || []), ...w.b]), s = Math.round(w.b.size / 50 * v.duration), pos = lsGet(GP_K);
     if (s > w.sent) { w.sent = s; track('glimumynd', id, { v: w.v, s, p: set.size * 2, app: 1 }); flushEv(); }
     if (set.size * 2 >= HORFT) { delete all[k]; gmAuto(id); } else all[k] = [...set]; localStorage.setItem(GB_K, JSON.stringify(all));
     pos[k] = v.ended ? 0 : Math.floor(v.currentTime); localStorage.setItem(GP_K, JSON.stringify(pos)); };
   const drive = () => { GMR.delete(id); const b = el.querySelector('.gmv'); if (b) b.innerHTML = `<div class="sub">Náði ekki að sækja myndbandið í appið.</div><a class="btn block" style="margin-top:10px" href="https://drive.google.com/file/d/${esc(id)}/view" data-gm="${esc(id)}" target="_blank" rel="noopener">Opna á Drive</a>`; };
   el.addEventListener('close', () => { send(); if (v) { v.pause(); v.removeAttribute('src'); v.load(); } el.remove(); });
-  el.addEventListener('click', ev => { if (ev.target.closest('[data-gmclose], a[data-gm]')) el.close(); });
+  el.addEventListener('click', ev => { if (ev.target.closest('[data-gmclose], a[data-gm]')) return el.close();
+    const b = ev.target.closest('[data-gmsp]'); if (!b) return; hr = +b.dataset.gmsp; localStorage.setItem(GH_K, hr); if (v) v.playbackRate = hr;   // hraðinn sem var valinn síðast er munaður
+    el.querySelectorAll('[data-gmsp]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
   document.body.appendChild(el); el.showModal();
   if (telja) { const o = lsGet(GO_K); o[ST.me] = [id, ...(o[ST.me] || []).filter(x => x !== id)].slice(0, 30); localStorage.setItem(GO_K, JSON.stringify(o)); }
   try {
     const r = await sky.gmSlod(id); if (!el.isConnected) return; if (!r?.url) throw new Error('engin slóð');
     v = document.createElement('video'); v.className = 'gmvid'; v.controls = v.playsInline = v.autoplay = true; v.preload = 'metadata'; v.title = t;
     v.addEventListener('loadedmetadata', () => { const p = lsGet(GP_K)[k] || 0; if (p > 5 && p < v.duration - 10) v.currentTime = p; }, { once: true });
+    v.addEventListener('loadedmetadata', () => { v.playbackRate = hr; }); v.addEventListener('play', () => { if (v.playbackRate !== hr) v.playbackRate = hr; });
     v.addEventListener('timeupdate', () => { const c = v.currentTime, d = v.duration; if (!d || v.seeking) return;
       if (w.t != null && c > w.t && c - w.t < 1.5 * (v.playbackRate || 1)) for (let i = Math.floor(w.t / d * 50); i <= Math.min(49, Math.floor(c / d * 50)); i++) w.b.add(i);
       w.t = c; });

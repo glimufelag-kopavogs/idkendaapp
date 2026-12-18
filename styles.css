@@ -581,4 +581,8 @@ body.nomedia label:has(> input[data-media]), body.nomedia label:has(> input[data
 .rpedlg .gmx { display: grid; gap: 8px; margin-top: 16px; }
 .rpedlg.gmpl { width: min(720px, calc(100vw - 16px)); padding: 16px 12px 8px; }
 .gmpl .gmv { margin-top: 10px; min-height: 80px; }
+.gmpl .rpex { align-items: center; gap: 8px; }
+.gmsp { display: flex; gap: 2px; flex-wrap: wrap; }
+.gmsp button { border: 0; background: none; color: var(--ink); font: inherit; font-size: .82rem; padding: 7px 7px; border-radius: 999px; opacity: .6; cursor: pointer; }
+.gmsp button[aria-pressed=true] { background: var(--ink); color: var(--paper); opacity: 1; }
 .gmvid { display: block; width: 100%; max-height: 68vh; border-radius: 12px; background: #000; }
