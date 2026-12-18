@@ -96,6 +96,7 @@ export async function pushTest() { const r = await (await client()).functions.in
 export async function liftChanges() { return ok(await (await client()).rpc('lyftitimar_breytingar')) || []; }   // þjálfari: breytingar iðkenda á lyftingatímum
 export async function liftSeen(nr) { ok(await (await client()).rpc('lyftitimar_skodad', { p_nr: nr })); }
 export async function scoreboard(group, as) { return ok(await (await client()).rpc('stigatafla', { p_hopur: group, ...(as ? { p_sem: as } : {}) })); }   // stigatafla hóps: samtölur hvers og eins, engar æfingar
+export async function matchRecord(as) { return ok(await (await client()).rpc('glimurecord', as ? { p_sem: as } : {})); }   // glímurecord: mótsglímur iðkandans (18.12.2026)
 export async function teamWeekOf(group) { return ok(await (await client()).rpc('hopur_vikan_hops', { p_hopur: group })); }   // vikan hjá hópi, án nafna
 export async function groupFeatures() { return Object.fromEntries((ok(await (await client()).from('hopa_fidusar').select('hopur, fidusar')) || []).map(r => [r.hopur, r.fidusar || {}])); }   // fídusar hópa (18.12.2026)
 export async function setGroupFeature(group, key, on) { return ok(await (await client()).rpc('setja_fidus', { p_hopur: group, p_fidus: key, p_a: on })); }

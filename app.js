@@ -1088,7 +1088,7 @@ const HATID = { '2026-12-14': 'gcl', '2026-12-15': 'gl', '2026-12-16': 'gc', '20
 // Afreksæfing (Afrekshópur 12–17 í Abler): þri. og fim. 18:00–19:00, bætt við að ósk Eiðs 15.12.2026.
 // Fídusar hópa (18.12.2026): það sem var bundið við Afrekshópinn er rofi á hvern hóp (Afrekshópur og aukahópar). Þjálfari kveikir og slekkur.
 // Vanti stillingu gildir sjálfgefið: allt á hjá Afrekshópnum, aðeins stigatafla hjá öðrum, eins og var fyrir breytinguna.
-const FID = [['aminningar', 'Áminningar', 'Áminning í símann um æfingar dagsins'], ['framfarir', 'Framfarir', 'Flipi í dagbók: staða í prógrömmum og leiðin að mótinu'], ['glima', 'Glíma', 'Glímuflipinn undir Prógröm'], ['heilsutekk', 'Heilsutékk', '„Hvernig ertu í dag?“ í dagbókinni'], ['hoplina', 'Hópurinn í vikunni', 'Lína undir Framfarir: hve margir hafa æft'],
+const FID = [['aminningar', 'Áminningar', 'Áminning í símann um æfingar dagsins'], ['framfarir', 'Framfarir', 'Flipi í dagbók: staða í prógrömmum og leiðin að mótinu'], ['glima', 'Glíma', 'Glímuflipinn undir Prógröm'], ['glimurecord', 'Glímurecord', 'Flipi í dagbók: mótsglímur, sigrar og töp'], ['heilsutekk', 'Heilsutékk', '„Hvernig ertu í dag?“ í dagbókinni'], ['hoplina', 'Hópurinn í vikunni', 'Lína undir Framfarir: hve margir hafa æft'],
   ['likamsthyngd', 'Líkamsþyngd', 'Skráð einu sinni í hverju prógrammi'], ['lyftingar', 'Lyftingar', 'Lyftingaflipinn undir Prógröm'], ['lyftingatimar', 'Lyftingatímar', 'Iðkandi velur sjálfur lyftingadaga undir Ég'], ['maeting', 'Mæting', 'Mæting úr Abler undir Ég'], ['upptokur', 'Myndir og myndbönd', 'Iðkandi getur hengt myndir og myndbönd við æfingu'],
   ['stigatafla', 'Stigatafla', 'Samanburður við hópinn í dagbókinni'], ['teygjur', 'Teygjur', 'Teygjuflipinn undir Prógröm'], ['thol', 'Þolæfingar', 'Þolflipinn undir Prógröm']];
 const FID_SER = ['aminningar', 'hoplina', 'lyftingatimar'];   // aðeins á hjá Afrekshópnum nema þjálfari kveiki. Allt annað er á nema þjálfari slökkvi.
@@ -1346,6 +1346,46 @@ function viewScore() {
       ${sel === 'stig' ? `<div class="sub" style="margin-top:8px">Stig fást fyrir sæti í hverjum mælikvarða hér fyrir neðan. Efsta sæti gefur ${folk.length} stig.</div>` : ''}</div>
     ${me('stig') ? `${whoH('Staðan þín', 'sæti af ' + folk.length, 'Heildarstig')}<div class="card"><ul class="list sbmine">${mine('stig')}${SB_M.map(([k]) => mine(k)).join('')}</ul></div>` : ''}`;
 }
+// Glímurecord (18.12.2026): mótsglímur iðkandans úr Smoothcomp. Gögnin koma úr skýinu (fallið glimurecord); iðkandi sér aðeins sínar glímur.
+const REC = {};   // auðkenni iðkanda → undefined: ósótt · null: í sókn · false: tókst ekki · { sott, tengt, glimur }
+const recOn = () => ST.cloud && !!sky.matchRecord && fid('glimurecord');
+function viewRecord() {
+  const id = cur().id;
+  if (REC[id] === undefined) { REC[id] = null; sky.matchRecord(acting() ? id : null).then(x => { REC[id] = x || false; render(); }).catch(e => { console.error(e); REC[id] = false; render(); }); }
+  const d = REC[id];
+  if (!d) return `<div class="card sub">${d === false ? 'Tókst ekki að sækja glímurecordið. Athugaðu netið og reyndu aftur.' : 'Sæki glímurecordið…'}</div>`;
+  const all = d.glimur || [];
+  if (!all.length) return `<div class="card"><h2>Engar mótsglímur enn</h2><div class="sub">${d.tengt ? 'Engar glímur fundust á Smoothcomp. Ef prófíllinn þinn þar er lokaður þarf að opna hann svo glímurnar komi hingað.' : 'Glímurnar þínar af mótum birtast hér þegar þjálfarinn hefur tengt Smoothcomp-prófílinn þinn.'}</div></div>`;
+  const yrs = [...new Set(all.map(x => (x.d || '').slice(0, 4)).filter(Boolean))].sort().reverse(), gi = ['gi', 'nogi'].includes(ui.recGi) ? ui.recGi : '', yr = yrs.includes(ui.recYr) ? ui.recYr : '';
+  const G = all.filter(x => (!gi || x.gi === gi) && (!yr || (x.d || '').startsWith(yr)));
+  const W = G.filter(x => x.r === 'sigur'), L = G.filter(x => x.r === 'tap'), annad = G.length - W.length - L.length, pct = (a, b) => b ? Math.round(100 * a / b) : 0;
+  const cnt = (A, f) => { const m = new Map(); A.forEach(x => { const k = f(x); if (k) m.set(k, (m.get(k) || 0) + 1); }); return [...m].sort((a, b) => b[1] - a[1] || abc(a[0], b[0])); };
+  const bars = (A, cls) => A.length ? cnt(A, x => x.l || 'óþekkt').map(([k, n]) => `<div class="recbar"><span class="cap">${esc(k)}</span><i><u class="${cls}" style="width:${pct(n, A.length)}%"></u></i><b>${n}</b><span class="sub">${pct(n, A.length)} %</span></div>`).join('') : '<div class="sub">Ekkert enn.</div>';
+  const wl = A => `${A.filter(x => x.r === 'sigur').length}–${A.filter(x => x.r === 'tap').length}`, fin = G.filter(x => /^final/i.test(x.u || '')), sub = A => A.filter(x => x.l === 'uppgjöf').length;
+  const ev = []; G.forEach(x => { const k = x.m + '|' + (x.d || ''); let e = ev.find(o => o.k === k); if (!e) ev.push(e = { k, m: x.m, d: x.d, g: [] }); e.g.push(x); });
+  const opp = cnt(G, x => x.a).filter(o => o[1] > 1).slice(0, 5), fo = ui.recFold ||= {};
+  const tag = x => x.r === 'sigur' ? '<span class="tag pr">Sigur</span>' : x.r === 'tap' ? '<span class="tag">Tap</span>' : `<span class="tag">${esc(x.r)}</span>`;
+  const seg = (act, cur, O) => `<div class="seg sbper" role="group">${O.map(([v, t]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${cur === v}">${t}</button>`).join('')}</div>`;
+  return seg('recgi', gi, [['', 'Allt'], ['gi', 'Gi'], ['nogi', 'No-gi']]) +
+    (yrs.length > 1 ? `<div class="chips" role="group" aria-label="Velja ár"><button class="chip" data-act="recyr" data-v="" aria-pressed="${!yr}">Öll ár</button>${yrs.map(y => `<button class="chip" data-act="recyr" data-v="${y}" aria-pressed="${y === yr}">${y}</button>`).join('')}</div>` : '') +
+    `<div class="stats"><div class="stat"><b>${W.length}</b><span>${W.length === 1 ? 'sigur' : 'sigrar'}</span></div><div class="stat"><b>${L.length}</b><span>${L.length === 1 ? 'tap' : 'töp'}</span></div><div class="stat"><b>${pct(W.length, W.length + L.length)} %</b><span>sigurhlutfall</span></div></div>
+    <div class="sub" style="margin:-6px 0 4px">${G.length} ${G.length === 1 ? 'glíma' : 'glímur'} á ${ev.length} ${ev.length === 1 ? 'móti' : 'mótum'}${annad ? ` · ${annad} án sigurvegara` : ''} · Úr Smoothcomp${d.sott ? ', sótt ' + dstr(String(d.sott).slice(0, 10)) : ''}</div>
+    ${G.length ? `<div class="card"><h2>Svona vinnur þú</h2>${bars(W, 'w')}</div>
+    <div class="card"><h2>Svona tapar þú</h2>${bars(L, 'l')}</div>
+    <div class="card"><h2>Lykiltölur</h2><ul class="list recnum">
+      <li class="row between"><span>Sigrar með uppgjöf</span><b>${W.length ? pct(sub(W), W.length) + ' %' : '–'}</b></li>
+      <li class="row between"><span>Töp með uppgjöf</span><b>${L.length ? pct(sub(L), L.length) + ' %' : '–'}</b></li>
+      <li class="row between"><span>Úrslitaglímur (sigrar–töp)</span><b>${fin.length ? wl(fin) : '–'}</b></li>
+      ${gi ? '' : `<li class="row between"><span>Gi (sigrar–töp)</span><b>${wl(G.filter(x => x.gi === 'gi'))}</b></li><li class="row between"><span>No-gi (sigrar–töp)</span><b>${wl(G.filter(x => x.gi === 'nogi'))}</b></li>`}
+    </ul></div>
+    ${!yr && yrs.length > 1 ? `<div class="card"><h2>Eftir árum</h2><ul class="list recnum">${yrs.map(y => { const A = G.filter(x => (x.d || '').startsWith(y)), w = A.filter(x => x.r === 'sigur').length, l = A.filter(x => x.r === 'tap').length;
+      return A.length ? `<li class="row between"><span>${y} <span class="sub">${A.length} ${A.length === 1 ? 'glíma' : 'glímur'}</span></span><b>${w}–${l} <span class="sub">${pct(w, w + l)} %</span></b></li>` : ''; }).join('')}</ul></div>` : ''}
+    ${opp.length ? `<div class="card"><h2>Oftast mætt</h2><ul class="list recnum">${opp.map(([n, c]) => { const A = G.filter(x => x.a === n); return `<li class="row between"><span>${esc(n)} <span class="sub">${esc(A[0].c || '')}</span></span><b>${wl(A)}</b></li>`; }).join('')}</ul><div class="sub" style="margin-top:8px">Sigrar–töp á móti hverjum.</div></div>` : ''}
+    <h2 class="h">Mótin <span class="hn">${ev.length}</span></h2>
+    ${ev.map(e => { const op = !!fo[e.k];
+      return `<details class="card grfb recev" data-rec="${esc(e.k)}" ${op ? 'open' : ''}><summary><span class="grow"><b>${esc(e.m)}</b><br><span class="sub">${e.d ? dstr(e.d) + ' ' + e.d.slice(0, 4) : 'Dagsetning óþekkt'}</span></span><b class="recwl">${wl(e.g)}</b></summary>
+      ${op ? `<ul class="list recm">${e.g.map(x => `<li><div class="row between"><span><b>${esc(x.a || 'Óþekktur andstæðingur')}</b>${x.c ? ` <span class="sub">${esc(x.c)}</span>` : ''}</span>${tag(x)}</div><div class="sub">${esc([x.u, x.l, x.f].filter(Boolean).join(' · '))}</div></li>`).join('')}</ul>` : ''}</details>`; }).join('')}` : '<div class="card sub">Engar glímur passa við valið.</div>'}`;
+}
 function viewLog() {
   const gl = bjjLog();
   const by = exerciseStats();
@@ -1353,11 +1393,12 @@ function viewLog() {
   const names = Object.keys(by).sort((a, b) => by[b].length - by[a].length);
   const sessions = [...S.sessions, ...gl].sort((a, b) => b.date.localeCompare(a.date));
   const shownMax = ui.logMore || 20;
-  const hasProg = !!(names.length || S.plan?.weeks?.length), prog = ui.logTab === 'framfarir' && hasProg && fid('framfarir'), sbOn = sbGroups().length > 0, sbTab = ui.logTab === 'stig' && sbOn;
+  const hasProg = !!(names.length || S.plan?.weeks?.length), prog = ui.logTab === 'framfarir' && hasProg && fid('framfarir'), sbOn = sbGroups().length > 0, recTab = ui.logTab === 'record' && recOn(), sbTab = ui.logTab === 'stig' && sbOn && !recTab;
   // Endurgjöf: allt sem þjálfarinn hefur sent á einum stað, nýjast efst. Greiningarmyndbandið spilast hér; texti er aukaatriði.
-  const grs = S.sessions.filter(x => grHas(x) || x.coach?.text).sort((a, b) => (b.coach?.date || b.date).localeCompare(a.coach?.date || a.date) || b.date.localeCompare(a.date)), grTab = ui.logTab === 'endurgjof';   // flipinn er hjá öllum (18.12.2026), líka án endurgjafar
+  const grs = S.sessions.filter(x => grHas(x) || x.coach?.text).sort((a, b) => (b.coach?.date || b.date).localeCompare(a.coach?.date || a.date) || b.date.localeCompare(a.date)), grTab = ui.logTab === 'endurgjof' && !recTab;   // flipinn er hjá öllum (18.12.2026), líka án endurgjafar
   let body;
-  if (sbTab) body = viewScore();
+  if (recTab) body = viewRecord();
+  else if (sbTab) body = viewScore();
   else if (grTab) {
     // Hver endurgjöf er fellispjald (18.12.2026): sú nýjasta stendur ein efst og er opin. Allar eldri fara undir „Eldri endurgjafir“. Efni lokaðs spjalds er ekki teiknað.
     const go = ui.grFold ||= {}, nyjar = grs.slice(0, 1), eldri = grs.slice(1);   // ákvörðun Eiðs 18.12.2026: endurgjöf verður „eldri“ um leið og ný kemur
@@ -1411,7 +1452,7 @@ function viewLog() {
       ${op ? `<div class="card"><ul class="list">${g.items.map(logRow).join('')}</ul></div>` : ''}</details>`; }).join('');
   }
   const n = true, tb = (v, t, on) => `<button data-act="logtab" data-v="${v}" aria-pressed="${!!on}">${t}</button>`;
-  return head('Dagbók', esc(compNext())) + (n ? `<div class="seg logseg" role="group" aria-label="Velja sýn">${tb('aefingar', 'Æfingar', !prog && !grTab && !sbTab)}${hasProg && fid('framfarir') ? tb('framfarir', 'Framfarir', prog && !sbTab) : ''}${tb('endurgjof', 'Endurgjöf', grTab && !sbTab)}${sbOn ? tb('stig', 'Stigatafla', sbTab) : ''}</div>` : '') +
+  return head('Dagbók', esc(compNext())) + (n ? `<div class="seg logseg" role="group" aria-label="Velja sýn">${tb('aefingar', 'Æfingar', !prog && !grTab && !sbTab && !recTab)}${hasProg && fid('framfarir') ? tb('framfarir', 'Framfarir', prog && !sbTab && !recTab) : ''}${tb('endurgjof', 'Endurgjöf', grTab && !sbTab)}${sbOn ? tb('stig', 'Stigatafla', sbTab) : ''}${recOn() ? tb('record', 'Record', recTab) : ''}</div>` : '') +
     (upFail ? `<div class="card"><h3>${upFail === 1 ? 'Eitt myndband fór ekki upp' : upFail + ' skrár fóru ekki upp'}</h3><div class="sub">Æfingin er skráð. Skráin er enn í þessu tæki.</div><button class="btn block" style="margin-top:10px" data-act="upretry">Reyna aftur</button></div>` : '') + body;
 }
 function summ(sets) {
@@ -2348,11 +2389,13 @@ document.addEventListener('click', async ev => {
   if (act === 'pesave') { const me = cur(); me.planOrig ||= me.plan; me.plan = normPlan(ui.planEdit); me.plan.edited = iso(new Date()); ui.planEdit = null; freshDraft(); toast('Prógrammið vistað'); }
   if (act === 'perestore') { if (!confirm('Sækja upprunalega prógrammið frá þjálfaranum? Breytingarnar þínar hverfa.')) return; const me = cur(); me.plan = me.planOrig; delete me.planOrig; freshDraft(); toast('Upprunalegt prógram sótt'); }
   if (act === 'ex') { ui.exercise = t.dataset.name; if (t.classList.contains('lift')) window.scrollTo(0, 0); }
-  if (act === 'logtab') { ui.logTab = t.dataset.v; ui.fbOpen = null; if (ui.logTab === 'stig') for (const k in SB) if (SB[k] === false) delete SB[k]; window.scrollTo(0, 0); }
+  if (act === 'logtab') { ui.logTab = t.dataset.v; ui.fbOpen = null; if (ui.logTab === 'stig') for (const k in SB) if (SB[k] === false) delete SB[k]; if (ui.logTab === 'record') for (const k in REC) if (REC[k] === false) delete REC[k]; window.scrollTo(0, 0); }
   if (act === 'sbper') ui.sbPer = t.dataset.v;
   if (act === 'sbview') ui.sbView = t.dataset.v;
   if (act === 'sbwho') { ui.sbWho = t.dataset.v || null; render(); document.getElementById('sbwho')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   if (act === 'sbrel') { ui.sbRel = !!t.dataset.v; return render(); }
+  if (act === 'recgi') { ui.recGi = t.dataset.v; return render(); }
+  if (act === 'recyr') { ui.recYr = t.dataset.v; return render(); }
   if (act === 'sblift') { ui.sbLift = t.dataset.v; window.scrollTo(0, 0); }
   if (act === 'sbgrp') { ui.sbGroup = t.dataset.v; ui.sbWho = null; }
   if (act === 'sbmet') { ui.sbMet = t.dataset.v; window.scrollTo(0, 0); }
@@ -2822,6 +2865,7 @@ document.addEventListener('pointerup', dragEnd); document.addEventListener('poin
 document.addEventListener('focusin', ev => { if (ev.target.matches('.field input')) ev.target.select(); });
 document.addEventListener('toggle', ev => { const k = ev.target.dataset?.lm; if (!k || !ui.logMon || ui.logMon[k] === ev.target.open) return; ui.logMon[k] = ev.target.open; if (ev.target.open) { ui.fbOpen = null; render(); } }, true);
 document.addEventListener('toggle', ev => { const k = ev.target.dataset?.gr; if (!k || !ui.grFold || ui.grFold[k] === ev.target.open) return; ui.grFold[k] = ev.target.open; if (ev.target.open) render(); }, true);
+document.addEventListener('toggle', ev => { const k = ev.target.dataset?.rec; if (!k || !ui.recFold || !!ui.recFold[k] === ev.target.open) return; ui.recFold[k] = ev.target.open; if (ev.target.open) render(); }, true);
 document.addEventListener('toggle', ev => { const w = ev.target.dataset?.pw; if (w != null && ev.target.open) ui.planWeek = +w; }, true);
 window.addEventListener('hashchange', () => { if (ST.gate) return; tab = location.hash.slice(1) || 'idag'; render(); });
 
