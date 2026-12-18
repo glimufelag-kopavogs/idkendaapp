@@ -749,14 +749,56 @@ function gmBack() {                    // kominn aftur í appið: tíminn skrá�
   let w; try { w = JSON.parse(localStorage.getItem(GM_K) || 'null'); } catch { w = null; } if (!w || ST.gate || !ST.athletes?.length) return;
   const ms = Date.now() - w.t; if (ms < 3000) return; localStorage.removeItem(GM_K);
   if (w.me !== ST.me || ms > GM_MAX) return; const s = Math.round(ms / 1000), l = gmLen(w.id); track('glimumynd', w.id, { v: w.v, s }); flushEv();
-  if (l && !acting()) { const a = lsGet(GS_K), k = w.me + '|' + w.id; a[k] = (a[k] || 0) + Math.min(s, l); localStorage.setItem(GS_K, JSON.stringify(a)); if (a[k] >= l * HORFT / 100) gmAuto(w.id); }
+  if (l && !acting()) { const a = lsGet(GS_K), k = w.me + '|' + w.id; a[k] = (a[k] || 0) + Math.min(s, l); localStorage.setItem(GS_K, JSON.stringify(a)); if (a[k] >= l * HORFT / 100) gmAsk(w.id, k); }
+}
+// Áhorf á Drive (18.12.2026): appið sér aðeins hve lengi iðkandinn var í burtu, ekki hvort myndbandið spilaðist.
+// Tíminn einn merkir því ekki „horft“ lengur; iðkandinn er spurður þegar hann kemur til baka.
+function gmAsk(id, k) {
+  if ($('#gmdlg')) return; let t = ''; for (const B of [cur().bjjOwn, S.bjj, ...glOlds()]) { t = gmVids(B)[id]?.t || ''; if (t) break; }
+  const el = document.createElement('dialog'); el.id = 'gmdlg'; el.className = 'rpedlg'; el.setAttribute('aria-labelledby', 'gmdlgh');
+  el.innerHTML = `<h3 id="gmdlgh" tabindex="-1" autofocus style="outline:0">Horfðir þú á allt myndbandið?</h3>${t ? `<div class="sub">${esc(t)}</div>` : ''}
+    <div class="gmx"><button type="button" class="btn primary block" data-gmans="1">Já, ég horfði</button><button type="button" class="btn block" data-gmans="0">Ekki enn</button></div>`;
+  const nei = () => { const a = lsGet(GS_K); delete a[k]; localStorage.setItem(GS_K, JSON.stringify(a)); };   // talið frá byrjun næst
+  el.addEventListener('cancel', nei); el.addEventListener('close', () => el.remove());
+  el.addEventListener('click', ev => { const b = ev.target.closest('[data-gmans]'); if (!b) return; el.close(); if (b.dataset.gmans === '1') gmAuto(id); else nei(); });
+  document.body.appendChild(el); el.showModal();
 }
 function gmOpen(id) {
   if (!ST.cloud || acting() || S.mode === 'coach') return; gmBack();
   const w = { id, v: Date.now().toString(36), t: Date.now(), me: ST.me }; localStorage.setItem(GM_K, JSON.stringify(w)); track('glimumynd', id, { v: w.v, s: 0 }); flushEv();
   const o = lsGet(GO_K); o[ST.me] = [id, ...(o[ST.me] || []).filter(x => x !== id)].slice(0, 30); localStorage.setItem(GO_K, JSON.stringify(o));
 }
-const gmLink = ev => { const a = ev.target.closest?.('a[data-gm]'); if (a && (ev.type === 'click' || ev.button === 1)) gmOpen(a.dataset.gm); };
+// Eigin spilari (18.12.2026): myndbönd sem eru komin í lokuðu geymsluna spilast í appinu og áhorfið er mælt í 50 bútum, eins og á greiningum.
+// Bútarnir geymast á tækinu, svo áhorf í fleiri en einni setu leggst saman. Myndbönd sem vantar í geymsluna opnast áfram á Drive.
+const GMR = new Set(), GB_K = 'gfk-glimubutar', GP_K = 'gfk-glimustadur'; let gmrT = 0;
+function loadGmr() { if (!ST.cloud || ST.gate || !sky.gmSlod || Date.now() - gmrT < 6e5) return; gmrT = Date.now(); sky.gmSlod().then(r => { GMR.clear(); (r?.ids || []).forEach(i => GMR.add(i)); }).catch(() => {}); }
+async function gmPlay(id, t) {
+  if ($('#gmpl')) return; const telja = ST.cloud && !acting() && S.mode !== 'coach', k = ST.me + '|' + id, w = { v: Date.now().toString(36), b: new Set(), sent: -1, t: null }; let v = null;
+  const el = document.createElement('dialog'); el.id = 'gmpl'; el.className = 'rpedlg gmpl'; el.setAttribute('aria-labelledby', 'gmplh');
+  el.innerHTML = `<h3 id="gmplh" tabindex="-1" autofocus style="outline:0">${esc(t)}</h3><div class="gmv"><div class="sub">Sæki myndbandið …</div></div><div class="rpex"><span></span><button type="button" class="linkbtn" data-gmclose>Loka</button></div>`;
+  const send = () => { if (!telja || !v?.duration) return; const all = lsGet(GB_K), set = new Set([...(all[k] || []), ...w.b]), s = Math.round(w.b.size / 50 * v.duration), pos = lsGet(GP_K);
+    if (s > w.sent) { w.sent = s; track('glimumynd', id, { v: w.v, s, p: set.size * 2, app: 1 }); flushEv(); }
+    if (set.size * 2 >= HORFT) { delete all[k]; gmAuto(id); } else all[k] = [...set]; localStorage.setItem(GB_K, JSON.stringify(all));
+    pos[k] = v.ended ? 0 : Math.floor(v.currentTime); localStorage.setItem(GP_K, JSON.stringify(pos)); };
+  const drive = () => { GMR.delete(id); const b = el.querySelector('.gmv'); if (b) b.innerHTML = `<div class="sub">Náði ekki að sækja myndbandið í appið.</div><a class="btn block" style="margin-top:10px" href="https://drive.google.com/file/d/${esc(id)}/view" data-gm="${esc(id)}" target="_blank" rel="noopener">Opna á Drive</a>`; };
+  el.addEventListener('close', () => { send(); if (v) { v.pause(); v.removeAttribute('src'); v.load(); } el.remove(); });
+  el.addEventListener('click', ev => { if (ev.target.closest('[data-gmclose], a[data-gm]')) el.close(); });
+  document.body.appendChild(el); el.showModal();
+  if (telja) { const o = lsGet(GO_K); o[ST.me] = [id, ...(o[ST.me] || []).filter(x => x !== id)].slice(0, 30); localStorage.setItem(GO_K, JSON.stringify(o)); }
+  try {
+    const r = await sky.gmSlod(id); if (!el.isConnected) return; if (!r?.url) throw new Error('engin slóð');
+    v = document.createElement('video'); v.className = 'gmvid'; v.controls = v.playsInline = v.autoplay = true; v.preload = 'metadata'; v.title = t;
+    v.addEventListener('loadedmetadata', () => { const p = lsGet(GP_K)[k] || 0; if (p > 5 && p < v.duration - 10) v.currentTime = p; }, { once: true });
+    v.addEventListener('timeupdate', () => { const c = v.currentTime, d = v.duration; if (!d || v.seeking) return;
+      if (w.t != null && c > w.t && c - w.t < 1.5 * (v.playbackRate || 1)) for (let i = Math.floor(w.t / d * 50); i <= Math.min(49, Math.floor(c / d * 50)); i++) w.b.add(i);
+      w.t = c; });
+    v.addEventListener('seeking', () => { w.t = null; }); v.addEventListener('pause', send); v.addEventListener('ended', send);
+    v.addEventListener('error', drive, { once: true }); v.src = r.url; el.querySelector('.gmv').replaceChildren(v);
+  } catch (e) { if (el.isConnected) drive(); }
+}
+const gmLink = ev => { const a = ev.target.closest?.('a[data-gm]'); if (!a) return;
+  if (ev.type === 'click' && GMR.has(a.dataset.gm) && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey) { ev.preventDefault(); gmPlay(a.dataset.gm, a.textContent.trim()); return; }
+  if (ev.type === 'click' || ev.button === 1) gmOpen(a.dataset.gm); };
 document.addEventListener('click', gmLink, true); document.addEventListener('auxclick', gmLink, true);
 document.addEventListener('pointerdown', ev => { if (!ev.target.closest?.('a[data-gm]')) gmBack(); }, true);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) gmBack(); }); window.addEventListener('focus', gmBack); window.addEventListener('pageshow', gmBack);
@@ -772,7 +814,7 @@ function gmCard(a) {                   // þjálfari: hvaða glímumyndbönd ið
   for (const e of GMS[a.id] || []) { const x = by[e.stadur] ||= { v: {}, last: e.timi }; x.v[e.gogn?.v] = Math.max(x.v[e.gogn?.v] || 0, e.gogn?.s || 0); if (e.timi > x.last) x.last = e.timi; }
   const rows = Object.entries(by).filter(([id]) => V[id]).sort((x, y) => y[1].last.localeCompare(x[1].last)), only = Object.entries(V).filter(([id, v]) => hak.has(v.c) && !by[id]), all = ui.gmAll ? rows : rows.slice(0, 5);
   return `<div class="card" data-gms="${esc(a.id)}"><div class="row between"><h2>Glímumyndbönd</h2><span class="sub">${rows.length}/${n} opnuð</span></div>
-    ${GMS[a.id] ? (rows.length ? `<div class="sub">Tíminn frá því myndband er opnað þar til iðkandinn kemur aftur í appið.</div><ul class="list gmlist">${all.map(([id, x]) => { const t = Object.values(x.v), s = t.reduce((p, q) => p + q, 0);
+    ${GMS[a.id] ? (rows.length ? `<div class="sub">Tíminn sem spilaðist í appinu. Við myndbönd sem opnuðust á Drive er það tíminn þar til iðkandinn kom aftur í appið.</div><ul class="list gmlist">${all.map(([id, x]) => { const t = Object.values(x.v), s = t.reduce((p, q) => p + q, 0);
       return `<li class="row between"><span class="grow">${esc(V[id].t)}<br><span class="sub">opnað${t.length > 1 ? ` ${t.length} sinnum` : ''} · ${s ? gmTime(s) + (t.length > 1 ? ' samtals' : '') : 'tími óþekktur'}${gmLen(id) ? ` · myndbandið er ${gmTime(gmLen(id))}` : ''} · ${dstr(x.last.slice(0, 10))}</span></span>${hak.has(V[id].c) ? '<span class="tag">✓ Horft</span>' : ''}</li>`; }).join('')}</ul>
       ${rows.length > 5 ? `<button class="linkbtn" data-act="sh" data-v="gmAll">${ui.gmAll ? 'Sýna færri' : 'Sýna fleiri'}</button>` : ''}` : '<div class="sub">Ekkert myndband opnað úr appinu síðan skráning hófst 17. desember.</div>') : '<div class="sub">Sæki …</div>'}
     ${GMS[a.id] && only.length ? `<div class="sub" style="margin-top:8px">${only.length === 1 ? 'Eitt myndband er hakað' : only.length + ' myndbönd eru hökuð'} án skráðrar opnunar. Hök frá því fyrir 17. desember teljast með.</div>` : ''}</div>`;
@@ -1570,7 +1612,7 @@ function bjjBar(B, set) {
   const p = bjjProg(B, set);
   return `<div class="card bjjprog"><div class="row between"><h2>Framvinda</h2><b id="bjjn">${p.n}/${p.of} ${p.unit}</b></div>
     <div class="goal"><div class="bar"><i id="bjjbar" style="width:${pct(p.n, p.of)}%"></i></div>
-      <div class="row between"><span class="sub" id="bjjp">${pct(p.n, p.of)} % búið</span>${p.vof ? `<span class="sub" id="bjjv">Myndbönd: ${p.v}/${p.vof} horfð</span>` : ''}</div></div>${Object.keys(gmVids(B)).length ? `<div class="sub" style="margin-top:8px">Þjálfarinn sér hvaða myndbönd þú opnar og hve lengi.${B.kind === 'steps' ? '' : ` Myndband merkist horft þegar þú hefur verið í því ${HORFT}% af lengdinni.`}</div>` : ''}</div>`;
+      <div class="row between"><span class="sub" id="bjjp">${pct(p.n, p.of)} % búið</span>${p.vof ? `<span class="sub" id="bjjv">Myndbönd: ${p.v}/${p.vof} horfð</span>` : ''}</div></div>${Object.keys(gmVids(B)).length ? `<div class="sub" style="margin-top:8px">Þjálfarinn sér hvaða myndbönd þú opnar og hve lengi.${B.kind === 'steps' ? '' : ` Myndband merkist horft þegar þú hefur horft á ${HORFT}% af því.`}</div>` : ''}</div>`;
 }
 function bjjPaint(B, set, code, on) {  // hak uppfært á skjánum án þess að teikna síðuna upp á nýtt
   bjjSet = set;
@@ -2178,7 +2220,7 @@ function render() {
   const badge = coach ? unseenCount() + (ui.changes || []).filter(c => c.nytt).length : 0;
   $('#tabs').innerHTML = tabs.map(([id, label, icon]) =>
     `<button ${id === 'skipta' ? 'data-act="mode"' : id === 'haetta' ? 'data-act="actstop"' : `data-tab="${id}"`} ${id === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>${label}${id === 'innsent' && badge ? `<i class="badge">${badge}</i>` : ''}</button>`).join('');
-  glRestore(); hydrateMedia(); hydrateGr(); if (coach) loadGvs(); document.querySelectorAll('[data-gms]').forEach(el => loadGms(el.dataset.gms));
+  glRestore(); hydrateMedia(); hydrateGr(); if (coach) loadGvs(); loadGmr(); document.querySelectorAll('[data-gms]').forEach(el => loadGms(el.dataset.gms));
 }
 
 
