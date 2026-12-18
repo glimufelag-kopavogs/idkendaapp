@@ -569,3 +569,10 @@ body.nomedia label:has(> input[data-media]), body.nomedia label:has(> input[data
 .recev .recwl { font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: auto; }
 .recm { list-style: none; margin: 0; padding: 0; } .recm li { padding: 8px 0; border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); } .recm .row { gap: 10px; align-items: flex-start; } .recm .tag { flex: none; }
 .logseg:has(button:nth-child(5)) { grid-auto-columns: auto; } .logseg:has(button:nth-child(5)) button { font-size: .76rem; padding: 0 5px; letter-spacing: -.01em; }
+
+/* Erfiðleikagluggi við „Ljúka æfingu“ (18.12.2026) */
+.rpedlg { border: 0; border-radius: 18px; padding: 20px 18px 12px; width: min(340px, calc(100vw - 32px)); background: var(--paper); color: var(--ink); font: inherit; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+.rpedlg::backdrop { background: rgba(0,0,0,.45); }
+.rpedlg h3 { margin: 0 0 4px; font-size: 1.08rem; }
+.rpedlg .topts { gap: 8px; margin-top: 14px; } .rpedlg .topts button { height: 50px; font-size: 1.05rem; }
+.rpedlg .rpex { display: flex; justify-content: space-between; margin-top: 12px; }

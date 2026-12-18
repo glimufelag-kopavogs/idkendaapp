@@ -304,7 +304,6 @@ function viewAux(p) {
           ${up ? `<div class="uppinfo${vids ? ' ok' : ''}" style="margin-left:0">${CAM} <b>${vids ? 'Myndband komið ✓' : 'Taktu upp'}</b>${uppTxt(up) ? ' · ' + esc(uppTxt(up)) : ''}</div>` : ''}
           ${mediaGrid(mine, true, null, 'delauxmedia')}
           ${T && it.type !== 'timi' ? fields(it, i) : `<div class="edrow" style="grid-template-columns:repeat(2,1fr);margin-top:8px">${it.type === 'timi' ? f(`data-ax="min" data-i="${i}"`, v.min, 'mín', 'decimal') : f(`data-ax="n" data-i="${i}"`, v.n, 'sett') + (auxSek(it) ? f(`data-ax="sek" data-i="${i}"`, v.sek, 'sek') : f(`data-ax="reps" data-i="${i}"`, v.reps, 'endurt.'))}</div>`}</div>`; }).join('')}
-      ${T ? '' : `<div data-auxbox>${rpeRow(d.rpe)}</div>`}
       <label class="sub" for="axnote" style="display:block;margin-top:14px">Athugasemd til þjálfara</label>
       <textarea id="axnote" data-ax="note" placeholder="Hvernig gekk? Eitthvað sem þjálfarinn á að vita?">${esc(d.note)}</textarea>
       <button class="btn primary block" style="margin-top:12px" data-act="auxsave" data-id="${esc(p.id)}">Skrá æfingu</button></div>`;
@@ -315,7 +314,8 @@ function auxSave(p) {
     if (it.type === 'timi') { if (v.min > 0) entries.push({ name: it.name, sets: [], txt: `${fmt(v.min)} mín`, min: v.min }); }
     else if (T ? tgOk(d, it) : auxSek(it) ? v.n > 0 || v.sek > 0 || v.kg > 0 : v.n > 0 || v.reps > 0 || v.kg > 0) entries.push({ name: it.name, sets: Array.from({ length: Math.min(Math.max(Math.round((T && !tgSett(it) ? 1 : v.n) || 1), 1), 20) }, () => ({ kg: T && tgKg(it) ? v.kg ?? null : null, reps: auxSek(it) ? null : v.reps ?? null, ...(auxSek(it) && v.sek != null ? { sek: v.sek } : {}), done: true })) }); }
   if (!entries.length && !d.media.length) return toast(isTeygj(p) ? 'Hakaðu við æfingarnar sem þú tókst' : 'Fylltu út að minnsta kosti eina æfingu');
-  if (d.rpe == null && !isTeygj(p) && !acting()) return rpeAsk();   // teygjur: ekki spurt um erfiðleika
+  if (d.rpe == null && !isTeygj(p) && RPE_PICK === undefined) return rpeDlg(document.querySelector('[data-act="auxsave"]'), n => { if (n != null) { d.rpe = n; auxStore(); } });   // teygjur: ekki spurt um erfiðleika
+  RPE_PICK = undefined;
   // Upptökur í aukaprógrammi (17.12.2026): aðeins æfingar sem voru fylltar út. Sama áminning og í lyftingum (uppGate).
   const upp = Object.fromEntries(p.items.filter(it => hasUpp(it) && entries.some(e => e.name === it.name)).map(it => [it.name, { t: uppT(it.upptaka) }])), has = Object.keys(upp).length > 0;
   const old = S.sessions.find(x => x.auxId === p.id && x.date === d.date);   // ein færsla á dag í hverju aukaprógrammi
@@ -357,7 +357,7 @@ function cmSync() {                  // ui.condMedia fylgir iðkandanum sem er o
 }
 function condPend() {                // kallað þegar mynd bætist við eða fer, eða slegið er í reit
   const cm = ui.condMedia; if (!cm) return;
-  if ($('#condpanel')) { cm.vals = {}; document.querySelectorAll('[data-cond]').forEach(el => { const v = el.value.trim(); if (v) cm.vals[el.dataset.cond] = el.dataset.cond === 'time' ? v : num(v); }); cm.note = $('#condnote')?.value.trim() || ''; }
+  if ($('#condpanel')) { const r0 = cm.vals?.rpe; cm.vals = r0 != null ? { rpe: r0 } : {}; document.querySelectorAll('[data-cond]').forEach(el => { const v = el.value.trim(); if (v) cm.vals[el.dataset.cond] = el.dataset.cond === 'time' ? v : num(v); }); cm.note = $('#condnote')?.value.trim() || ''; }
   cm.at = Date.now(); cmStore();
 }
 function condLog(auto) {             // skráir þolæfinguna sem bíður eins og hún stendur: úr línunni („Ljúka“) eða sjálfkrafa
@@ -497,7 +497,7 @@ function condPanel(C, id) {          // felligluggi: æfingin sem var valin og s
     <label class="row" style="margin-top:8px;gap:10px"><span class="sub">Dagsetning</span>
       ${dateField('id="conddate"', iso(new Date()))}</label>
     <details class="help"><summary>Hvernig skrái ég?</summary>Tölurnar eru valfrjálsar. Skráðu það sem skjárinn á hjólinu sýnir. Taktu mynd eða myndband af skjánum í lok æfingar og settu það inn hér fyrir neðan. Það geymist með æfingunni og þjálfarinn sér það.${ST.cloud ? ' Appið les tölurnar af skjánum og fyllir í reitina sem eru tómir.' : ''}</details>
-    <div class="condgrid">${COND_F.map(([k, l, u, m]) => `<label><span class="sub">${l}</span><span class="field"><input inputmode="${m}" data-cond="${k}" aria-label="${l}" value="${esc(pv(k))}"><span>${u}</span></span></label>`).join('')}</div>
+    <div class="condgrid">${COND_F.filter(([k]) => k !== 'rpe').map(([k, l, u, m]) => `<label><span class="sub">${l}</span><span class="field"><input inputmode="${m}" data-cond="${k}" aria-label="${l}" value="${esc(pv(k))}"><span>${u}</span></span></label>`).join('')}</div>
     <label class="sub" for="condnote" style="display:block;margin-top:12px">Athugasemd til þjálfara</label>
     <textarea id="condnote" placeholder="T.d. hvernig loturnar gengu">${esc(ui.condMedia?.id === id ? ui.condMedia.note || '' : '')}</textarea>
     <div id="condmedia">${mediaGrid(condMedia(id), true, null, 'delcondmedia')}</div>
@@ -686,7 +686,6 @@ function viewToday() {
       <label class="sub" for="note">Athugasemd til þjálfara</label>
       <textarea id="note" data-note placeholder="Hvernig gekk? Eitthvað sem þjálfarinn á að vita?">${esc(d.note)}</textarea>
     </div>
-    <div class="card">${rpeRow(d.rpe)}</div>
     <button class="btn primary block" data-act="finish">Ljúka æfingu</button>`;
 }
 // Myndbandsgreining þjálfara (16.12.2026): athugasemd við hvert myndband og hlekkur á greiningarmyndband sem þjálfarinn geymir á Drive.
@@ -1228,7 +1227,25 @@ function tekkGate() {
     <div class="sub" style="margin-top:4px">Þrjár spurningar, einu sinni á dag. Appið opnast þegar þú hefur svarað.</div>${tekkQs(ui.tekk || {})}</div>`;
 }
 const rpeRow = v => `<div class="tq rpebox" id="rpebox"><span class="sub">Hversu erfið var æfingin? (RPE)</span><div class="topts ten" role="group" aria-label="Hversu erfið var æfingin, 1 til 10">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button data-act="rpe" data-n="${n}" aria-pressed="${v === n}">${n}</button>`).join('')}</div><div class="tends"><span>mjög létt</span><span>allt út</span></div></div>`;
-const rpeAsk = () => { toast('Veldu hversu erfið æfingin var (1–10)'); setTimeout(() => $('#rpebox')?.scrollIntoView({ block: 'center' }), 60); };
+// Erfiðleiki (18.12.2026): spurt í glugga þegar ýtt er á „Ljúka æfingu“, ekki í reit innan um tölurnar.
+// RPE_PICK: undefined = ekki spurt enn · tala = valið · null = þjálfari í iðkendasýn sleppti.
+let RPE_PICK;
+function rpeDlg(btn, set) {
+  document.getElementById('rpedlg')?.remove();
+  const el = document.createElement('dialog'); el.id = 'rpedlg'; el.className = 'rpedlg'; el.setAttribute('aria-labelledby', 'rpedlgh');
+  el.innerHTML = `<h3 id="rpedlgh" tabindex="-1" autofocus style="outline:0">Hversu erfið var æfingin?</h3><div class="sub">1 = mjög létt · 10 = allt út</div>
+    <div class="topts" role="group" aria-label="Hversu erfið var æfingin, 1 til 10">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button type="button" data-rpepick="${n}">${n}</button>`).join('')}</div>
+    <div class="rpex"><button type="button" class="linkbtn" data-rpepick="back">Til baka</button>${acting() ? '<button type="button" class="linkbtn" data-rpepick="skip">Sleppa</button>' : ''}</div>`;
+  el.addEventListener('close', () => el.remove());
+  el.addEventListener('click', ev => {
+    if (ev.target === el) return el.close();                 // smellt utan við gluggann
+    const b = ev.target.closest('[data-rpepick]'); if (!b) return;
+    const v = b.dataset.rpepick; el.close(); if (v === 'back') return;
+    const n = v === 'skip' ? null : +v; RPE_PICK = n; set?.(n);
+    if (btn?.isConnected) btn.click(); else RPE_PICK = undefined;
+  });
+  document.body.appendChild(el); el.showModal();
+}
 const tekkTxt = c => TEKK.map(([k, l]) => `${l.split(' ')[0].toLowerCase()} ${c[k]}`).join(' · ');
 function tekkCard() {
   if (S.mode === 'coach' || !fid('heilsutekk')) return '';
@@ -2297,8 +2314,8 @@ document.addEventListener('click', async ev => {
     const day = condFind(t.dataset.id).day, date = $('#conddate').value, res = {};
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > iso(new Date())) return toast('Veldu gilda dagsetningu');
     document.querySelectorAll('[data-cond]').forEach(el => { const v = el.value.trim(); if (v) res[el.dataset.cond] = el.dataset.cond === 'time' ? v : num(v); });
-    if (res.rpe != null && (res.rpe < 1 || res.rpe > 10)) return toast('Hversu erfitt á að vera á bilinu 1–10');
-    if (res.rpe == null && !acting()) { document.querySelector('[data-cond="rpe"]')?.focus(); return toast('Fylltu út hversu erfitt þetta var (1–10)'); }
+    if (RPE_PICK === undefined) return rpeDlg(t);
+    if (RPE_PICK != null) res.rpe = RPE_PICK; RPE_PICK = undefined;
     const cm = ui.condMedia?.id === day.id ? ui.condMedia : null, ses = { id: 's-' + Date.now(), date, cond: true, condId: day.id, title: `${day.week.label} · Æfing ${day.code} – ${day.name}`, plan: `${day.main} · RPE ${day.rpe}`, res, note: $('#condnote').value.trim(), entries: [], media: ui.condMedia?.id === day.id ? ui.condMedia.list : [], ...(ui.condMedia?.id === day.id && ui.condMedia.read?.length ? { skjar: ui.condMedia.read.filter(x => ui.condMedia.list.some(m => m.id === x.media)) } : {}), seen: acting() };
     const put = sesPut(ses); if (cm) cm.session = put;   // lestur af skjánum sem er enn í gangi skilar sér í þessa æfingu
     const reading = !!cm?.reading;
@@ -2354,7 +2371,8 @@ document.addEventListener('click', async ev => {
     const nd = currentDraft(); if (act === 'liftfree') nd.added = true; persist();   // æfing úr prógramminu sést undir „Í dag“ um leið og einhverju er breytt í henni, eins og í þolæfingum er ekkert sérstakt skref
   }
   if (act === 'condfin') { const cm = ui.condMedia; if (cm && $('#condpanel') && ui.condDay === cm.id) condPend();
-    if (cm && !acting() && !(cm.vals?.rpe >= 1 && cm.vals.rpe <= 10)) { tab = 'program'; ui.prog = 'conditioning'; ui.condDay = cm.id; history.replaceState(null, '', '#program'); render(); const el = document.querySelector('[data-cond="rpe"]'); el?.scrollIntoView({ block: 'center' }); el?.focus(); return toast('Fylltu út hversu erfitt þetta var (1–10)'); }
+    if (cm && !(cm.vals?.rpe >= 1 && cm.vals.rpe <= 10) && RPE_PICK === undefined) return rpeDlg(t, n => { if (n != null) { cm.vals = { ...(cm.vals || {}), rpe: n }; cmStore(); } });
+    RPE_PICK = undefined;
     if (condLog(false)) { toast('Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0); } return render(); }
   if (act === 'condgo') { tab = 'program'; ui.prog = 'conditioning'; ui.condDay = ui.condMedia?.id || null; history.replaceState(null, '', '#program'); render(); $('#condpanel')?.closest('.wk')?.scrollIntoView({ block: 'start' }); return; }
   if (act === 'usage') { USE = null; render(); (sky.usage ? sky.usage(14) : Promise.reject()).then(x => { USE = x || { err: 1 }; render(); }).catch(() => { USE = { err: 1 }; render(); }); return; }
@@ -2365,7 +2383,8 @@ document.addEventListener('click', async ev => {
     const media = d.media || [];
     if (!entries.length && !media.length) return toast('Hakaðu við sett eða bættu við mynd');
     if (!acting() && maxDayOf(d.dayId) && !bwOk(d.bw)) { if (!(tab === 'program' && ui.lift === 'skra')) { tab = 'program'; ui.prog = 'lyftingar'; ui.pickDay = d.key || null; ui.lift = 'skra'; history.replaceState(null, '', '#program'); render(); } const el = document.querySelector('[data-bw]'); el?.scrollIntoView({ block: 'center' }); el?.focus(); return toast('Skráðu líkamsþyngdina þína í dag. Hún þarf að fylgja max-æfingu.'); }
-    if (d.rpe == null && !acting()) { if (!(tab === 'program' && ui.lift === 'skra')) { tab = 'program'; ui.prog = 'lyftingar'; ui.pickDay = d.key || null; ui.lift = 'skra'; history.replaceState(null, '', '#program'); render(); } return rpeAsk(); }
+    if (d.rpe == null && RPE_PICK === undefined) return rpeDlg(t, n => { if (n != null) { d.rpe = n; d.at = Date.now(); persist(); } });
+    RPE_PICK = undefined;
     const sv = sesPut({ id: 's-' + Date.now(), date: d.date, dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), ...(d.rpe != null ? { rpe: d.rpe } : {}), ...uppOf(d, entries), entries, media, seen: acting() });
     if (!acting() && sv.dayId && bwDay(sv.dayId)) ui.bwAsk = sv.id;   // æfingin er vistuð; svo er spurt um þyngdina, ef hún vantar
     const nyMax = maxFromSession(sv); if (!acting() && uppMissing(sv).length) { ui.uppAsk = sv.id; ui.uppRe = false; }   // æfingin er vistuð; næst er spurt um myndböndin sem vantar   // það sem þjálfari skráir sjálfur telst skoðað
