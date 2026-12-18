@@ -237,7 +237,8 @@ function viewProgram() {
   const ALL = auxOf(), TG = ALL.filter(isTeygj), AX = ALL.filter(x => !isTeygj(x)), PK = { lyftingar: 'lyftingar', conditioning: 'thol', glima: 'glima' }, L = [...PROGS.filter(([id]) => fid(PK[id])), ...(TG.length && fid('teygjur') ? [['teygjur', 'Teygjur']] : []), ...AX.map(x => ['auka:' + x.id, x.title])];
   const p = L.some(x => x[0] === ui.prog) ? ui.prog : L[0]?.[0], ax = AX.find(x => 'auka:' + x.id === p);
   const body = !p ? '<div class="card"><h2>Ekkert prógram í gangi</h2><div class="sub">Þjálfarinn hefur ekki kveikt á prógrömmum fyrir hópinn þinn.</div></div>' : ax ? viewAux(ax) : p === 'teygjur' ? viewTeygjur(TG) : p === 'glima' ? viewBjj() : p === 'conditioning' ? viewCond() : viewToday();
-  return `<div class="seg progseg${L.length > 3 ? ' n' + L.length : ''}" role="group" aria-label="Velja prógram">${L.map(([id, l]) => `<button data-act="prog" data-v="${id}" aria-pressed="${id === p}">${l}</button>`).join('')}</div>` + body;
+  const PH = fid('lyftingar') && S.plan?.weeks?.length ? pauseOf(S.plan) : null;   // hlé á lyftingum sést líka þegar annað prógram er valið (ósk Eiðs 18.12.2026)
+  return `<div class="seg progseg${L.length > 3 ? ' n' + L.length : ''}" role="group" aria-label="Velja prógram">${L.map(([id, l]) => `<button data-act="prog" data-v="${id}" aria-pressed="${id === p}">${l}</button>`).join('')}</div>` + (PH && p !== 'lyftingar' ? `<div class="note" style="margin:0 0 14px"><b>Lyftingar í hléi</b> til og með ${longDate(PH.until)}.${PH.note ? ' ' + esc(PH.note) : ''}</div>` : '') + body;
 }
 // ---------- Aukaprógram (`auka` í Drive-skránni): æfingar án fastra daga, t.d. frá sjúkraþjálfara. Iðkandinn tekur þær þegar hann vill og skráir sjálfur.
 const auxOf = () => (cur().auka || []).filter(p => p && p.id && !p.lokid && Array.isArray(p.items));
@@ -2012,11 +2013,11 @@ function viewTeam() {
   const sums = list.map(x => [x, athleteSummary(x)]).sort((p, q) => abc(p[0].name, q[0].name));
   const off = ([x]) => ST.cloud && !x.email, on = sums.filter(r => !off(r)), no = sums.filter(off);
   const chip = (v, l, n) => `<button class="chip" data-act="group" data-v="${esc(v)}" aria-pressed="${v === (g || '')}">${esc(l)} · ${n}</button>`;
-  const row = ([x, s]) => { const w = s.week, quiet = !x.coach && !off([x]) && planDays(x) && (s.since == null || s.since > 7);
+  const row = ([x, s]) => { const P = !x.coach && x.plan?.weeks?.length ? pauseOf(x.plan) : null, w = s.week, quiet = !P && !x.coach && !off([x]) && planDays(x) && (s.since == null || s.since > 7);
     return `<li><button class="rowbtn" data-act="${x.coach ? 'mode' : 'ath'}" data-id="${esc(x.id)}">
       <span class="grow"><b>${esc(x.name)}</b>${s.unseen && !x.coach ? ` <span class="tag pr">${s.unseen} nýtt</span>` : ''}<br>
-        <span class="sub">${x.coach ? 'Þú · ' : g ? '' : esc(x.group) + ' · '}${s.last ? `Lyfti síðast ${esc(agoTxt(s.since))}` : 'Engin lyfting skráð'}${quiet || s.fol.short ? ` · <em class="late">${quiet ? 'ekkert í viku' : `vantaði ${s.fol.short} í síðustu viku`}</em>` : ''}</span></span>
-      ${w.plan ? `<span class="mini"><b>${w.done}/${w.plan}</b>vikan</span>` : s.liftsWeek ? `<span class="mini"><b>${s.liftsWeek}</b>vikan</span>` : ''}
+        <span class="sub">${x.coach ? 'Þú · ' : g ? '' : esc(x.group) + ' · '}${P ? `Lyftingar í hléi til og með ${dstr(P.until)}` : (s.last ? `Lyfti síðast ${esc(agoTxt(s.since))}` : 'Engin lyfting skráð') + (quiet || s.fol.short ? ` · <em class="late">${quiet ? 'ekkert í viku' : `vantaði ${s.fol.short} í síðustu viku`}</em>` : '')}</span></span>
+      ${P ? '<span class="tag">Hlé</span>' : w.plan ? `<span class="mini"><b>${w.done}/${w.plan}</b>vikan</span>` : s.liftsWeek ? `<span class="mini"><b>${s.liftsWeek}</b>vikan</span>` : ''}
     </button></li>`; };
   return head(g ? esc(g) : 'Allir', extra.includes(g) ? `${list.length} í hópnum` : `${list.length} iðkendur`) + `
     ${groups.length > 1 ? `<div class="chips" role="group" aria-label="Velja hóp">${hasEl ? chip(EL, EL, everyone.filter(y => y.elite).length) : ''}${extra.map(x => chip(x, x, athletes(true).filter(y => y.extra.includes(x)).length)).join('')}${chip('', 'Allir', everyone.length)}${groups.map(x => chip(x, x, everyone.filter(y => y.group === x).length)).join('')}</div>` : ''}
