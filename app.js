@@ -117,7 +117,7 @@ const sameSes = (date, dayId, condId) => S.sessions.find(x => !x.skipped && x.da
 function sesPut(ses) {
   const old = sameSes(ses.date, ses.dayId, ses.cond ? ses.condId : null);
   if (!old) { S.sessions.push(ses); return ses; }
-  if (ses.cond) { old.res = { ...(old.res || {}), ...(ses.res || {}) }; if (ses.skjar) old.skjar = [...(old.skjar || []).filter(a => !ses.skjar.some(b => b.media === a.media)), ...ses.skjar]; }
+  if (ses.cond) { old.res = { ...(old.res || {}), ...(ses.res || {}) }; if (ses.maela) old.maela = ses.maela; if (ses.skjar) old.skjar = [...(old.skjar || []).filter(a => !ses.skjar.some(b => b.media === a.media)), ...ses.skjar]; }
   else { const nw = new Map(ses.entries.map(e => [e.name, e])), had = new Set(old.entries.map(e => e.name));
     old.entries = [...old.entries.map(o => { const n = nw.get(o.name); return n ? { ...n, ...(n.orig == null && o.orig ? { orig: o.orig } : {}) } : o; }), ...ses.entries.filter(e => !had.has(e.name))]; }
   old.media = [...(old.media || []), ...(ses.media || []).filter(m => !(old.media || []).some(o => o.id === m.id))];   // myndbönd beggja haldast
@@ -365,7 +365,34 @@ const condTest = d => !!d.test || /^próf/i.test(d.name || '') || /^PRÓF/.test(
 const condDays = C => C.weeks.flatMap(w => w.days.map(d => ({ ...d, week: w })));
 const condDone = () => new Set([...(condOf()?.before || []), ...S.sessions.filter(x => x.cond).map(x => x.condId)]);   // before = æfingar sem voru búnar áður en appið tók við
 const COND_F = [['time', 'Tími', 'mín:sek', 'text'], ['kal', 'Kaloríur', 'kal', 'decimal'], ['watts', 'Meðalvött', 'W', 'decimal'], ['maxw', 'Hámarksvött', 'W', 'decimal'], ['hr', 'Púls í lok', 'slög', 'numeric'], ['rpe', 'Hversu erfitt', '1–10', 'numeric']];
-const condRes = r => COND_F.filter(([k]) => r?.[k] != null && r[k] !== '').map(([k, l, u]) => k === 'time' ? `${r[k]}` : k === 'rpe' ? `erfiðleiki ${fmt(r[k])}/10` : k === 'hr' ? `púls ${fmt(r[k])}` : k === 'watts' ? `meðal ${fmt(r[k])} W` : k === 'maxw' ? `hámark ${fmt(r[k])} W` : `${fmt(r[k])} ${u}`).join(' · ');
+// Tölur fylgja æfingunni (19.12.2026): æfing í þolprógrammi má segja hvað á að mæla, "maela": [{ k, l, s, u, ur, val }].
+// k = lykill í skráningunni, l = heiti reits, s = stutt heiti í yfirlitslínu, u = eining, ur = hvaða tala af skjá hjólsins fyllir reitinn (time, kal, watts, maxw, hr), val: "haest" = hæsta talan af öllum myndunum.
+// Æfing án "maela" fær föstu reitina. Erfiðleikinn (RPE) fylgir alltaf. Skráð æfing geymir skilgreininguna (s.maela) svo dagbókin sýni áfram það sem prófið bað um.
+const condF = o => { const M = Array.isArray(o?.maela) ? o.maela.filter(m => m && m.k && m.k !== 'rpe') : []; if (!M.length) return COND_F;
+  return [...M.map(m => { const ur = m.ur || (COND_F.some(x => x[0] === m.k) ? m.k : null), b = COND_F.find(x => x[0] === ur); return [String(m.k), m.l || b?.[1] || String(m.k), m.u ?? b?.[2] ?? '', b?.[3] || 'decimal', ur, m.val || null, m.s || null]; }), COND_F.find(x => x[0] === 'rpe')]; };
+const cfUr = f => f.length > 4 ? f[4] : f[0], cfTm = f => cfUr(f) === 'time', cfHaest = f => (f[5] || (cfUr(f) === 'maxw' ? 'haest' : null)) === 'haest';
+const sesF = s => condF(s?.maela ? s : s?.condId ? condFind(s.condId)?.day : null);
+const condRes = (r, F = COND_F) => F.filter(([k]) => r?.[k] != null && r[k] !== '').map(f => { const [k, l, u] = f; return cfTm(f) ? `${r[k]}` : k === 'rpe' ? `erfiðleiki ${fmt(r[k])}/10` : f[6] ? `${f[6]} ${fmt(r[k])}${u ? ' ' + u : ''}` : F !== COND_F && f.length > 4 && (f[1] !== (COND_F.find(x => x[0] === k) || [])[1]) ? `${l.toLowerCase()} ${fmt(r[k])}${u ? ' ' + u : ''}` : k === 'hr' ? `púls ${fmt(r[k])}` : k === 'watts' ? `meðal ${fmt(r[k])} W` : k === 'maxw' ? `hámark ${fmt(r[k])} W` : `${fmt(r[k])} ${u}`; }).join(' · ');
+// Mark í vöttum reiknast sjálft úr nýjasta prófi prógrammsins (19.12.2026): „≥ 60 % af 30 sek prófinu“ = 60 % af meðalvöttum prófsins, „90 % af prófinu“ = 90 % af hámarksvöttum.
+// Nýtt próf (endurpróf) breytir markinu í æfingunum á eftir. Æfing sem er þegar skráð heldur markinu sem gilti þá (stendur í „Samkvæmt prógrammi“).
+function condMark(C, d, ses = S.sessions) {
+  const txt = String(d?.main || ''), R = /(\d+)(?:\s*[–-]\s*(\d+))?\s*%\s*af\s*(30\s*sek\.?\s*)?próf/gi, out = []; if (!C || !R.test(txt)) return ''; R.lastIndex = 0;
+  const ids = new Map(condDays(C).filter(condTest).map(x => [x.id, x])), T = ses.filter(x => x.cond && ids.has(x.condId) && x.res).sort((a, b) => b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id)));
+  const tala = k => { const x = T.find(q => +q.res[k] > 0); return x ? +x.res[k] : null; };
+  for (let m; (m = R.exec(txt));) { const k = m[3] ? 'watts' : 'maxw', v = tala(k); if (!v) continue;
+    const w = p => Math.round(v * p / 100); out.push(`${k === 'watts' ? 'meðalvött' : 'hámarksvött'} ${m[2] ? `${w(+m[1])}–${w(+m[2])}` : '≥ ' + w(+m[1])} W`); }
+  return out.join(' · ');
+}
+const condPlan = day => { const m = condMark(condFind(day.id)?.C, day); return `${day.main} · RPE ${day.rpe}${m ? ' · mark: ' + m : ''}`; };
+const condMl = day => Array.isArray(day.maela) && day.maela.length ? { maela: day.maela } : {};
+// Tölur lesnar af skjánum fylla í tóma reiti. Reitur sem á að sýna hæstu töluna hækkar ef ný mynd sýnir hærri tölu, en aðeins ef talan sem var fyrir kom líka af mynd (ekki slegin inn).
+function condFill(F, skjar, res, got) {
+  for (const f of F) { const k = f[0], ur = cfUr(f); if (k === 'rpe' || !ur) continue;
+    const vals = skjar.map(r => r[ur]).filter(v => v != null && v !== ''); if (!vals.length) continue;
+    const tom = res[k] == null || res[k] === '', v = cfHaest(f) && !cfTm(f) ? Math.max(...vals.map(Number).filter(n => !isNaN(n))) : vals[0];
+    if (tom || (cfHaest(f) && !cfTm(f) && vals.some(x => +x === +res[k]) && v > +res[k])) { if (!tom && +res[k] === v) continue; res[k] = v; got?.push(f[1].toLowerCase()); } }
+  return res;
+}
 // Myndir og myndbönd sem bíða með þolæfingunni sem er opin (fylgja henni þegar hún er skráð).
 // Hún geymist líka á tækinu (COND_KEY) svo hún lifi af endurhleðslu og skráist sjálfkrafa ef iðkandinn gleymir að ljúka henni.
 const COND_KEY = 'gfk-thol-bid';
@@ -384,7 +411,7 @@ function cmSync() {                  // ui.condMedia fylgir iðkandanum sem er o
 }
 function condPend() {                // kallað þegar mynd bætist við eða fer, eða slegið er í reit
   const cm = ui.condMedia; if (!cm) return;
-  if ($('#condpanel')) { const r0 = cm.vals?.rpe; cm.vals = r0 != null ? { rpe: r0 } : {}; document.querySelectorAll('[data-cond]').forEach(el => { const v = el.value.trim(); if (v) cm.vals[el.dataset.cond] = el.dataset.cond === 'time' ? v : num(v); }); cm.note = $('#condnote')?.value.trim() || ''; }
+  if ($('#condpanel')) { const r0 = cm.vals?.rpe; cm.vals = r0 != null ? { rpe: r0 } : {}; document.querySelectorAll('[data-cond]').forEach(el => { const v = el.value.trim(); if (v) cm.vals[el.dataset.cond] = 'tm' in el.dataset ? v : num(v); }); cm.note = $('#condnote')?.value.trim() || ''; }
   cm.at = Date.now(); cmStore();
 }
 function condLog(auto) {             // skráir þolæfinguna sem bíður eins og hún stendur: úr línunni („Ljúka“) eða sjálfkrafa
@@ -392,8 +419,8 @@ function condLog(auto) {             // skráir þolæfinguna sem bíður eins o
   if ($('#condpanel') && ui.condDay === cm.id) condPend();
   const res = { ...(cm.vals || {}) }; if (res.rpe != null && (res.rpe < 1 || res.rpe > 10)) delete res.rpe;
   const skjar = (cm.read || []).filter(x => cm.list.some(m => m.id === x.media));
-  for (const r of skjar) for (const [k] of COND_F) if (k !== 'rpe' && r[k] != null && r[k] !== '' && (res[k] == null || res[k] === '')) res[k] = r[k];   // tölur lesnar af skjánum fylla í tóma reiti
-  const ses = { id: 's-' + Date.now(), date: iso(new Date(cm.at || Date.now())), cond: true, condId: day.id, title: `${day.week.label} · Æfing ${day.code} – ${day.name}`, plan: `${day.main} · RPE ${day.rpe}`, res, note: cm.note || '', entries: [], media: cm.list, ...(skjar.length ? { skjar } : {}), seen: auto ? false : acting(), ...(auto ? { auto: true } : {}) };
+  condFill(condF(day), skjar, res);   // tölur lesnar af skjánum fylla í tóma reiti
+  const ses = { id: 's-' + Date.now(), date: iso(new Date(cm.at || Date.now())), cond: true, condId: day.id, ...condMl(day), title: `${day.week.label} · Æfing ${day.code} – ${day.name}`, plan: condPlan(day), res, note: cm.note || '', entries: [], media: cm.list, ...(skjar.length ? { skjar } : {}), seen: auto ? false : acting(), ...(auto ? { auto: true } : {}) };
   cm.session = sesPut(ses);   // lestur af skjánum sem er enn í gangi skilar sér í þessa æfingu
   if (ui.condDay === cm.id) ui.condDay = null;
   ui.condMedia = null; cur().condDraft = null; persist();
@@ -505,15 +532,15 @@ function condTimer(C, d) {
     <div class="row" style="gap:8px;margin-top:12px">${CT.done ? '' : `<button class="btn small" data-act="ctpause" style="flex:1">${CT.pause ? 'Halda áfram' : 'Hlé'}</button><button class="btn small" data-act="ctskip" style="flex:1">${d.tg ? 'Áfram' : warm ? 'Beint í aðalhluta' : 'Næsti kafli'}</button>`}<button class="btn small" data-act="ctend" style="flex:1">${CT.done ? 'Loka klukku' : 'Hætta'}</button></div></div>`;
 }
 function condPanel(C, id) {          // felligluggi: æfingin sem var valin og skráning á henni
-  const pv = k => { const v = ui.condMedia?.id === id ? ui.condMedia.vals?.[k] : null; return v == null ? '' : k === 'time' ? v : fmt(v); };   // tölur sem voru komnar inn fyrir endurhleðslu
-  const d = condDays(C).find(x => x.id === id);
+  const d = condDays(C).find(x => x.id === id), F = condF(d);
+  const pv = f => { const v = ui.condMedia?.id === id ? ui.condMedia.vals?.[f[0]] : null; return v == null ? '' : cfTm(f) ? v : fmt(v); };   // tölur sem voru komnar inn fyrir endurhleðslu
   const was = [...S.sessions].sort((a, b) => b.date.localeCompare(a.date)).find(x => x.cond && x.condId === id);
   return `<div class="wkpanel" id="condpanel">
     <div class="row between"><h3>Æfing ${esc(d.code)} · ${esc(d.name)}${condTest(d) && !/^próf/i.test(d.name) ? ' <span class="tag k-cond">Próf</span>' : ''}</h3><button class="linkbtn" data-act="condday" data-id="${esc(id)}" aria-label="Loka æfingunni" style="padding:0">Loka</button></div>
     <div class="sub">${esc(d.week.label)}</div>
-    ${was ? `<div class="note">Þú kláraðir þessa æfingu ${dstr(was.date, true).replace(/\.$/, '')}${condRes(was.res) ? ': ' + esc(condRes(was.res)) : ''}.</div>` : (C.before || []).includes(id) ? '<div class="note">Merkt búin: þú kláraðir hana áður en appið tók við.</div>' : ''}
+    ${was ? `<div class="note">Þú kláraðir þessa æfingu ${dstr(was.date, true).replace(/\.$/, '')}${condRes(was.res, sesF(was)) ? ': ' + esc(condRes(was.res, sesF(was))) : ''}.</div>` : (C.before || []).includes(id) ? '<div class="note">Merkt búin: þú kláraðir hana áður en appið tók við.</div>' : ''}
     <table class="plan" style="margin-top:8px">
-      <tr><td>Aðalhluti</td><td><b>${esc(d.main)}</b></td></tr>
+      <tr><td>Aðalhluti</td><td><b>${esc(d.main)}</b></td></tr>${condMark(C, d) ? `<tr><td>Markið þitt</td><td><b>${esc(condMark(C, d))}</b></td></tr>` : ''}
       <tr><td>Álag í vinnu</td><td>RPE ${esc(d.rpe)}</td></tr>
       <tr><td>Tími</td><td>${esc(d.mainTime)} · ${esc(d.total)} með upphitun og lokum</td></tr></table>
     ${d.tip ? `<div class="note">${esc(d.tip)}</div>` : ''}
@@ -524,7 +551,7 @@ function condPanel(C, id) {          // felligluggi: æfingin sem var valin og s
     <label class="row" style="margin-top:8px;gap:10px"><span class="sub">Dagsetning</span>
       ${dateField('id="conddate"', iso(new Date()))}</label>
     <details class="help"><summary>Hvernig skrái ég?</summary>Tölurnar eru valfrjálsar. Skráðu það sem skjárinn á hjólinu sýnir. Taktu mynd eða myndband af skjánum í lok æfingar og settu það inn hér fyrir neðan. Það geymist með æfingunni og þjálfarinn sér það.${ST.cloud ? ' Appið les tölurnar af skjánum og fyllir í reitina sem eru tómir.' : ''}</details>
-    <div class="condgrid">${COND_F.filter(([k]) => k !== 'rpe').map(([k, l, u, m]) => `<label><span class="sub">${l}</span><span class="field"><input inputmode="${m}" data-cond="${k}" aria-label="${l}" value="${esc(pv(k))}"><span>${u}</span></span></label>`).join('')}</div>
+    <div class="condgrid">${F.filter(([k]) => k !== 'rpe').map(f => { const [k, l, u, m] = f; return `<label><span class="sub">${esc(l)}</span><span class="field"><input inputmode="${cfTm(f) ? 'text' : m}" data-cond="${esc(k)}" ${cfTm(f) ? 'data-tm' : ''} aria-label="${esc(l)}" value="${esc(pv(f))}"><span>${esc(u)}</span></span></label>`; }).join('')}</div>
     <label class="sub" for="condnote" style="display:block;margin-top:12px">Athugasemd til þjálfara</label>
     <textarea id="condnote" placeholder="T.d. hvernig loturnar gengu">${esc(ui.condMedia?.id === id ? ui.condMedia.note || '' : '')}</textarea>
     <div id="condmedia">${mediaGrid(condMedia(id), true, null, 'delcondmedia')}</div>
@@ -565,7 +592,7 @@ function condOld(C) {                // safnið: eldri þolprógrömm eins og sk
   const L = condChain(C).slice(1); if (!L.length) return '';
   return `<h2 class="h">Eldri prógrömm</h2><div class="card">${L.map(E => { const D = condDays(E), log = new Map(S.sessions.filter(x => x.cond).map(x => [x.condId, x])), ok = d => log.has(d.id) || (E.before || []).includes(d.id);
     return `<details class="ex thold"><summary class="row between"><h3>${esc(E.title.split(' · ')[0])}</h3><span class="sub">${D.filter(ok).length}/${D.length} búnar</span></summary>
-      <table class="plan">${D.map(d => { const x = log.get(d.id); return `<tr><td>V${esc(d.week.n)} ${esc(d.code)} · ${esc(d.name)}</td><td>${x ? `${dstr(x.date)}${condRes(x.res) ? ' · ' + esc(condRes(x.res)) : ''}` : ok(d) ? 'búin' : '<span class="sub">ekki gerð</span>'}</td></tr>`; }).join('')}</table></details>`; }).join('')}</div>`;
+      <table class="plan">${D.map(d => { const x = log.get(d.id); return `<tr><td>V${esc(d.week.n)} ${esc(d.code)} · ${esc(d.name)}</td><td>${x ? `${dstr(x.date)}${condRes(x.res, condF(x.maela ? x : d)) ? ' · ' + esc(condRes(x.res, condF(x.maela ? x : d))) : ''}` : ok(d) ? 'búin' : '<span class="sub">ekki gerð</span>'}</td></tr>`; }).join('')}</table></details>`; }).join('')}</div>`;
 }
 // Vikur frá viku nr. i í prógrammi (start = mánudagur fyrstu viku) fram að mótsviku. 0 = mótsvika.
 const monOf = d => { const x = new Date(d + 'T12:00'); return addDays(x, -((x.getDay() + 6) % 7)); };
@@ -1047,10 +1074,10 @@ function logRow(s) {
   const ed = ui.editSes?.id === s.id ? ui.editSes : null;
   if (s.cond) return `<li><details class="lg k-cond" data-ses="${esc(s.id)}" ${ed || ui.fbOpen === s.id ? 'open' : ''}>
     <summary><span class="lgdate"><b>${x.getDate()}</b><span>${DAY[x.getDay()].replace('.', '')}</span></span>
-      <span class="lgmain"><b>${esc(logName(s))}</b><span class="sub">${esc(['Þol', logName(s) !== s.title ? s.title.split(' – ')[0] : '', condRes(s.res), s.media?.length ? `📎 ${s.media.length}` : ''].filter(Boolean).join(' · '))}</span>${lgTags(s)}</span>
+      <span class="lgmain"><b>${esc(logName(s))}</b><span class="sub">${esc(['Þol', logName(s) !== s.title ? s.title.split(' – ')[0] : '', condRes(s.res, sesF(s)), s.media?.length ? `📎 ${s.media.length}` : ''].filter(Boolean).join(' · '))}</span>${lgTags(s)}</span>
       <span class="lgarrow" aria-hidden="true">›</span></summary>
     <div class="lgbody">${s.auto ? '<div class="note">Þú gleymdir að ljúka þessari æfingu, svo appið skráði hana eins og hún stóð. Farðu yfir hana og breyttu ef eitthvað er rangt.</div>' : ''}${ed ? sesEditForm(ed) : `<table class="plan"><tr><td>Samkvæmt prógrammi</td><td>${esc(s.plan || '')}</td></tr>
-      ${COND_F.filter(([k]) => s.res?.[k] != null && s.res[k] !== '').map(([k, l, u]) => `<tr><td>${l}</td><td>${esc(k === 'time' ? s.res[k] : fmt(s.res[k]) + (k === 'rpe' ? '/10' : ' ' + u))}</td></tr>`).join('')}</table>
+      ${sesF(s).filter(([k]) => s.res?.[k] != null && s.res[k] !== '').map(f => { const [k, l, u] = f; return `<tr><td>${esc(l)}</td><td>${esc(cfTm(f) ? s.res[k] : fmt(s.res[k]) + (k === 'rpe' ? '/10' : u ? ' ' + u : ''))}</td></tr>`; }).join('')}</table>
       ${mediaGrid(s.media, false, s.id, undefined, { map: s.gr })}
       ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
       ${s.coach ? `<div class="note coach"><b>Þjálfari:</b> ${esc(s.coach.text)}</div>` : ''}
@@ -1103,7 +1130,7 @@ function sesEditForm(E) {
     <label class="row" style="gap:10px"><span class="sub">Dagsetning</span>
       ${dateField('data-ed="date"', E.date)}</label>
     ${'bw' in E ? `<label class="row bwrow"><span class="sub">Líkamsþyngd</span><span class="field"><input inputmode="decimal" data-ed="bw" value="${fmt(E.bw)}" aria-label="Líkamsþyngd, kíló"><span>kg</span></span></label>` : ''}
-    ${E.res ? `<div class="edrow" style="grid-template-columns:repeat(2,1fr)">${COND_F.map(([k, l, u, m]) => `<label class="field"><input inputmode="${m}" data-ed="res" data-rk="${k}" value="${esc(k === 'time' ? E.res[k] || '' : fmt(E.res[k]))}" aria-label="${l}"><span>${l}</span></label>`).join('')}</div>` : ''}
+    ${E.res ? `<div class="edrow" style="grid-template-columns:repeat(2,1fr)">${sesF(S.sessions.find(q => q.id === E.id)).map(f => { const [k, l, u, m] = f; return `<label class="field"><input inputmode="${cfTm(f) ? 'text' : m}" data-ed="res" data-rk="${esc(k)}" ${cfTm(f) ? 'data-tm' : ''} value="${esc(cfTm(f) ? E.res[k] || '' : fmt(E.res[k]))}" aria-label="${esc(l)}"><span>${esc(l)}</span></label>`; }).join('')}</div>` : ''}
     ${E.reason != null ? `<label class="sub" for="edreason" style="display:block;margin-top:12px">Ástæða</label><textarea id="edreason" data-ed="reason">${esc(E.reason)}</textarea>` : ''}
     ${(E.entries || []).map((e, i) => `<div class="ex">
       <input class="text" data-ed="name" data-i="${i}" value="${esc(e.name)}" aria-label="Heiti lyftu" style="width:100%;height:44px">
@@ -2152,14 +2179,14 @@ function coachSession(a, x, feed) {
   const isNew = x.seen === false;
   return `<li><details ${feed && isNew ? 'open' : ''}>
     <summary class="row between"><span class="grow"><b>${esc(feed ? a.name : x.title)}</b> ${x.cond ? '<span class="tag">Þol</span> ' : ''}${x.aux ? '<span class="tag">Auka</span> ' : ''}${x.skipped ? '<span class="tag warn">Komst ekki</span> ' : ''}${x.auto ? '<span class="tag warn">Skráð sjálfkrafa</span> ' : ''}${isNew ? '<span class="tag pr">Nýtt</span>' : ''}${x.edited ? ' <span class="tag">Breytt eftir á</span>' : ''}${grHas(x) ? ' <span class="tag">Greining</span>' : ''}<br>
-      <span class="sub">${esc((feed ? x.title + ' · ' : '') + (x.cond ? [x.plan, condRes(x.res)].filter(Boolean).join(' · ') : x.skipped ? (x.kind ? kindTxt(x.kind) + ' · ' : '') + 'Ástæða: ' + x.reason : x.entries.map(e => e.name).join(' · ') || 'Mynd send'))}${!x.cond && x.rpe != null ? ` · RPE ${x.rpe}` : ''}${x.media?.length ? ` · 📎 ${x.media.length}` : ''}</span></span>
+      <span class="sub">${esc((feed ? x.title + ' · ' : '') + (x.cond ? [x.plan, condRes(x.res, condF(x))].filter(Boolean).join(' · ') : x.skipped ? (x.kind ? kindTxt(x.kind) + ' · ' : '') + 'Ástæða: ' + x.reason : x.entries.map(e => e.name).join(' · ') || 'Mynd send'))}${!x.cond && x.rpe != null ? ` · RPE ${x.rpe}` : ''}${x.media?.length ? ` · 📎 ${x.media.length}` : ''}</span></span>
       <span class="sub">${dstr(x.date, true)}</span></summary>
     <table class="plan">${bwRow(x)}${ssRows(x.entries, esCell)}</table>
     ${grHas(x) ? (n => `<details class="grsee"><summary class="btn small primary">Horfa á greiningu · ${n} ${n === 1 ? 'myndband' : 'myndbönd'}</summary>${grVideos(x)}</details>${ST.cloud ? `<div data-gvs="${esc(a.id + '|' + x.id)}">${gvRows(a.id + '|' + x.id)}</div>` : ''}`)(x.media.filter(m => x.gr[m.id]).length) : ''}
     ${uppList(x, false)}
     ${mediaGrid(x.media, false, null, undefined, { map: x.gr, edit: true })}
     ${x.media?.length ? `<button class="btn small" style="margin-top:8px" data-act="grsave" data-aid="${esc(a.id)}" data-sid="${esc(x.id)}">Vista greiningu</button><div class="sub" style="margin-top:4px">Iðkandinn sér greininguna undir myndbandinu sínu. Hlekkurinn þarf að vera deildur þannig að hann geti opnað hann.</div>` : ''}
-    ${x.cond ? `<table class="plan"><tr><td>Samkvæmt prógrammi</td><td>${esc(x.plan || '')}</td></tr><tr><td>Skráð</td><td>${esc(condRes(x.res) || 'Engar tölur')}</td></tr></table>` : ''}
+    ${x.cond ? `<table class="plan"><tr><td>Samkvæmt prógrammi</td><td>${esc(x.plan || '')}</td></tr><tr><td>Skráð</td><td>${esc(condRes(x.res, condF(x)) || 'Engar tölur')}</td></tr></table>` : ''}
     ${x.skipped ? `<div class="note"><b>${esc(a.name)} komst ekki á æfingu${x.kind ? ' (' + esc(kindTxt(x.kind).toLowerCase()) + ')' : ''}.</b> Ástæða: ${esc(x.reason)}</div>` : ''}
     ${x.note ? `<div class="note"><b>${esc(a.name)}:</b> ${esc(x.note)}</div>` : ''}
     ${x.coach ? `<div class="note coach"><b>Þú:</b> ${esc(x.coach.text)}${ST.cloud ? `<div style="opacity:.75;font-size:.78rem;margin-top:4px">${x.coach.read ? 'Lesið ✓ ' + dstr(x.coach.read.slice(0, 10)) : 'Ólesið'}</div>` : ''}</div>` : ''}
@@ -2387,10 +2414,10 @@ document.addEventListener('click', async ev => {
   if (act === 'condsave') {
     const day = condFind(t.dataset.id).day, date = $('#conddate').value, res = {};
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > iso(new Date())) return toast('Veldu gilda dagsetningu');
-    document.querySelectorAll('[data-cond]').forEach(el => { const v = el.value.trim(); if (v) res[el.dataset.cond] = el.dataset.cond === 'time' ? v : num(v); });
+    document.querySelectorAll('[data-cond]').forEach(el => { const v = el.value.trim(); if (v) res[el.dataset.cond] = 'tm' in el.dataset ? v : num(v); });
     if (RPE_PICK === undefined) return rpeDlg(t);
     if (RPE_PICK != null) res.rpe = RPE_PICK; RPE_PICK = undefined;
-    const cm = ui.condMedia?.id === day.id ? ui.condMedia : null, ses = { id: 's-' + Date.now(), date, cond: true, condId: day.id, title: `${day.week.label} · Æfing ${day.code} – ${day.name}`, plan: `${day.main} · RPE ${day.rpe}`, res, note: $('#condnote').value.trim(), entries: [], media: ui.condMedia?.id === day.id ? ui.condMedia.list : [], ...(ui.condMedia?.id === day.id && ui.condMedia.read?.length ? { skjar: ui.condMedia.read.filter(x => ui.condMedia.list.some(m => m.id === x.media)) } : {}), seen: acting() };
+    const cm = ui.condMedia?.id === day.id ? ui.condMedia : null, ses = { id: 's-' + Date.now(), date, cond: true, condId: day.id, ...condMl(day), title: `${day.week.label} · Æfing ${day.code} – ${day.name}`, plan: condPlan(day), res, note: $('#condnote').value.trim(), entries: [], media: ui.condMedia?.id === day.id ? ui.condMedia.list : [], ...(ui.condMedia?.id === day.id && ui.condMedia.read?.length ? { skjar: ui.condMedia.read.filter(x => ui.condMedia.list.some(m => m.id === x.media)) } : {}), seen: acting() };
     const put = sesPut(ses); if (cm) cm.session = put;   // lestur af skjánum sem er enn í gangi skilar sér í þessa æfingu
     const reading = !!cm?.reading;
     ui.condMedia = null; ui.condDay = null; cur().condDraft = null; persist(); toast(reading ? 'Æfing skráð 💪 Tölurnar af skjánum bætast við þegar lestri lýkur' : 'Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0);
@@ -2752,7 +2779,7 @@ document.addEventListener('input', ev => {
     const E = ui.editSes, f = t.dataset.ed, e = E.entries?.[+t.dataset.i];
     if (f === 'date' || f === 'note' || f === 'reason') E[f] = t.value;
     else if (f === 'bw') E.bw = num(t.value);
-    else if (f === 'res') E.res[t.dataset.rk] = t.dataset.rk === 'time' ? t.value.trim() : num(t.value);
+    else if (f === 'res') E.res[t.dataset.rk] = 'tm' in t.dataset ? t.value.trim() : num(t.value);
     else if (f === 'name' || f === 'txt') e[f] = t.value;
     else if (f === 'n') { const n = Math.round(num(t.value) || 0); if (n >= 1 && n <= 30) e.sets = Array.from({ length: n }, () => ({ ...e.sets[0] })); }
     else if (t.dataset.k != null) e.sets[+t.dataset.k][f] = num(t.value);
@@ -2833,15 +2860,16 @@ async function condRead(cm, items) {
       const got = [];
       if (cm.session) {            // æfingin er þegar skráð: tölurnar fara beint í hana
         const ses = S.sessions.find(x => x.id === cm.session.id) || cm.session; ses.res ||= {}; (ses.skjar ||= []).push(rec);
-        for (const [k, l] of COND_F) { if (k === 'rpe' || r[k] == null || r[k] === '') continue; if (ses.res[k] == null || ses.res[k] === '') { ses.res[k] = r[k]; got.push(l.toLowerCase()); } }
+        condFill(sesF(ses), ses.skjar, ses.res, got);
         persist(); if (tab === 'dagbok') render();
         toast(got.length ? `Las af skjánum: ${got.join(', ')}` : 'Fann engar tölur á skjánum');
         continue;
       }
       if (ui.condMedia !== cm) continue;   // æfingunni var lokað án þess að skrá
-      for (const [k, l] of COND_F) { const el = document.querySelector(`[data-cond="${k}"]`), val = r[k];
-        if (!el || val == null || val === '' || k === 'rpe') continue;
-        if (!el.value.trim()) { el.value = k === 'time' ? String(val) : String(val).replace('.', ','); got.push(l.toLowerCase()); } }
+      { const dg = condFind(cm.id)?.day, F = condF(dg), els = Object.fromEntries(F.map(f => [f[0], [...document.querySelectorAll('[data-cond]')].find(el => el.dataset.cond === f[0])]));
+        const nu = Object.fromEntries(F.filter(f => els[f[0]]?.value.trim()).map(f => [f[0], cfTm(f) ? els[f[0]].value.trim() : num(els[f[0]].value)])), fyrir = { ...nu };
+        condFill(F, cm.read.filter(x => cm.list.some(q => q.id === x.media)), nu, got);
+        for (const f of F) { const el = els[f[0]], v = nu[f[0]]; if (el && v != null && v !== fyrir[f[0]]) el.value = cfTm(f) ? String(v) : String(v).replace('.', ','); } }
       const extra = (r.other || []).length;
       say((got.length ? `Las af skjánum: ${got.join(', ')}. Farðu yfir tölurnar.` : 'Fann engar tölur fyrir tómu reitina.') + (extra ? ` ${extra} ${extra === 1 ? 'önnur tala' : 'aðrar tölur'} af skjánum ${extra === 1 ? 'geymist' : 'geymast'} með æfingunni.` : '') + (r.note ? ' ' + r.note : ''));
     } catch (e) { cm.session ? toast('Tókst ekki að lesa tölurnar af skjánum') : say((e.message || 'Tókst ekki að lesa af skjánum') + '. Sláðu tölurnar inn.'); }
@@ -2995,4 +3023,4 @@ document.addEventListener('visibilitychange', autoTick); setInterval(autoTick, 3
   check(); document.addEventListener('visibilitychange', check); setInterval(check, 180000);
 })();
 
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft, autoDlg, persist }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft, autoDlg, persist, condF, condFill, condRes, condMark }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt

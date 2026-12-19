@@ -48,7 +48,8 @@ nav#tabs button[aria-current="page"] { color: var(--accent); font-weight: 800; }
   font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .btn:active { transform: translateY(1px); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); min-height: 54px; font-size: 1.05rem; }
-.btn.block { width: 100%; }
+.btn.block { width: 100%; white-space: normal; text-align: center; padding-top: 6px; padding-bottom: 6px; }   /* langur texti brotnar í stað þess að ýta síðunni út fyrir skjáinn */
+.weeks > * { min-width: 0; }
 .btn.small { min-height: 40px; padding: 0 16px; font-size: .9rem; }
 .btn.ghost { border-color: var(--hair); }
 .linkbtn { background: none; border: 0; color: var(--accent); font: inherit; font-weight: 700; padding: 6px 0; cursor: pointer; }
