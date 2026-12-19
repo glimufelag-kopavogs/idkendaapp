@@ -186,9 +186,21 @@ function autoLog() {                 // aðeins í eigin iðkendasýn; þjálfar
   const c = autoCond();
   const d = S.draft; if (!draftLive(d) || !d.at || Date.now() - d.at < AUTO_MS) return c;
   const entries = draftEntries(d), media = d.media || []; if (!entries.length && !media.length) return c;
-  maxFromSession(sesPut({ id: 's-' + Date.now(), date: iso(new Date(d.at)), dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), ...uppOf(d, entries), entries, media, seen: false, auto: true }));
-  S.draft = null; ui.pickDay = null; ui.lift = null; ui.liftDay = null; persist(); setTimeout(() => toast('Æfingin var skráð sjálfkrafa'), 300); track('sjalfvirkt', 'lyftingar');
+  const sv = sesPut({ id: 's-' + Date.now(), date: iso(new Date(d.at)), dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), ...uppOf(d, entries), entries, media, seen: false, auto: true }); maxFromSession(sv);
+  S.draft = null; ui.pickDay = null; ui.lift = null; ui.liftDay = null; persist(); setTimeout(() => autoDlg(sv), 300); track('sjalfvirkt', 'lyftingar');
   return true;
+}
+// Æfing sem skráðist sjálfkrafa (19.12.2026): gluggi sem þarf að loka, ekki tilkynning sem hverfur. Annars lítur út eins og æfingin hafi týnst.
+function autoDlg(s) {
+  if (!s?.id) return toast('Æfingin var skráð sjálfkrafa'); $('#autodlg')?.remove();
+  const el = document.createElement('dialog'); el.id = 'autodlg'; el.className = 'rpedlg'; el.setAttribute('aria-labelledby', 'autodlgh');
+  el.innerHTML = `<h3 id="autodlgh" tabindex="-1" autofocus style="outline:0">Æfingin er komin í Dagbók</h3><div class="sub">${esc(s.title || 'Æfing')}</div>
+    <p style="margin:12px 0 0">Þú laukst henni ekki, svo appið skráði hana eins og hún stóð. Ekkert týndist. Þú getur opnað hana í Dagbók og breytt henni.</p>
+    <div class="gmx"><button type="button" class="btn primary block" data-autoans="1">Opna í Dagbók</button><button type="button" class="btn block" data-autoans="0">Í lagi</button></div>`;
+  el.addEventListener('close', () => el.remove());
+  el.addEventListener('click', ev => { const b = ev.target.closest('[data-autoans]'); if (!b) return; el.close(); if (b.dataset.autoans !== '1') return;
+    ui.logTab = 'aefingar'; ui.fbOpen = s.id; const her = tab === 'dagbok'; location.hash = '#dagbok'; if (her) render(); });
+  document.body.appendChild(el); el.showModal();
 }
 function openBar(coach) {            // föst lína yfir flipunum meðan æfing er opin og iðkandinn er annars staðar í appinu
   const cm = ui.condMedia;
@@ -376,7 +388,7 @@ function condLog(auto) {             // skráir þolæfinguna sem bíður eins o
 function autoCond() {                // þolæfing sem var byrjað á en aldrei lokið: skráð eftir AUTO_MS
   const cm = cmSync(); if (!cmLive(cm) || !cm.at || cm.reading || Date.now() - cm.at < AUTO_MS) return false;
   if (!condLog(true)) return false;
-  setTimeout(() => toast('Þolæfingin var skráð sjálfkrafa'), 300); track('sjalfvirkt', 'thol');
+  setTimeout(() => autoDlg(cm.session), 300); track('sjalfvirkt', 'thol');
   return true;
 }
 function condMedia(id) {             // kallað þegar æfing er opnuð: hún verður æfingin í gangi
@@ -2968,4 +2980,4 @@ document.addEventListener('visibilitychange', autoTick); setInterval(autoTick, 3
   check(); document.addEventListener('visibilitychange', check); setInterval(check, 180000);
 })();
 
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft, autoDlg }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
