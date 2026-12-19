@@ -33,7 +33,7 @@ const dsigs = {};                    // d.at = hvenær opna æfingin (drögin) v
 const persist = () => {
   const k = ST.me || '', d = ST.athletes?.length ? cur()?.draft : null;
   if (d) { const { at, ...rest } = d, g = JSON.stringify(rest); if ((k in dsigs && g !== dsigs[k]) || (!d.at && !acting())) d.at = Date.now(); dsigs[k] = g; } else dsigs[k] = '';
-  save(ST);
+  drStore(d); save(ST);
 };
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 1800); }
 
@@ -201,6 +201,20 @@ function autoDlg(s) {
   el.addEventListener('click', ev => { const b = ev.target.closest('[data-autoans]'); if (!b) return; el.close(); if (b.dataset.autoans !== '1') return;
     ui.logTab = 'aefingar'; ui.fbOpen = s.id; const her = tab === 'dagbok'; location.hash = '#dagbok'; if (her) render(); });
   document.body.appendChild(el); el.showModal();
+}
+// Óvistuð æfing geymist líka á tækinu (19.12.2026). Annars tapast hún ef netið dettur út og appið lokast áður en hún nær í skýið.
+// Við opnun: afritið á tækinu tekur við ef það er nýrra en það sem skýið geymir og æfingin hefur ekki verið skráð síðan.
+const DR_K = 'gfk-drog'; let drDone = false;
+function drStore(d) { try { if (!ST.cloud || ST.gate || !drDone || acting()) return; draftLive(d) ? localStorage.setItem(DR_K, JSON.stringify({ me: ST.me, d })) : localStorage.removeItem(DR_K); } catch {} }
+function drRestore() {
+  if (drDone || !ST.cloud || ST.gate || !ST.athletes?.length || acting()) return; drDone = true;
+  let b = null; try { b = JSON.parse(localStorage.getItem(DR_K) || 'null'); } catch {}
+  const d = b?.d, t = d?.at || 0, me = cur(), c = me.draft;
+  if (!b || b.me !== ST.me || !draftLive(d) || !Array.isArray(d.entries)) return;
+  const skrad = me.sessions.some(s => !s.cond && !s.aux && !s.glima && (s.dayId || null) === (d.dayId || null) && Math.max(+String(s.id).slice(2) || 0, Date.parse(s.edited || '') || 0) > t);
+  if (skrad || Date.now() - t > 2 * 864e5 || (c && (c.at || 0) >= t)) { if (!draftLive(c)) localStorage.removeItem(DR_K); return; }
+  me.draft = d; const { at, ...rest } = d; dsigs[ST.me || ''] = JSON.stringify(rest);   // tíminn helst: æfing sem er eldri en þrír tímar skráist sjálfkrafa eins og áður
+  persist(); track('drog_sott', 'lyftingar'); setTimeout(() => toast('Óvistaða æfingin þín var sótt'), 600);
 }
 function openBar(coach) {            // föst lína yfir flipunum meðan æfing er opin og iðkandinn er annars staðar í appinu
   const cm = ui.condMedia;
@@ -2210,6 +2224,7 @@ const TABS_ACT = [...TABS, ['haetta', 'Hætta', '<path d="M15 6l-6 6 6 6"/>']];
 const VIEWS = { program: viewProgram, dagbok: viewLog, eg: viewMe, hopur: viewTeam, innsent: viewFeed };
 
 function render() {
+  drRestore();
   if (!ui.booted) { ui.booted = true; const f = new URLSearchParams(location.search).get('fjarvera');   // opnað úr áminningu: fjarveruformið með óskráðu æfingarnar valdar
     if (f != null && !ST.gate) { ui.miss = true; ui.missPre = f; tab = 'dagbok'; history.replaceState(null, '', location.pathname + '#dagbok'); }
     const g = f == null && !ST.gate && S.mode !== 'coach' && !acting() && ['idag', 'program', 'glima'].includes(tab) && !draftLive(S.draft) ? glGet() : null;
@@ -2980,4 +2995,4 @@ document.addEventListener('visibilitychange', autoTick); setInterval(autoTick, 3
   check(); document.addEventListener('visibilitychange', check); setInterval(check, 180000);
 })();
 
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft, autoDlg }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft, autoDlg, persist }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt

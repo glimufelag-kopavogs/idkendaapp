@@ -228,11 +228,14 @@ async function sync(st) {
     synced.fb.set(k, j);
   }
 }
-let timer = null, running = Promise.resolve();
+let timer = null, running = Promise.resolve(), aftur = null, tilraunir = 0, sidast = null;
 export function push(st) {             // kallað við hverja breytingu; sendir upp eftir stutta bið
-  clearTimeout(timer);
-  timer = setTimeout(() => { running = running.then(() => sync(st)).catch(e => { console.error(e); onError(e); }); }, 700);
+  clearTimeout(timer); sidast = st;
+  timer = setTimeout(() => { running = running.then(() => sync(st)).then(() => { tilraunir = 0; clearTimeout(aftur); }).catch(e => {
+    console.error(e); if (!tilraunir) onError(e);   // vistun sem bregst er reynd aftur (19.12.2026): eftir 15 sek, 30 sek ... og um leið og netið kemur aftur
+    clearTimeout(aftur); if (tilraunir++ < 8) aftur = setTimeout(() => push(st), 15000 * tilraunir); }); }, 700);
 }
+if (typeof window !== 'undefined') window.addEventListener('online', () => { if (sidast && tilraunir) { tilraunir = 1; push(sidast); } });
 
 // Tiltekt í geymslunni (ákvörðun Eiðs 15.12.2026). Myndbönd úr lyftingaæfingum: beðið um flutning á Drive þjálfara og eytt héðan þegar hann er staðfestur.
 // Myndir og myndbönd af skjá hjólsins og töflumyndir sem æfing var lesin af: eytt 7 dögum eftir æfinguna. Gagnagrunnurinn ræður hvort eyða má (midill_eyda).
