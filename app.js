@@ -236,7 +236,7 @@ function currentDraft() {
 const targetText = it => {
   const kg = tKg(it);
   if (lockedIt(it)) { const pc = lockPct(it); return (it.sr || `${it.sets}×${it.reps}`) + (pc ? ` · ${typeof pc === 'number' ? fmt(pc) : pc} % af maxi` : ''); }
-  return (it.sr || `${it.sets}×${it.reps}`) + (kg ? ` · ${fmt(kg)} kg` : it.w && /kg/.test(it.w) ? ` · ${it.w}` : '');
+  return (it.sr || `${it.sets}×${it.reps}`) + (kg ? ` · ${fmt(kg)} kg` : it.w && /kg/.test(it.w) ? (it.pct || it.w.includes('*') ? (pc => pc ? ` · ${typeof pc === 'number' ? fmt(pc) : pc} % af maxi` : '')(lockPct(it)) : ` · ${it.w}`) : '');   // „30 kg *“ er 30 % af maxi, ekki 30 kg: vanti maxið má talan ekki líta út eins og þyngd
 };
 // Heiti lyftu; hlekkur á myndband ef lyftan er með url (http/https) í prógramminu.
 const nm = (it, name = it.name) => /^https?:\/\//i.test(it?.url || '') ? `<a class="vid" href="${esc(it.url)}" target="_blank" rel="noopener">${esc(name)}</a>` : esc(name);
