@@ -46,10 +46,10 @@ const TABS = [
 // ---------- Prógram og drög ----------
 const allDays = () => S.plan.weeks.flatMap(w => w.days.map(d => ({ ...d, week: w })));
 const doneIds = () => new Set(S.sessions.filter(s => !s.skipped).map(s => s.dayId).filter(Boolean));
-const nextIndex = () => {            // dagurinn á eftir síðustu kláruðu æfingu; í dagsettu prógrammi aldrei aftar en dagurinn í dag
-  const done = doneIds(), days = allDays(), today = iso(new Date()); let i = -1;
+const nextIndex = () => {            // dagurinn á eftir síðustu kláruðu æfingu. Röð prógrammsins ræður, líka í dagsettu prógrammi (ósk Eiðs 21.12.2026): dagsetning dagsins hleypir ekki yfir óskráðar æfingar
+  const done = doneIds(), days = allDays(); let i = -1;
   days.forEach((d, k) => { if (done.has(d.id)) i = k; });
-  return Math.max(i + 1, Math.max(0, days.findIndex(d => d.date && d.date >= today)));
+  return i + 1;
 };
 const nextDay = () => allDays()[nextIndex()] || null;
 // Byrjun prógramms: fyrsta æfing plansins, eða æfing merkt "nytt" eða "vigtun" í planinu (þannig eru fyrstu æfingar Sika-prógramma merktar þegar plan inniheldur fleiri en eitt prógram).
@@ -743,7 +743,7 @@ function liftPanel(id) {             // felligluggi undir vikunni: æfingin sem 
       ${maxLocked(day) ? (progStartOf(day).id === day.id ? '<div class="note"><b>Max-æfing.</b> Þyngsta settið sem þú skráir í hverri max-lyftu verður maxið þitt. Þyngdirnar í prógramminu reiknast út frá því.</div>'
         : `<div class="note"><b>Þyngdirnar vantar.</b> Þær koma inn þegar þú hefur tekið max-æfinguna í byrjun prógrammsins og skráð maxið þitt.</div>`) : ''}
       ${was && was.date === iso(new Date()) ? '<div class="note">Þú skráðir þessa æfingu í dag. Ef þú opnar hana aftur breytir þú sömu færslu.</div>' : was ? `<div class="note">Þú kláraðir þessa æfingu ${dstr(was.date, true).replace(/\.$/, '')}.</div>` : ''}
-      <table class="plan" style="margin-top:8px">${planRows(day.items, true)}</table>
+      <table class="plan" style="margin-top:8px">${was ? planRows(day.items, true, doneCell(was)) + doneExtra(was, day.items) : planRows(day.items, true)}</table>
       ${other ? `<div class="note orig">Þú ert með aðra æfingu í gangi í dag (${esc(S.draft.title)}). Ef þú skráir þessa kemur hún í staðinn.</div>` : ''}
       <button class="btn primary block" style="margin-top:12px" data-act="liftadd" data-id="${esc(id)}">Skrá æfinguna</button>
     </div>`;
@@ -1019,7 +1019,11 @@ function exLabels(E) { let n = -1, k = 0; return E.map((_, i) => { const r = ssR
 const ssRows = (E, cell) => { const lab = exLabels(E); return E.map((e, i) => { const r = ssRole(E, i); return `<tr${r ? ` class="ss ss${r}"` : ''}><td><b class="exl">${lab[i]}</b>${esc(e.name)}</td><td>${cell(e)}</td></tr>`; }).join(''); };
 const LINK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>';
 // Lyftur dags í plani sem töflulínur; lyftur með sama „ss“ sem standa saman eru superset frá þjálfara.
-const planRows = (items, hints) => items.map((it, i) => { const r = ssRole(items, i); return `<tr${r ? ` class="ss ss${r}"` : ''}><td><b class="exl">${exLabels(items)[i]}</b>${nm(it)}${hasUpp(it) ? ` <span class="camtag" role="img" aria-label="Taka upp" title="Taka upp">${CAM}</span>` : ''}${hints && hint(it) ? `<br><span class="sub">${esc(hint(it))}</span>` : ''}</td><td>${esc(targetText(it))}</td></tr>`; }).join('');
+// Skráð æfing í lyftingaflipanum (ósk Eiðs 21.12.2026): það sem iðkandinn breytti frá prógramminu sést rautt, með prógrammið undir. e.orig er sett við vistun þegar skráningin vék frá.
+const doneCell = was => it => { const e = (was.entries || []).find(x => x.name === it.name);
+  return !e ? `<span class="chg">Sleppt</span><br><span class="sub">Prógram: ${esc(targetText(it))}</span>` : e.orig ? `<span class="chg">${esc(es(e))}</span><br><span class="sub">Prógram: ${esc(targetText(it))}</span>` : null; };
+const doneExtra = (was, items) => (was.entries || []).filter(e => !items.some(it => it.name === e.name)).map(e => `<tr><td><b class="exl">+</b>${esc(e.name)}<br><span class="sub chg">Bætt við</span></td><td><span class="chg">${esc(es(e))}</span></td></tr>`).join('');
+const planRows = (items, hints, cell) => items.map((it, i) => { const r = ssRole(items, i); return `<tr${r ? ` class="ss ss${r}"` : ''}><td><b class="exl">${exLabels(items)[i]}</b>${nm(it)}${hasUpp(it) ? ` <span class="camtag" role="img" aria-label="Taka upp" title="Taka upp">${CAM}</span>` : ''}${hints && hint(it) ? `<br><span class="sub">${esc(hint(it))}</span>` : ''}</td><td>${cell?.(it) ?? esc(targetText(it))}</td></tr>`; }).join('');
 const lastBw = () => [...S.sessions].sort((a, b) => b.date.localeCompare(a.date)).find(x => x.bw != null)?.bw ?? null;   // síðasta skráða líkamsþyngd
 const bwRow = s => s.bw != null ? `<tr><td>Líkamsþyngd</td><td>${fmt(s.bw)} kg</td></tr>` : '';
 function chgMark(i) {                // uppfærir rauða litinn á reitum lyftu um leið og slegið er inn
