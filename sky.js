@@ -12,6 +12,9 @@ let sb = null, selfId = null, myId = null, role = null, synced = null, onError =
 let stada = new Map(), tidied = 0;   // staða miðla: á leið á Drive, komnir þangað eða eyddir úr geymslunni
 export const mediaInfo = id => stada.get(id) || null;
 export const setErrorHandler = fn => { onError = fn; };
+let onState = () => {}, onRemote = () => {};
+export const setStateHandler = fn => { onState = fn; };     // true: vistun bregst og er reynd aftur · false: komin í lag
+export const setRemoteHandler = fn => { onRemote = fn; };   // dálkar sem voru sóttir nýir af netinu (breytt í öðru tæki eða af þjálfara)
 
 async function client() {
   if (!sb) {
@@ -199,8 +202,41 @@ export async function retryMedia(st, quiet) {
   tidied = 0; setTimeout(() => tidyMedia(st).catch(e => console.error(e)), 2000);
   return bad;
 }
+// Áður en skrifað er (21.12.2026): röðin er lesin og borin saman við það sem þetta tæki sótti síðast. Hafi annað tæki eða þjálfarinn
+// breytt dálki á meðan er sú breyting tekin inn í stað þess að skrifa yfir hana. Max-tölur, prógram og glímuhök sameinast lið fyrir lið
+// (það sem breyttist hér gildir, annað kemur af netinu); heilsutékk sameinast dag fyrir dag. Drög eru áfram þau sem eru í þessu tæki.
+const COLS = ['maxes', 'plan', 'drog', 'glimuhak', 'stodutekk', 'vikuplan', 'tholdrog', 'aminningar', 'lyftitimar'];
+const DEF = { maxes: {}, plan: EMPTY_PLAN, glimuhak: {}, stodutekk: [] }, MERGE = ['maxes', 'plan', 'glimuhak', 'stodutekk'], LOCAL = ['drog', 'tholdrog'];
+const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const canon = v => JSON.stringify(v, (k, x) => isObj(x) ? Object.fromEntries(Object.keys(x).sort().map(q => [q, x[q]])) : x);
+function setCol(a, k, v) {
+  if (k === 'maxes') a.profile.maxes = v; else if (k === 'glimuhak') a.bjjDone = v; else if (k === 'stodutekk') a.checkins = v; else if (k === 'vikuplan') a.weekPlan = v;
+  else if (k === 'aminningar') a.reminders = v; else if (k === 'lyftitimar') a.liftTimes = v;
+  else if (k === 'plan') { const { _orig, ...plan } = v; a.plan = plan; if (_orig) a.planOrig = _orig; else delete a.planOrig; }
+}
+function merge3(k, base, mine, theirs) {
+  if (k === 'stodutekk') { if (!Array.isArray(mine) || !Array.isArray(theirs)) return mine; const key = x => String(x?.dags || x?.vika || canon(x)), was = new Set((base || []).map(key)), have = new Set(mine.map(key));
+    return [...mine, ...theirs.filter(x => !have.has(key(x)) && !was.has(key(x)))].sort((a, b) => key(a).localeCompare(key(b))); }
+  if (!isObj(mine) || !isObj(theirs)) return mine;
+  const b = isObj(base) ? base : {}, out = { ...theirs };
+  for (const q of new Set([...Object.keys(b), ...Object.keys(mine)])) if (canon(mine[q]) !== canon(b[q])) { if (q in mine) out[q] = mine[q]; else delete out[q]; }
+  return out;
+}
+async function reconcile(c, me, now) {
+  const row = ok(await c.from('idkendur').select(COLS.join(',')).eq('id', myId).maybeSingle()); if (!row) return [];
+  const got = [];
+  for (const k of COLS) {
+    const theirs = row[k] ?? DEF[k] ?? null, base = JSON.parse(synced.row[k]); if (canon(theirs) === canon(base)) continue;
+    const local = now.row[k] !== synced.row[k];
+    if (LOCAL.includes(k) || (local && !MERGE.includes(k))) continue;
+    setCol(me, k, local ? merge3(k, base, JSON.parse(now.row[k]), theirs) : theirs); got.push(k);
+    if (!local) synced.row[k] = rowOf(me)[k];   // ekkert að senda: þetta er það sem er á netinu
+  }
+  return got;
+}
 async function sync(st) {
-  const c = await client(), me = st.athletes.find(a => a.id === myId), now = snapshot(st);
+  const c = await client(), me = st.athletes.find(a => a.id === myId); let now = snapshot(st);
+  const got = await reconcile(c, me, now); if (got.length) { try { onRemote(got); } catch (e) { console.error(e); } now = snapshot(st); }
   if (role === 'thjalfari' && myId === selfId) localStorage.setItem(MODE_KEY, st.mode);
   const diff = Object.keys(now.row).filter(k => now.row[k] !== synced.row[k]);
   if (diff.length) {
@@ -228,14 +264,23 @@ async function sync(st) {
     synced.fb.set(k, j);
   }
 }
-let timer = null, running = Promise.resolve(), aftur = null, tilraunir = 0, sidast = null;
+let timer = null, running = Promise.resolve(), aftur = null, tilraunir = 0, sidast = null, bidur = false, igangi = 0;
+const run = st => { bidur = false; igangi++; running = running.then(() => sync(st)).then(() => { if (tilraunir) onState(false); tilraunir = 0; clearTimeout(aftur); }).catch(e => {
+  console.error(e); if (!tilraunir) { onError(e); onState(true); }   // vistun sem bregst er reynd aftur þar til hún tekst (21.12.2026): eftir 15 sek, 30 sek ... mest 2 mín á milli, og um leið og netið kemur aftur
+  tilraunir++; clearTimeout(aftur); aftur = setTimeout(() => push(st), Math.min(15000 * tilraunir, 120000)); }).finally(() => { igangi--; }); };
 export function push(st) {             // kallað við hverja breytingu; sendir upp eftir stutta bið
-  clearTimeout(timer); sidast = st;
-  timer = setTimeout(() => { running = running.then(() => sync(st)).then(() => { tilraunir = 0; clearTimeout(aftur); }).catch(e => {
-    console.error(e); if (!tilraunir) onError(e);   // vistun sem bregst er reynd aftur (19.12.2026): eftir 15 sek, 30 sek ... og um leið og netið kemur aftur
-    clearTimeout(aftur); if (tilraunir++ < 8) aftur = setTimeout(() => push(st), 15000 * tilraunir); }); }, 700);
+  clearTimeout(timer); sidast = st; bidur = true;
+  timer = setTimeout(() => run(st), 700);
 }
-if (typeof window !== 'undefined') window.addEventListener('online', () => { if (sidast && tilraunir) { tilraunir = 1; push(sidast); } });
+export const pending = () => bidur || igangi > 0 || tilraunir > 0;   // er eitthvað óvistað eða á leiðinni?
+export function flush() { if (bidur && sidast) { clearTimeout(timer); run(sidast); } }   // appið fer af skjánum: senda strax það sem beið
+export function retryNow() { if (sidast && tilraunir && !bidur) push(sidast); }
+// Appið kemur aftur á skjáinn: sækja það sem breyttist á netinu á meðan (nýtt prógram, max-tala úr öðru tæki), án þess að endurhlaða.
+export function refresh(st) {
+  if (!synced || !myId || pending()) return;
+  igangi++; running = running.then(async () => { const me = st.athletes.find(a => a.id === myId), got = await reconcile(await client(), me, snapshot(st)); if (got.length) { onRemote(got); push(st); } }).catch(e => console.error(e)).finally(() => { igangi--; });
+}
+if (typeof window !== 'undefined') window.addEventListener('online', retryNow);
 
 // Tiltekt í geymslunni (ákvörðun Eiðs 15.12.2026). Myndbönd úr lyftingaæfingum: beðið um flutning á Drive þjálfara og eytt héðan þegar hann er staðfestur.
 // Myndir og myndbönd af skjá hjólsins og töflumyndir sem æfing var lesin af: eytt 7 dögum eftir æfinguna. Gagnagrunnurinn ræður hvort eyða má (midill_eyda).

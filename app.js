@@ -2417,6 +2417,14 @@ async function gateClick(ev) {
 }
 document.addEventListener('submit', ev => { if (ev.target.id === 'gateform') ev.preventDefault(); });
 sky.setErrorHandler(() => toast('Tókst ekki að vista á netið'));
+// Vistun sem bregst: merki sem stendur þar til allt er komið á netið (21.12.2026), svo enginn haldi að æfingin sé vistuð þegar hún er það ekki.
+sky.setStateHandler(on => { let el = $('#ovist'); if (!el) { el = document.createElement('div'); el.id = 'ovist'; el.setAttribute('role', 'status'); el.textContent = 'Óvistað · reyni aftur';
+  el.style.cssText = 'position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 8px);transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:6px 14px;border-radius:999px;font-weight:700;font-size:.8rem;z-index:6;white-space:nowrap'; document.body.append(el); }
+  el.hidden = !on; if (!on) toast('Vistað á netið'); });
+// Gögn sem breyttust á netinu á meðan appið var opið (þjálfari setti nýtt prógram, max-tala skráð í öðru tæki) eru tekin inn í stað þess að skrifa yfir þau.
+sky.setRemoteHandler(keys => { if (keys.includes('plan') || keys.includes('maxes')) { freshDraft(); toast(keys.includes('plan') ? 'Prógrammið var uppfært' : 'Max-tölur uppfærðar'); } if (!writing()) render(); });
+document.addEventListener('visibilitychange', () => { if (!ST.cloud || ST.gate) return; if (document.hidden) sky.flush(); else { sky.retryNow(); sky.refresh(ST); } });
+window.addEventListener('pagehide', () => { if (ST.cloud && !ST.gate) sky.flush(); });
 sky.setMediaHandler(n => { if (n) toast(n === 1 ? 'Myndbandið fór ekki upp. Æfingin er skráð. Reyndu aftur undir Dagbók.' : `${n} skrár fóru ekki upp. Æfingin er skráð. Reyndu aftur undir Dagbók.`); if (!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) render(); });
 
 // ---------- Atburðir ----------
@@ -3080,7 +3088,7 @@ document.addEventListener('visibilitychange', autoTick); setInterval(autoTick, 3
 // Ný útgáfa: appið athugar þegar það kemur aftur á skjáinn (og á nokkurra mínútna fresti) hvort skrárnar á þjóninum hafi breyst
 // og endurhleður sig þá sjálft, svo enginn sitji fastur í gamalli útgáfu. Ekki á meðan verið er að slá inn í reit.
 (() => {
-  const F = ['app.js', 'styles.css'], tag = async f => { const r = await fetch(f, { method: 'HEAD', cache: 'no-cache' }); return r.ok ? r.headers.get('etag') || r.headers.get('last-modified') || '' : ''; };
+  const F = ['app.js', 'sky.js', 'data.js', 'stillingar.js', 'styles.css'], tag = async f => { const r = await fetch(f, { method: 'HEAD', cache: 'no-cache' }); return r.ok ? r.headers.get('etag') || r.headers.get('last-modified') || '' : ''; };
   let base = null, busy = false;
   const check = async () => {
     if (busy || document.hidden) return; busy = true;
@@ -3089,7 +3097,8 @@ document.addEventListener('visibilitychange', autoTick); setInterval(autoTick, 3
       if (base == null) base = now;
       else if (now && now !== base) {
         const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || [...document.querySelectorAll('[data-cond], #condnote')].some(el => el.value);
-        if (!typing) location.reload();
+        if (!typing && !writing() && !(ST.cloud && sky.pending())) location.reload();   // aldrei á meðan eitthvað er óvistað eða í skrifum
+        else setTimeout(check, 10000);
       }
     } catch { /* án nets: reynt aftur næst */ }
     busy = false;
