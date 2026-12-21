@@ -102,14 +102,16 @@ function maxSync() {                // max-æfingar sem voru skráðar áður en
   if (ch.length) persist();
 }
 // Lyfta á tíma (17.12.2026): „3×10 sek hvor hlið“. Sekúndur settsins geymast í sek, endurtekningar (reps) eru þá tómar.
+const cplx = it => { const m = it && it.reps == null && /^\s*\d+\s*×\s*(\d+(?:\s*\+\s*\d+)+)\s*$/.exec(it.sr || ''); return m ? { t: m[1].replace(/\s/g, ''), n: parseInt(m[1]) } : null; };   // samsett æfing, „5×5+5“: talan í reitnum er fyrri hlutinn, textinn sýnir allt
+const baseE = e => { const b = e.base || baseOf(e.target), c = cplx(e.target); return c && b.reps == null ? { ...b, reps: c.n } : b; };
 const timedIt = it => it?.reps == null && /\d\s*sek(?![a-záðéíóúýþæö])/i.test(it?.sr || '');
 const planSek = it => { const m = timedIt(it) && /×\s*(\d+)\s*sek/i.exec(it.sr); return m ? +m[1] : null; };   // bil („10–15 sek“) fyllist ekki út
 const timedEx = e => e.sets.some(x => x.sek != null) || (timedIt(e.target) && !e.sets.some(x => x.reps != null));
 const setV = x => x.sek != null ? fmt(x.sek) + ' sek' : fmt(x.reps);
 function baseOf(it) {               // það sem æfingin byrjar með: prógrammið, eða síðasta þyngd ef prógrammið gefur enga
   const fast = !it.pct && it.w && /kg/.test(it.w) && !it.w.includes('*') ? num(it.w.replace('+', '')) : null;   // föst þyngd, t.d. „60 kg“
-  if (lockedIt(it)) return { n: it.sets, reps: it.reps ?? null, sek: planSek(it), kg: null };   // max-æfingin óskráð: engin þyngd fyrr en maxið liggur fyrir
-  return { n: it.sets, reps: it.reps ?? null, sek: planSek(it), kg: tKg(it) ?? fast ?? lastFor(it.name)?.sets[0]?.kg ?? null };
+  if (lockedIt(it)) return { n: it.sets, reps: it.reps ?? cplx(it)?.n ?? null, sek: planSek(it), kg: null };   // max-æfingin óskráð: engin þyngd fyrr en maxið liggur fyrir
+  return { n: it.sets, reps: it.reps ?? cplx(it)?.n ?? null, sek: planSek(it), kg: tKg(it) ?? fast ?? lastFor(it.name)?.sets[0]?.kg ?? null };
 }
 // Ein færsla á æfingadag (16.12.2026): sé sami dagur prógrammsins þegar skráður sama dag uppfærist sú færsla (sama auðkenni, „Breytt“ í afritinu)
 // í stað þess að ný verði til. Áður varð hver vistun að sjálfstæðri færslu og sama æfingin taldist tvisvar eða þrisvar.
@@ -178,7 +180,7 @@ function uppGate(x) {                // strax eftir að æfing er skráð: myndb
 }
 const maxMb = f => ST.cloud && !f.type.startsWith('video') ? 50 : 300;   // stór myndbönd fara upp í bútum
 const big = f => ST.cloud ? sky.partsFor(f) : {};
-const draftEntries = d => d.entries.map(x => ({ name: x.name, sets: x.sets.filter(s => s.done).map(s => ({ kg: s.kg, reps: s.reps, ...(s.sek != null ? { sek: s.sek } : {}), done: true })), ...(x.ss ? { ss: x.ss } : {}), ...(x.target && changed(x) ? { orig: targetText(x.target) } : {}), ...(x.note?.trim() ? { note: x.note.trim() } : {}) })).filter(x => x.sets.length);
+const draftEntries = d => d.entries.map(x => ({ name: x.name, sets: x.sets.filter(s => s.done).map(s => ({ kg: s.kg, reps: s.reps, ...(s.sek != null ? { sek: s.sek } : {}), done: true })), ...(x.ss ? { ss: x.ss } : {}), ...(cplx(x.target) ? { cx: cplx(x.target).t } : {}), ...(x.target && changed(x) ? { orig: targetText(x.target) } : {}), ...(x.note?.trim() ? { note: x.note.trim() } : {}) })).filter(x => x.sets.length);
 const draftLive = d => !!d && !!(d.edited || d.note || d.rpe != null || d.media?.length || d.bw != null || d.entries?.some(e => e.note?.trim()) || (d.added && d.entries?.length));   // iðkandinn hefur byrjað á æfingunni
 const AUTO_MS = 3 * 36e5;            // gleymd æfing: skráð sjálfkrafa þremur tímum eftir síðustu snertingu
 function autoLog() {                 // aðeins í eigin iðkendasýn; þjálfari sem skoðar sem iðkandi skráir ekkert sjálfkrafa
@@ -239,7 +241,7 @@ const targetText = it => {
 // Heiti lyftu; hlekkur á myndband ef lyftan er með url (http/https) í prógramminu.
 const nm = (it, name = it.name) => /^https?:\/\//i.test(it?.url || '') ? `<a class="vid" href="${esc(it.url)}" target="_blank" rel="noopener">${esc(name)}</a>` : esc(name);
 const hint = it => it ? (it.note || (it.w && !/kg/.test(it.w) ? it.w : '')) : '';
-const es = e => e.txt || summ(e.sets);
+const es = e => e.txt || summ(e.sets, e.cx);
 const esCell = e => esc(es(e)) + (e.orig ? `<br><span class="sub">Samkvæmt prógrammi: ${esc(e.orig)}</span>` : '') + (e.note ? `<br><span class="sub">„${esc(e.note)}“</span>` : '');
 const planKg = it => lockedIt(it) ? null : targetKg(it, mxAll()) ?? (!it.pct && it.w && /kg/.test(it.w) && !it.w.includes('*') ? num(it.w.replace('+', '')) : null);
 function changed(e) {              // víkur skráningin frá því sem prógrammið segir?
@@ -248,7 +250,7 @@ function changed(e) {              // víkur skráningin frá því sem prógram
 const sameV = (a, b) => (a ?? null) === (b ?? null) || String(a ?? '') === String(b ?? '');
 function diffs(e) {                // hvað víkur frá upphaflegu: fjöldi setta, endurtekningar, þyngd
   if (!e.target) return null;
-  const b = e.base || baseOf(e.target);
+  const b = baseE(e);
   return { n: e.sets.length !== b.n, reps: e.sets.some(x => !sameV(x.reps, b.reps) || !sameV(x.sek, b.sek)), kg: e.sets.some(x => !sameV(x.kg, b.kg)) };
 }
 const origDay = id => cur().planOrig?.weeks.flatMap(w => w.days).find(d => d.id === id) || null;
@@ -936,10 +938,10 @@ function setsHtml(e) {              // samantekt á línu æfingar; það sem vi
   if (!d || !(d.n || d.reps || d.kg)) return t;
   if (!uniform(e.sets) || !e.sets.some(x => x.reps != null || x.sek != null || x.kg != null)) return `<span class="chg">${t}</span>`;
   const x = e.sets[0], w = (on, v) => on ? `<span class="chg">${v}</span>` : v;
-  return w(d.n, e.sets.length) + '×' + w(d.reps, esc(setV(x))) + (x.kg != null ? ' @ ' + w(d.kg, esc(fmt(x.kg)) + ' kg') : '') + sideTxt(e);
+  return w(d.n, e.sets.length) + '×' + w(d.reps, esc(repV(x, cplx(e.target)?.t))) + (x.kg != null ? ' @ ' + w(d.kg, esc(fmt(x.kg)) + ' kg') : '') + sideTxt(e);
 }
 const sideTxt = e => timedIt(e.target) && /hvor[na]? hlið/i.test(e.target.sr) ? ' á hlið' : '';
-const setsText = e => e.sets.some(x => x.reps != null || x.sek != null || x.kg != null) ? summ(e.sets) + sideTxt(e) : e.target?.sr && e.sets.length === e.target.sets ? e.target.sr : `${e.sets.length} sett, ekkert fyllt út`;   // bil og texti („10–15 sek“, „AMRAP“): sýna það sem prógrammið segir
+const setsText = e => e.sets.some(x => x.reps != null || x.sek != null || x.kg != null) ? summ(e.sets, cplx(e.target)?.t) + sideTxt(e) : e.target?.sr && e.sets.length === e.target.sets ? e.target.sr : `${e.sets.length} sett, ekkert fyllt út`;   // bil og texti („10–15 sek“, „AMRAP“): sýna það sem prógrammið segir
 // Superset: æfingar sem standa saman með sama „ss“. f = fyrsta, m = í miðju, l = síðasta. Stök æfing með ss telst ekki.
 const ssRole = (E, i) => { const g = E[i]?.ss; if (!g) return ''; const a = E[i - 1]?.ss === g, b = E[i + 1]?.ss === g; return a && b ? 'm' : a ? 'l' : b ? 'f' : ''; };
 const ssTidy = E => { const r = E.map((_, i) => ssRole(E, i)); E.forEach((e, i) => { if (!r[i]) delete e.ss; }); };   // stök æfing er ekki superset
@@ -961,7 +963,7 @@ const planRows = (items, hints) => items.map((it, i) => { const r = ssRole(items
 const lastBw = () => [...S.sessions].sort((a, b) => b.date.localeCompare(a.date)).find(x => x.bw != null)?.bw ?? null;   // síðasta skráða líkamsþyngd
 const bwRow = s => s.bw != null ? `<tr><td>Líkamsþyngd</td><td>${fmt(s.bw)} kg</td></tr>` : '';
 function chgMark(i) {                // uppfærir rauða litinn á reitum lyftu um leið og slegið er inn
-  const e = S.draft?.entries[i]; if (!e?.target) return; const b = e.base || baseOf(e.target), d = diffs(e);
+  const e = S.draft?.entries[i]; if (!e?.target) return; const b = baseE(e), d = diffs(e);
   document.querySelectorAll(`[data-q][data-e="${i}"]`).forEach(el => el.classList.toggle('chg', !!d[el.dataset.q === 'sek' ? 'reps' : el.dataset.q]));
   document.querySelectorAll(`[data-f][data-e="${i}"]`).forEach(el => el.classList.toggle('chg', !sameV(e.sets[+el.dataset.s]?.[el.dataset.f], b[el.dataset.f])));
 }
@@ -970,7 +972,7 @@ function exBlock(e, i) {
   const last = lastFor(e.name), open = ui.openEx === i, all = e.sets.length > 0 && e.sets.every(x => x.done), some = e.sets.filter(x => x.done).length;
   const lastTxt = last ? `Síðast: ${last.sets[0].reps == null && last.sets[0].sek == null ? last.sets.length + ' sett' : last.sets.length + '×' + setV(last.sets[0])}` + (last.sets[0].kg != null ? ` · ${fmt(Math.max(...last.sets.map(s => s.kg || 0)))} kg` : '') : 'Þú hefur ekki skráð þessa æfingu áður';
   const perSet = open && (ui.perSet || !uniform(e.sets));
-  const D = diffs(e) || {}, B = e.target ? e.base || baseOf(e.target) : null, off = (s, f) => B && !sameV(s[f], B[f]) ? ' class="chg"' : '';   // reitur sem víkur frá prógramminu er rauður
+  const D = diffs(e) || {}, B = e.target ? baseE(e) : null, off = (s, f) => B && !sameV(s[f], B[f]) ? ' class="chg"' : '';   // reitur sem víkur frá prógramminu er rauður
   const mine = (S.draft?.media || []).filter(m => m.ex === e.name);
   const T = timedEx(e), rf = T ? 'sek' : 'reps', rl = T ? 'sekúndur' : 'endurtekningar';
   const rows = () => e.sets.map((s, j) => `<div class="set${s.done ? ' done' : ''}">
@@ -1572,11 +1574,12 @@ function viewLog() {
   return head('Dagbók', esc(compNext())) + (n ? `<div class="seg logseg" role="group" aria-label="Velja sýn">${tb('aefingar', 'Æfingar', !prog && !grTab && !sbTab && !recTab)}${hasProg && fid('framfarir') ? tb('framfarir', 'Framfarir', prog && !sbTab && !recTab) : ''}${tb('endurgjof', 'Endurgjöf', grTab && !sbTab)}${sbOn ? tb('stig', 'Stigatafla', sbTab) : ''}${recOn() ? tb('record', 'Record', recTab) : ''}</div>` : '') +
     (upFail ? `<div class="card"><h3>${upFail === 1 ? 'Eitt myndband fór ekki upp' : upFail + ' skrár fóru ekki upp'}</h3><div class="sub">Æfingin er skráð. Skráin er enn í þessu tæki.</div><button class="btn block" style="margin-top:10px" data-act="upretry">Reyna aftur</button></div>` : '') + body;
 }
-function summ(sets) {
+const repV = (x, cx) => cx && x.sek == null && x.reps === parseInt(cx) ? cx : setV(x);
+function summ(sets, cx) {
   const groups = [];
   for (const s of sets) { const g = groups[groups.length - 1];
     if (g && g.kg === s.kg && g.reps === s.reps && (g.sek ?? null) === (s.sek ?? null)) g.n++; else groups.push({ kg: s.kg, reps: s.reps, sek: s.sek, n: 1 }); }
-  return groups.map(g => (g.reps == null && g.sek == null ? `${g.n} sett` : `${g.n}×${setV(g)}`) + (g.kg != null ? ` @ ${fmt(g.kg)} kg` : '')).join(', ');
+  return groups.map(g => (g.reps == null && g.sek == null ? `${g.n} sett` : `${g.n}×${repV(g, cx)}`) + (g.kg != null ? ` @ ${fmt(g.kg)} kg` : '')).join(', ');
 }
 
 const TYPES = [['BJJ', 'var(--bjj)'], ['Lyftingar', 'var(--lift)'], ['Þrek', 'var(--cond)']];
@@ -2378,7 +2381,7 @@ document.addEventListener('click', async ev => {
   if (act === 'exdone') { const all = e.sets.length > 0 && e.sets.every(x => x.done); e.sets.forEach(x => x.done = !all); if (!all && ui.openEx === +t.dataset.e) { ui.openEx = null; ui.perSet = false; } persist(); return render(); }
   if (act === 'exopen') { ui.openEx = ui.openEx === +t.dataset.e ? null : +t.dataset.e; ui.perSet = false; return render(); }
   if (act === 'perset') { ui.perSet = true; return render(); }
-  if (act === 'exreset') { const b = e.base || baseOf(e.target); e.sets = Array.from({ length: b.n }, () => ({ kg: b.kg, reps: b.reps, ...(b.sek != null ? { sek: b.sek } : {}), done: true })); ui.perSet = false; toast('Sett aftur eins og prógrammið'); }
+  if (act === 'exreset') { const b = baseE(e); e.sets = Array.from({ length: b.n }, () => ({ kg: b.kg, reps: b.reps, ...(b.sek != null ? { sek: b.sek } : {}), done: true })); ui.perSet = false; toast('Sett aftur eins og prógrammið'); }
   if (act === 'exrestore') { const day = allDays().find(x => x.id === d.dayId), fresh = makeDraft(day).entries; d.entries = fresh.map(f => d.entries.find(x => x.name === f.name) || f).concat(d.entries.filter(x => !fresh.some(f => f.name === x.name))); ui.openEx = null; }
   if (act === 'delset') { e.sets.pop(); }
   if (act === 'sslink') {              // plúsinn milli æfinga: tengir þær í superset, eða tekur í sundur ef þær eru tengdar
