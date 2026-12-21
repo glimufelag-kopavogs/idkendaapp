@@ -158,6 +158,43 @@ function uppState(m, own) {
   const u = sky.mediaUp(m.id);
   return u === 'fail' ? '<span class="chg">fór ekki upp</span> · <button class="linkbtn" data-act="upretry" style="padding:0">Reyna aftur</button>' : u === 'done' ? 'komið upp, á leið til þjálfara' : m.bitar ? `hleðst upp <span data-uppct="${esc(m.id)}">${sky.mediaPct(m.id) ?? 0} %</span> · hafðu appið opið` : 'hleðst upp…';
 }
+// ---------- Max-myndbönd sem vantar (21.12.2026) ----------
+// Iðkandi sem hefur skráð max-próf en ekki skilað myndbandi af max-lyftunum sér spjald efst á Prógröm með einni línu á hverja lyftu.
+// Reiknað úr skráðum æfingum; myndbandið fer sömu leið og önnur myndbönd á skráða æfingu (data-uppvid).
+const MAXVID = true;                 // false slekkur á spjaldinu hjá öllum
+const MAXVID_EKKI = ['845f8275-bc51-4851-95ca-31b3763741c5'];   // prufuiðkandinn fær það ekki nema „gfk-maxvid-profa“ sé sett í þessu tæki
+const mxLift = e => e.sets?.length === 1 && +e.sets[0].reps === 1 && +e.sets[0].kg > 0;   // max-lyfta: 1×1 með þyngd
+const mxNo = new Set();              // skrá sem er skráð á æfinguna en er hvorki í þessu tæki né komin upp
+const mxSt = m => m.drive || !ST.cloud ? 'ok' : sky.mediaUp(m.id) === 'done' || sky.mediaInfo(m.id) ? 'leid' : sky.mediaUp(m.id) === 'fail' ? 'fail' : mxNo.has(m.id) ? 'no' : 'wait';
+function maxVant() {                 // allar max-lyftur með stöðu myndbands; tvískráð max-próf telst einu sinni og fylgir nýjustu æfingunni
+  const L = S.sessions.filter(x => !x.skipped && /max-próf/i.test(x.title || '')).sort((a, b) => b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id))), seen = new Set(), out = [];
+  for (const s of L) for (const e of s.entries || []) { if (!mxLift(e)) continue;
+    const kg = +e.sets[0].kg, k = [s.title, e.name, kg].join('|'); if (seen.has(k)) continue; seen.add(k);
+    const vids = L.filter(q => q.title === s.title && q.entries?.some(z => z.name === e.name && mxLift(z) && +z.sets[0].kg === kg)).flatMap(q => uppVid(q, e.name));
+    const st = vids.map(mxSt), best = ['ok', 'leid', 'wait', 'fail', 'no'].find(x => st.includes(x)) || 'none';
+    out.push({ sid: s.id, title: s.title, ex: e.name, kg, date: s.date, st: best, m: vids[st.indexOf(best)] || null }); }
+  return out;
+}
+const mxOn = () => MAXVID && fid('upptokur') && (acting() || ST.role !== 'thjalfari') && (!MAXVID_EKKI.includes(cur().id) || !!localStorage.getItem('gfk-maxvid-profa'));
+const mxDone = x => x.st === 'ok' || x.st === 'leid';
+function maxCard() {
+  if (!mxOn()) return '';
+  const A = maxVant(), open = new Set(A.filter(x => !mxDone(x)).map(x => x.title)), L = A.filter(x => open.has(x.title)); if (!L.length) return '';
+  const btn = (x, t) => `<label class="btn small primary">${t}${uppInput(x.sid, x.ex)}</label>`;
+  return `<div class="card" id="maxvid"><h2>Max-myndböndin vantar</h2>
+    <div class="sub">Flott að þú kláraðir max-prófið! Settu inn myndband af hverri lyftu svo við getum farið yfir tæknina með þér.</div>
+    <div class="mxlist">${L.map(x => `<div class="mxrow"><span class="grow"><b>${esc(x.ex)}</b><br><span class="sub">${esc(fmt(x.kg))} kg · ${+x.date.slice(8)}.${+x.date.slice(5, 7)}.</span></span>
+      ${mxDone(x) ? '<span class="mxok">✓ Komið</span>' : x.st === 'wait' ? `<span class="sub">${uppState(x.m, true)}</span>` : x.st === 'fail' ? `<span class="mxfail"><span class="sub chg">Fór ekki upp</span>${btn(x, 'Reyna aftur')}</span>` : btn(x, 'Hlaða inn myndbandi')}</div>`).join('')}</div></div>`;
+}
+let mxT = null;
+function mxTick() {                  // á meðan myndband hleðst upp: staðan uppfærist án þess að síðan teiknist öll upp á nýtt
+  clearTimeout(mxT); if (!$('#maxvid')) return;
+  const W = maxVant().filter(x => x.st === 'wait'); if (!W.length) return;
+  Promise.all(W.map(async x => { let b = null; try { b = await mediaGet(x.m.id); } catch (e) {} if (!b) mxNo.add(x.m.id); })).then(() => { mxT = setTimeout(() => {
+    const el = $('#maxvid'); if (!el) return; const h = maxCard();
+    if (!h) { toast('Myndböndin eru komin 💪'); return render(); }
+    el.outerHTML = h; mxTick(); }, 2500); });
+}
 function uppList(x, own) {           // ein lína á hverja lyftu sem átti að taka upp: myndband, „gleymdi“ eða vantar
   const names = Object.keys(x.upp || {}); if (!names.length) return '';
   return `<div class="upplist">${names.map(n => { const v = uppVid(x, n), u = x.upp[n];
@@ -2276,13 +2313,13 @@ function render() {
   if (ui.bwAsk) { const x = !coach && !acting() ? S.sessions.find(q => q.id === ui.bwAsk) : null; if (x && bwDay(x.dayId)) { $('#view').innerHTML = bwGate(x); $('#tabs').innerHTML = ''; return; } ui.bwAsk = null; }
   if (ui.uppAsk) { const x = !coach && !acting() ? S.sessions.find(q => q.id === ui.uppAsk) : null; if (x && uppMissing(x).length) { $('#view').innerHTML = uppGate(x); $('#tabs').innerHTML = ''; return; } ui.uppAsk = null; }
   if (!coach && !ST.gate && !ui.fbLater && !draftLive(S.draft) && !CT && !cmLive(ui.condMedia)) { const L = fbNew(); if (L.length) { $('#view').innerHTML = fbGate(L[0], L.length); $('#tabs').innerHTML = ''; hydrateGr(); return; } }
-  $('#view').innerHTML = (acting() ? `<div class="note coach" style="margin:0 0 12px">Þú sérð appið eins og <b>${esc(cur().profile.name)}</b> sér það. Það sem þú skráir vistast á þann iðkanda. Ýttu á „Hætta“ neðst til að fara til baka.</div>` : '') + (!coach && tab === 'program' ? coachCard() : '') + (!coach && ST.cloud && tab === 'program' ? noticeCard('new') : '') + VIEWS[tab]() + openBar(coach);
+  $('#view').innerHTML = (acting() ? `<div class="note coach" style="margin:0 0 12px">Þú sérð appið eins og <b>${esc(cur().profile.name)}</b> sér það. Það sem þú skráir vistast á þann iðkanda. Ýttu á „Hætta“ neðst til að fara til baka.</div>` : '') + (!coach && tab === 'program' ? coachCard() : '') + (!coach && ST.cloud && tab === 'program' ? noticeCard('new') : '') + (!coach && tab === 'program' ? maxCard() : '') + VIEWS[tab]() + openBar(coach);
   if (ST.cloud && NT === undefined) loadNT();
   if (coach && ST.cloud && ui.changes === undefined) { ui.changes = null; sky.changes().then(x => { ui.changes = x; if (S.mode === 'coach') render(); }).catch(() => { ui.changes = []; }); }
   const badge = coach ? unseenCount() + (ui.changes || []).filter(c => c.nytt).length : 0;
   $('#tabs').innerHTML = tabs.map(([id, label, icon]) =>
     `<button ${id === 'skipta' ? 'data-act="mode"' : id === 'haetta' ? 'data-act="actstop"' : `data-tab="${id}"`} ${id === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>${label}${id === 'innsent' && badge ? `<i class="badge">${badge}</i>` : ''}</button>`).join('');
-  glRestore(); hydrateMedia(); hydrateGr(); if (coach) loadGvs(); loadGmr(); document.querySelectorAll('[data-gms]').forEach(el => loadGms(el.dataset.gms));
+  glRestore(); hydrateMedia(); hydrateGr(); mxTick(); if (coach) loadGvs(); loadGmr(); document.querySelectorAll('[data-gms]').forEach(el => loadGms(el.dataset.gms));
 }
 
 
