@@ -294,7 +294,25 @@ const origDay = id => cur().planOrig?.weeks.flatMap(w => w.days).find(d => d.id 
 const itemsKey = d => JSON.stringify(d.items.map(it => [it.name, it.sets, it.sr || it.reps, it.pct || null, it.w || null, it.ss || null]));
 
 // ---------- Skjáir ----------
-const pauseOf = plan => plan?.pause && plan.pause.until >= iso(new Date()) ? plan.pause : null;   // þjálfari setti lyftingaplanið í hlé
+const pauseOf = plan => plan?.pause && (plan.pause.opid || plan.pause.until >= iso(new Date())) ? plan.pause : null;
+// Ótímabundið hlé (21.12.2026): pause.opid = true, engin lokadagsetning. Iðkandinn opnar lyftingarnar sjálfur; plan.opnad = { at, by, note } segir þjálfara frá.
+const hleTxt = (P, short) => P.opid ? `Lyftingar í hléi${P.note ? ': ' + esc(P.note) : ''}` : `Lyftingar í hléi til og með ${short ? dstr(P.until) : longDate(P.until)}${short ? '' : '.' + (P.note ? ' ' + esc(P.note) : '')}`;
+const HLE_K = 'gfk-hle-sed', hleSed = () => { try { return JSON.parse(localStorage.getItem(HLE_K) || '[]'); } catch (e) { return []; } };
+const hleNy = () => { const L = hleSed(); return athletes().filter(a => a.plan?.opnad?.at && !L.includes(a.id + '|' + a.plan.opnad.at)); };   // þjálfari: iðkendur sem opnuðu lyftingarnar aftur og það er óskoðað
+const opnadTxt = o => `${o.by === 'thjalfari' ? 'Þjálfari opnaði' : 'Opnaði'} lyftingarnar aftur ${dstr(o.at.slice(0, 10), true)} kl. ${new Date(o.at).toTimeString().slice(0, 5)}${o.note ? ` (hlé: ${esc(o.note)})` : ''}`;
+function hleDlg() {                  // staðfesting inni í appinu áður en iðkandi opnar lyftingarnar aftur
+  $('#hledlg')?.remove();
+  const el = document.createElement('dialog'); el.id = 'hledlg'; el.className = 'rpedlg'; el.setAttribute('aria-labelledby', 'hledlgh');
+  el.innerHTML = `<h3 id="hledlgh" tabindex="-1" autofocus style="outline:0">Ertu tilbúinn að byrja aftur?</h3>
+    <p style="margin:12px 0 0">Lyftingaplanið opnast og þú heldur áfram á næstu æfingu. Þjálfarinn fær að vita.</p>
+    <div class="gmx"><button type="button" class="btn primary block" data-hleans="1">Já, opna</button><button type="button" class="btn block" data-hleans="0">Hætta við</button></div>`;
+  el.addEventListener('close', () => el.remove());
+  el.addEventListener('click', ev => { const b = ev.target.closest('[data-hleans]'); if (!b) return; el.close(); if (b.dataset.hleans !== '1') return;
+    const P = pauseOf(S.plan); if (!P?.opid) return; const { pause, ...plan } = S.plan;
+    plan.opnad = { at: new Date().toISOString(), by: acting() ? 'thjalfari' : 'idkandi', ...(P.note ? { note: P.note } : {}) };
+    S.plan = plan; ui.pauseSkip = false; persist(); track('hle_opnad', 'lyftingar'); toast('Lyftingarnar eru opnar aftur'); render(); });
+  document.body.appendChild(el); el.showModal();
+}   // þjálfari setti lyftingaplanið í hlé
 const longDate = d => { const x = new Date(d + 'T12:00'); return `${x.getDate()}. ${LMON[x.getMonth()].toLowerCase()} ${x.getFullYear()}`; };
 // Prógröm: lyftingar, þolæfingar og glíma undir einum flipa.
 const PROGS = [['lyftingar', 'Lyftingar'], ['conditioning', 'Þolæfingar'], ['glima', 'Glíma']];
@@ -303,7 +321,7 @@ function viewProgram() {
   const p = L.some(x => x[0] === ui.prog) ? ui.prog : L[0]?.[0], ax = AX.find(x => 'auka:' + x.id === p);
   const body = !p ? '<div class="card"><h2>Ekkert prógram í gangi</h2><div class="sub">Þjálfarinn hefur ekki kveikt á prógrömmum fyrir hópinn þinn.</div></div>' : ax ? viewAux(ax) : p === 'teygjur' ? viewTeygjur(TG) : p === 'glima' ? viewBjj() : p === 'conditioning' ? viewCond() : viewToday();
   const PH = fid('lyftingar') && S.plan?.weeks?.length ? pauseOf(S.plan) : null;   // hlé á lyftingum sést líka þegar annað prógram er valið (ósk Eiðs 18.12.2026)
-  return `<div class="seg progseg${L.length > 3 ? ' n' + L.length : ''}" role="group" aria-label="Velja prógram">${L.map(([id, l]) => `<button data-act="prog" data-v="${id}" aria-pressed="${id === p}">${l}</button>`).join('')}</div>` + (PH && p !== 'lyftingar' ? `<div class="note" style="margin:0 0 14px"><b>Lyftingar í hléi</b> til og með ${longDate(PH.until)}.${PH.note ? ' ' + esc(PH.note) : ''}</div>` : '') + body;
+  return `<div class="seg progseg${L.length > 3 ? ' n' + L.length : ''}" role="group" aria-label="Velja prógram">${L.map(([id, l]) => `<button data-act="prog" data-v="${id}" aria-pressed="${id === p}">${l}</button>`).join('')}</div>` + (PH && p !== 'lyftingar' ? `<div class="note" style="margin:0 0 14px">${PH.opid ? `<b>${hleTxt(PH)}</b>` : `<b>Lyftingar í hléi</b> til og með ${longDate(PH.until)}.${PH.note ? ' ' + esc(PH.note) : ''}`}</div>` : '') + body;
 }
 // ---------- Aukaprógram (`auka` í Drive-skránni): æfingar án fastra daga, t.d. frá sjúkraþjálfara. Iðkandinn tekur þær þegar hann vill og skráir sjálfur.
 const auxOf = () => (cur().auka || []).filter(p => p && p.id && !p.lokid && Array.isArray(p.items));
@@ -732,6 +750,11 @@ function liftPanel(id) {             // felligluggi undir vikunni: æfingin sem 
 }
 function viewToday() {
   const P = pauseOf(S.plan);
+  if (P?.opid && !ui.pauseSkip) return head('Lyftingar', esc(S.plan.title)) + `
+    <div class="card"><h2>${hleTxt(P)}</h2>
+      <p style="margin:8px 0 0">Þjálfarinn setti lyftingaplanið þitt í hlé. Þú opnar það sjálfur þegar þú ert tilbúinn að byrja aftur.</p>
+      <div class="sub" style="margin-top:10px">Planið heldur áfram þar sem frá var horfið. Önnur prógröm eru óbreytt.</div>
+      <button class="btn block primary" style="margin-top:12px" data-act="hleopna">Opna lyftingarnar aftur</button></div>`;
   if (P && !ui.pauseSkip) return head('Lyftingar', esc(S.plan.title)) + `
     <div class="card"><h2>Lyftingar í hléi</h2>
       <p style="margin:8px 0 0">Þjálfarinn setti lyftingaplanið þitt í hlé til og með <b>${longDate(P.until)}</b>.</p>
@@ -1265,18 +1288,18 @@ function liftChangesCard() {         // Innsent hjá þjálfara: hver breytti ly
 }
 function remCalc() {
   if (!fid('aminningar')) return null;
-  const today = iso(new Date()), m = monday(new Date()), wk = wkPlan(), out = [], own = cur().bjjOwn;
+  const today = iso(new Date()), m = monday(new Date()), wk = wkPlan(), out = [], own = cur().bjjOwn, hle = pauseOf(S.plan);   // í lyftingahléi fara engar áminningar um lyftingar út
   for (const d of Object.keys(HATID).filter(x => x >= today).sort()) {
     const dt = new Date(d + 'T12:00'), i = Math.round((dt - m) / 864e5), H = HATID[d], we = [0, 6].includes(dt.getDay());
     for (const k of (i < 7 ? wk[i] || '' : H)) {
-      if (k === 'l') out.push({ d, k, t: H.includes('c') ? (we ? '13:00' : '15:00') : (we ? '12:30' : '14:30') });
+      if (k === 'l') { if (!hle || (!hle.opid && d > hle.until)) out.push({ d, k, t: H.includes('c') ? (we ? '13:00' : '15:00') : (we ? '12:30' : '14:30') }); }
       else if (k === 'c') out.push({ d, k, t: H.includes('l') ? (we ? '12:30' : '14:30') : (we ? '12:00' : '14:00') });
       else if (k === 'g') { for (const B of [own, own?.only ? null : S.bjj]) { const x = B?.sessions?.find(q => q.date === d); if (x) { out.push({ d, k, t: we ? '10:00' : '12:00', g: [bjjId(B), sCode(x)] }); break; } } }
     }
   }
   const lt = cur().liftTimes?.d || {};   // utan sérstakra tímabila: lyftingatímarnir sem iðkandinn stillti sjálfur, tvær vikur fram í tímann
   for (let i = 0; i < 14; i++) { const dt = addDays(new Date(), i), d = iso(dt), wd = (dt.getDay() + 6) % 7, t = lt[wd], j = Math.round((new Date(d + 'T12:00') - m) / 864e5); if (ltLocked(d)) continue;
-    if (t) out.push({ d, k: 'l', t });
+    if (t && (!hle || (!hle.opid && d > hle.until))) out.push({ d, k: 'l', t });
     if (ALM.c.includes(wd) && condOf() && (j > 6 || (wk[j] || '').includes('c'))) out.push({ d, k: 'c', t: ALM.ct }); }   // glíma: engin áminning, appið veit ekki hver mætti
   return out.length ? out : null;
 }
@@ -2109,7 +2132,7 @@ function viewTeam() {
   const row = ([x, s]) => { const P = !x.coach && x.plan?.weeks?.length ? pauseOf(x.plan) : null, w = s.week, quiet = !P && !x.coach && !off([x]) && planDays(x) && (s.since == null || s.since > 7);
     return `<li><button class="rowbtn" data-act="${x.coach ? 'mode' : 'ath'}" data-id="${esc(x.id)}">
       <span class="grow"><b>${esc(x.name)}</b>${s.unseen && !x.coach ? ` <span class="tag pr">${s.unseen} nýtt</span>` : ''}<br>
-        <span class="sub">${x.coach ? 'Þú · ' : g ? '' : esc(x.group) + ' · '}${P ? `Lyftingar í hléi til og með ${dstr(P.until)}` : (s.last ? `Lyfti síðast ${esc(agoTxt(s.since))}` : 'Engin lyfting skráð') + (quiet || s.fol.short ? ` · <em class="late">${quiet ? 'ekkert í viku' : `vantaði ${s.fol.short} í síðustu viku`}</em>` : '')}</span></span>
+        <span class="sub">${x.coach ? 'Þú · ' : g ? '' : esc(x.group) + ' · '}${P ? hleTxt(P, true) : (s.last ? `Lyfti síðast ${esc(agoTxt(s.since))}` : 'Engin lyfting skráð') + (quiet || s.fol.short ? ` · <em class="late">${quiet ? 'ekkert í viku' : `vantaði ${s.fol.short} í síðustu viku`}</em>` : '')}</span></span>
       ${P ? '<span class="tag">Hlé</span>' : w.plan ? `<span class="mini"><b>${w.done}/${w.plan}</b>vikan</span>` : s.liftsWeek ? `<span class="mini"><b>${s.liftsWeek}</b>vikan</span>` : ''}
     </button></li>`; };
   return head(g ? esc(g) : 'Allir', extra.includes(g) ? `${list.length} í hópnum` : `${list.length} iðkendur`) + `
@@ -2179,7 +2202,7 @@ function viewAthlete(a) {
   const sessions = [...a.sessions].sort((x, y) => y.date.localeCompare(x.date));
   return head(esc(a.name), `Prógram ${s.done}/${planDays(a)} · síðasta lyftingaæfing ${s.last ? agoTxt(s.since) : 'engin'}${a.plan.edited ? ' · breytti prógramminu sínu ' + dstr(a.plan.edited) : ''}`) + `
     <div class="row between" style="margin-bottom:14px"><button class="linkbtn" data-act="back">‹ Til baka</button>${ST.cloud ? `<button class="btn small" data-act="actas" data-id="${esc(a.id)}">Opna appið sem ${esc(a.name.split(' ')[0])}</button>` : ''}</div>
-    ${(P => P ? `<div class="note" style="margin:0 0 14px">Lyftingar í hléi til og með ${longDate(P.until)}.${P.note ? ' ' + esc(P.note) : ''}</div>` : '')(a.plan.weeks.length ? pauseOf(a.plan) : null)}
+    ${(P => P ? `<div class="note" style="margin:0 0 14px">${hleTxt(P)}${P.opid ? '. Iðkandinn opnar sjálfur.' : ''}</div>` : a.plan.opnad?.at ? `<div class="note" style="margin:0 0 14px">${opnadTxt(a.plan.opnad)}.</div>` : '')(a.plan.weeks.length ? pauseOf(a.plan) : null)}
     ${(x => x ? followCard(x) : '')(ST.athletes.find(x => x.id === a.id))}
     <h2 class="h">Síðustu æfingar</h2>
     <div class="card"><ul class="list">${sessions.slice(0, ui.sesAll ? 30 : 5).map(x => coachSession(a, x, false)).join('') || '<li class="sub">Engar æfingar skráðar.</li>'}</ul>
@@ -2196,10 +2219,11 @@ function viewAthlete(a) {
 function athleteAdmin(a) {            // stillingar iðkanda: aðeins í skýinu, opnast með hnappi neðst á síðunni hans
   return `
     ${ST.cloud && a.plan.weeks.length ? (() => { const P = pauseOf(a.plan); return `<div class="card"><h2>Hlé á lyftingum</h2>
-      <div class="sub">${P ? `Í hléi til og með ${longDate(P.until)}.${P.note ? ' ' + esc(P.note) : ''} Iðkandinn sér það undir „Prógröm“.` : 'Lyftingaplanið er virkt. Í hléi sér iðkandinn skilaboð í stað næstu æfingar, og planið heldur áfram þar sem frá var horfið.'}</div>
+      <div class="sub">${P ? `${P.opid ? `Í hléi þar til iðkandinn opnar sjálfur.${P.note ? ' Ástæða: ' + esc(P.note) + '.' : ''}` : `Í hléi til og með ${longDate(P.until)}.${P.note ? ' ' + esc(P.note) : ''}`} Iðkandinn sér það undir „Prógröm“.` : 'Lyftingaplanið er virkt. Í hléi sér iðkandinn skilaboð í stað næstu æfingar, og planið heldur áfram þar sem frá var horfið.'}</div>
       ${P ? `<button class="btn small" style="margin-top:10px" data-act="delpause" data-id="${esc(a.id)}">Aflétta hléi</button>` : `<label class="row" style="margin-top:10px;gap:10px"><span class="sub">Til og með</span><input class="text grow" type="date" id="pauseuntil" min="${iso(new Date())}" style="height:44px;padding:0 12px"></label>
-      <input class="text" id="pausenote" placeholder="Skýring (má sleppa)" aria-label="Skýring á hléi" autocomplete="off" style="margin-top:8px;height:44px">
-      <button class="btn small" style="margin-top:10px" data-act="setpause" data-id="${esc(a.id)}">Setja í hlé</button>`}</div>`; })() : ''}
+      <input class="text" id="pausenote" placeholder="Ástæða, t.d. olnbogi (má sleppa)" aria-label="Ástæða hlés" autocomplete="off" style="margin-top:8px;height:44px">
+      <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="btn small" data-act="setpause" data-id="${esc(a.id)}">Setja í hlé til dagsins</button>
+      <button class="btn small" data-act="setpause" data-opid="1" data-id="${esc(a.id)}">Hlé þar til iðkandinn opnar</button></div>`}</div>`; })() : ''}
     ${ST.cloud ? `<div class="card"><h2>Hópur</h2><div class="sub">Aðeins þjálfari sér í hvaða hópi iðkandinn er.</div>
       <div class="chips" role="group" aria-label="Hópur iðkanda" style="margin-top:10px">${GROUPS().map(x => `<button class="chip" data-act="setgroup" data-id="${esc(a.id)}" data-v="${esc(x)}" aria-pressed="${x === a.group}">${esc(x)}</button>`).join('')}</div>
       ${ST.cloud ? `<div class="sub" style="margin-top:12px">Aukahópar: iðkandinn er áfram í aldurshópnum sínum.</div>
@@ -2259,6 +2283,7 @@ function viewFeed() {
   return head('Innsent', fresh.length + chNew.length ? [fresh.length ? `${fresh.length} óskoðaðar færslur` : '', chNew.length ? `${chNew.length} ${chNew.length === 1 ? 'breyting' : 'breytingar'} eftir á` : ''].filter(Boolean).join(' · ') : 'Allt skoðað') + `
     <div class="chips" role="group" aria-label="Sía"><button class="chip" data-act="feed" data-v="nytt" aria-pressed="${onlyNew}">Óskoðað</button>
       <button class="chip" data-act="feed" data-v="allt" aria-pressed="${!onlyNew}">Allt</button></div>
+    ${(H => H.length ? `<div class="card"><h2>Lyftingar opnaðar aftur</h2><ul class="list">${H.map(a => `<li><button class="rowbtn" data-act="ath" data-id="${esc(a.id)}"><span class="grow"><b>${esc(a.name)}</b><br><span class="sub">${opnadTxt(a.plan.opnad)}</span></span></button></li>`).join('')}</ul><button class="linkbtn" data-act="hlesed">Merkja skoðað</button></div>` : '')(hleNy())}
     ${chShow.length ? `<h2 class="h">Breytt eða eytt eftir á <span class="hn">${chShow.length}</span></h2>
     <div class="card"><div class="sub">Æfingar sem iðkendur breyttu eða eyddu eftir að þær voru skráðar.</div><ul class="list">${chShow.map(changeRow).join('')}</ul>
       ${chNew.length ? '<button class="linkbtn" data-act="chseen">Merkja breytingarnar skoðaðar</button>' : ''}</div>
@@ -2316,7 +2341,7 @@ function render() {
   $('#view').innerHTML = (acting() ? `<div class="note coach" style="margin:0 0 12px">Þú sérð appið eins og <b>${esc(cur().profile.name)}</b> sér það. Það sem þú skráir vistast á þann iðkanda. Ýttu á „Hætta“ neðst til að fara til baka.</div>` : '') + (!coach && tab === 'program' ? coachCard() : '') + (!coach && ST.cloud && tab === 'program' ? noticeCard('new') : '') + (!coach && tab === 'program' ? maxCard() : '') + VIEWS[tab]() + openBar(coach);
   if (ST.cloud && NT === undefined) loadNT();
   if (coach && ST.cloud && ui.changes === undefined) { ui.changes = null; sky.changes().then(x => { ui.changes = x; if (S.mode === 'coach') render(); }).catch(() => { ui.changes = []; }); }
-  const badge = coach ? unseenCount() + (ui.changes || []).filter(c => c.nytt).length : 0;
+  const badge = coach ? unseenCount() + (ui.changes || []).filter(c => c.nytt).length + hleNy().length : 0;
   $('#tabs').innerHTML = tabs.map(([id, label, icon]) =>
     `<button ${id === 'skipta' ? 'data-act="mode"' : id === 'haetta' ? 'data-act="actstop"' : `data-tab="${id}"`} ${id === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>${label}${id === 'innsent' && badge ? `<i class="badge">${badge}</i>` : ''}</button>`).join('');
   glRestore(); hydrateMedia(); hydrateGr(); mxTick(); if (coach) loadGvs(); loadGmr(); document.querySelectorAll('[data-gms]').forEach(el => loadGms(el.dataset.gms));
@@ -2566,6 +2591,8 @@ document.addEventListener('click', async ev => {
   if (act === 'group') ui.group = t.dataset.v || null;
   if (act === 'sh') { if (t.dataset.v === 'ntOpen' && ui.ntOpen) { ui.ntTitle = $('#nttitle')?.value || ''; ui.ntText = $('#nttext')?.value || ''; } ui[t.dataset.v] = !ui[t.dataset.v]; return render(); }   // opna eða loka hluta í þjálfarasýn
   if (act === 'pauseskip') ui.pauseSkip = true;
+  if (act === 'hleopna') return hleDlg();
+  if (act === 'hlesed') { localStorage.setItem(HLE_K, JSON.stringify([...hleSed(), ...hleNy().map(a => a.id + '|' + a.plan.opnad.at)].slice(-200))); }
   if (act === 'bkdownload') {
     const data = { sott: new Date().toISOString(), idkendur: ST.athletes.map(a => ({ id: a.id, nafn: a.profile.name, hopur: a.profile.group, maxes: a.profile.maxes, plan: a.plan, glima: a.bjjOwn ? { id: a.bjjOwn.id, title: a.bjjOwn.title } : null, glimuhak: a.bjjDone || {}, aefingar: a.sessions })) };
     const el = document.createElement('a'); el.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' })); el.download = `idkendaapp-afrit-${iso(new Date())}.json`; el.click(); URL.revokeObjectURL(el.href);
@@ -2581,7 +2608,7 @@ document.addEventListener('click', async ev => {
   }
   if (act === 'setpause' || act === 'delpause') {
     const who = ST.athletes.find(x => x.id === t.dataset.id), until = $('#pauseuntil')?.value, { pause, ...plan } = who.plan;
-    if (act === 'setpause') { if (!until) return toast('Veldu dagsetningu'); plan.pause = { until, note: $('#pausenote').value.trim() }; }
+    if (act === 'setpause') { const note = $('#pausenote').value.trim(); delete plan.opnad; if (t.dataset.opid) plan.pause = { opid: true, note, set: iso(new Date()) }; else { if (!until) return toast('Veldu dagsetningu'); plan.pause = { until, note }; } }
     try { await sky.setPlan(who.id, who.planOrig ? { ...plan, _orig: who.planOrig } : plan, null); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
     who.plan = plan; who.draft = null; toast(act === 'setpause' ? 'Lyftingar settar í hlé' : 'Hléi aflétt');
   }
