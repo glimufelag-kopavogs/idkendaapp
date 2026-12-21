@@ -149,7 +149,7 @@ table.plan td:last-child { text-align: right; color: var(--ink-2); padding-left:
 
 #toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(20px);
   background: var(--ink); color: var(--paper); padding: 11px 18px; border-radius: 999px; font-weight: 700; font-size: .9rem;
-  opacity: 0; pointer-events: none; transition: .2s; white-space: nowrap; z-index: 5; }
+  opacity: 0; pointer-events: none; transition: .2s; width: max-content; max-width: calc(100vw - 32px); text-align: center; z-index: 5; }
 #toast.show { opacity: 1; transform: translateX(-50%); }
 
 /* Myndir og myndbönd */

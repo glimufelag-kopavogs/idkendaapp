@@ -218,7 +218,7 @@ function uppGate(x) {                // strax eftir að æfing er skráð: myndb
 }
 const maxMb = f => ST.cloud && !f.type.startsWith('video') ? 50 : 300;   // stór myndbönd fara upp í bútum
 const big = f => ST.cloud ? sky.partsFor(f) : {};
-const draftEntries = d => d.entries.map(x => ({ name: x.name, sets: x.sets.filter(s => s.done).map(s => ({ kg: s.kg, reps: s.reps, ...(s.sek != null ? { sek: s.sek } : {}), done: true })), ...(x.ss ? { ss: x.ss } : {}), ...(cplx(x.target) ? { cx: cplx(x.target).t } : {}), ...(x.target && changed(x) ? { orig: targetText(x.target) } : {}), ...(x.note?.trim() ? { note: x.note.trim() } : {}) })).filter(x => x.sets.length);
+const draftEntries = d => d.entries.map(x => ({ name: x.name, sets: x.sets.filter(s => s.done).map(s => ({ kg: s.kg, reps: s.reps, ...(s.sek != null ? { sek: s.sek } : {}), done: true })), ...(x.ss ? { ss: x.ss } : {}), ...(cplx(x.target) ? { cx: cplx(x.target).t } : {}), ...(x.target && (changed(x) || x.sets.some(s => !s.done)) ? { orig: targetText(x.target) } : {}), ...(x.note?.trim() ? { note: x.note.trim() } : {}) })).filter(x => x.sets.length);
 const draftLive = d => !!d && !!(d.edited || d.note || d.rpe != null || d.media?.length || d.bw != null || d.entries?.some(e => e.note?.trim()) || (d.added && d.entries?.length));   // iðkandinn hefur byrjað á æfingunni
 const AUTO_MS = 3 * 36e5;            // gleymd æfing: skráð sjálfkrafa þremur tímum eftir síðustu snertingu
 function autoLog() {                 // aðeins í eigin iðkendasýn; þjálfari sem skoðar sem iðkandi skráir ekkert sjálfkrafa
@@ -273,8 +273,12 @@ function currentDraft() {
 }
 const targetText = it => {
   const kg = tKg(it);
-  if (lockedIt(it)) { const pc = lockPct(it); return (it.sr || `${it.sets}×${it.reps}`) + (pc ? ` · ${typeof pc === 'number' ? fmt(pc) : pc} % af maxi` : ''); }
-  return (it.sr || `${it.sets}×${it.reps}`) + (kg ? ` · ${fmt(kg)} kg` : it.w && /kg/.test(it.w) ? (it.pct || it.w.includes('*') ? (pc => pc ? ` · ${typeof pc === 'number' ? fmt(pc) : pc} % af maxi` : '')(lockPct(it)) : ` · ${it.w}`) : '');   // „30 kg *“ er 30 % af maxi, ekki 30 kg: vanti maxið má talan ekki líta út eins og þyngd
+  // „+5 kg *“ og „35 kg alls *“ eru líka miðaðar við viðmið (max eða líkamsþyngd): vanti viðmiðið sést talan úr prógramminu og við hvað hún miðast, í stað þess að hverfa.
+  const af = it.ref === 'líkamsþyngd' ? 'líkamsþyngd' : 'maxi', pcT = () => { const pc = lockPct(it), w = (it.w || '').replace(/\s*\*/g, ''); return /^[\d.,]+ kg$/.test(w) || !/kg/.test(w) ? (pc ? ` · ${typeof pc === 'number' ? fmt(pc) : pc} % af ${af}` : '') : ` · ${w} (miðað við 100 kg ${af === 'maxi' ? 'max' : af})`; };
+  // Það sem fylgir tölunni í prógramminu („+“, „samtals“, „í hvora hönd“, „léttara ef þarf“) fylgir líka útreiknuðu þyngdinni.
+  const kgT = () => { const m = (it.w || '').includes('*') && /^(\+?)\s*[\d.,]+ kg\s*(,?)\s*(.*)$/.exec((it.w || '').replace(/\s*\*/g, '').trim()); return `${m ? m[1] : ''}${fmt(kg)} kg${m && m[3] ? m[2] + ' ' + m[3] : ''}`; };
+  if (lockedIt(it)) return (it.sr || `${it.sets}×${it.reps}`) + pcT();
+  return (it.sr || `${it.sets}×${it.reps}`) + (kg ? ` · ${kgT()}` : it.w && /kg/.test(it.w) ? (it.pct || it.w.includes('*') ? pcT() : ` · ${it.w}`) : '');   // „30 kg *“ er 30 % af maxi, ekki 30 kg: vanti maxið má talan ekki líta út eins og þyngd
 };
 // Heiti lyftu; hlekkur á myndband ef lyftan er með url (http/https) í prógramminu.
 const nm = (it, name = it.name) => /^https?:\/\//i.test(it?.url || '') ? `<a class="vid" href="${esc(it.url)}" target="_blank" rel="noopener">${esc(name)}</a>` : esc(name);
@@ -767,6 +771,7 @@ function viewToday() {
   const day = allDays().find(x => x.id === d.dayId);
   const chips = `<button class="linkbtn" data-act="liftback" style="padding:0 0 10px">‹ Allar vikur</button>`;
   const total = d.entries.length;
+  if (!d.dateSet && !d.edited && !d.note && !d.media?.length && d.date < iso(new Date())) d.date = iso(new Date());   // ósnert drög frá fyrri degi: æfingin er í dag
   const checked = d.entries.filter(e => e.sets.length && e.sets.every(s => s.done)).length;
   return head('Lyftingar', `${esc(S.plan.title)}`) + `
     ${chips}
@@ -1388,7 +1393,7 @@ function dayPanel(dt) {              // dagurinn í orðum. Skráð æfing opnas
 const TEKK = [['svefn', 'Svefn í nótt', 'slæmur', 'góður'], ['orka', 'Orka í dag', 'lítil', 'mikil'], ['eymsli', 'Eymsli eða verkir', 'engin', 'mikil']];
 const tekkToday = () => (cur().checkins || []).find(c => c.dags === iso(new Date())) || null;   // heilsutékk dagsins; eldri vikuleg svör eru með „vika“ í stað „dags“
 const tekkQs = v => TEKK.map(([k, l, a, b]) => `<div class="tq"><span class="sub">${l}</span><div class="topts" role="group" aria-label="${l}">${[1, 2, 3, 4, 5].map(n => `<button data-act="tekk" data-k="${k}" data-n="${n}" aria-pressed="${v[k] === n}">${n}</button>`).join('')}</div><div class="tends"><span>${a}</span><span>${b}</span></div></div>`).join('');
-const tekkNeed = () => !ST.gate && S.mode !== 'coach' && !acting() && !tekkToday();   // iðkandi svarar einu sinni á dag áður en appið opnast
+const tekkNeed = () => !ST.gate && S.mode !== 'coach' && !acting() && fid('heilsutekk') && !tekkToday();   // iðkandi svarar einu sinni á dag áður en appið opnast
 function tekkGate() {
   return head('Heilsutékk', dateTxt(iso(new Date()))) + `<div class="card tekk"><div class="row between"><b>Hvernig ertu í dag?</b><span class="sub">aðeins þjálfarinn sér</span></div>
     <div class="sub" style="margin-top:4px">Þrjár spurningar, einu sinni á dag. Appið opnast þegar þú hefur svarað.</div>${tekkQs(ui.tekk || {})}</div>`;
@@ -1991,7 +1996,7 @@ const head = (h, p) => { document.body.classList.toggle('nomedia', S.mode !== 'c
 const GROUPS = () => ST.cloud ? ['9-11 ára', '12-14 ára', '15-17 ára', 'Aðrir'] : [...new Set(ST.athletes.filter(a => a.role !== 'thjalfari').map(a => a.profile.group))];
 const AUKAH = () => [...new Set(ST.athletes.flatMap(a => a.profile.extra || []))].sort(abc);   // aukahópar með eigin heiti (17.12.2026), t.d. Föruneyti feitra feðra
 const athletes = (coachToo = false) => ST.athletes.filter(a => coachToo || a.role !== 'thjalfari').map(a => ({ coach: a.role === 'thjalfari', extra: a.profile.extra || [], group: a.profile.group, elite: !!a.profile.elite, code: a.code, linked: a.linked, email: a.email, id: a.id, name: a.profile.name, maxes: a.profile.maxes, sessions: a.sessions, attendance: a.attendance, plan: a.plan, cond: a.cond }));
-const planDays = a => a.plan.weeks.reduce((n, w) => n + w.days.length, 0);
+const planDays = a => (a.plan?.weeks || []).reduce((n, w) => n + w.days.length, 0);
 const daysAgo = d => Math.round((new Date(iso(new Date()) + 'T12:00') - new Date(d + 'T12:00')) / 864e5);
 const agoTxt = n => n <= 0 ? 'í dag' : n === 1 ? 'í gær' : `fyrir ${n} dögum`;
 const unseenCount = () => athletes().reduce((n, a) => n + a.sessions.filter(s => s.seen === false).length, 0);
@@ -2111,8 +2116,9 @@ function noticeCard(part) {            // iðkandi: fókus vikunnar og ólesnar 
   return (fk ? focusCard(fk, a) : '') + fresh.map(n => `<details class="card notice ntny"><summary><span class="grow"><b>${esc(n.titill)}</b><br><span class="sub">Tilkynning · ${n.idkandi_id ? 'til þín · ' : ''}${ntDate(n.stofnad)}</span></span><span class="tag pr">Nýtt</span></summary>${ntBody(n)}
       ${acting() ? '<div class="sub" style="margin-top:10px">Iðkandinn merkir sjálfur „Lesið“ og þá hverfur tilkynningin héðan.</div>' : `<button class="btn block" style="margin-top:10px" data-act="ntread" data-id="${esc(n.id)}">Lesið</button>`}</details>`).join('');
 }
+const ntGrp = () => ui.ntGroup || (ui.group === undefined ? 'Afrekshópur' : ui.group || 'Allir');   // sjálfgefið: hópurinn sem þjálfarinn er að skoða
 function noticeAdmin() {               // þjálfari: senda á hóp og sjá hverjir hafa lesið
-  const list = (NT?.list || []).filter(n => !n.fjarlaegd), ev = athletes().filter(x => x.email).sort((p, q) => abc(p.name, q.name)), one = ev.find(x => x.id === ui.ntOne), grp = one ? one.name.split(' ')[0] : ui.ntGroup || 'Afrekshópur', who = n => n.idkandi_id ? athletes().find(x => x.id === n.idkandi_id)?.name || 'Einn iðkandi' : n.hopur;
+  const list = (NT?.list || []).filter(n => !n.fjarlaegd), ev = athletes().filter(x => x.email).sort((p, q) => abc(p.name, q.name)), one = ev.find(x => x.id === ui.ntOne), grp = one ? one.name.split(' ')[0] : ntGrp(), who = n => n.idkandi_id ? athletes().find(x => x.id === n.idkandi_id)?.name || 'Einn iðkandi' : n.hopur;
   return `<div class="card"><div class="row between"><h2>Tilkynningar</h2><button class="btn small" data-act="sh" data-v="ntOpen">${ui.ntOpen ? 'Loka' : 'Ný tilkynning'}</button></div>
     ${!ui.ntOpen ? '' : `<div class="chips" role="group" aria-label="Hverjir fá tilkynninguna" style="margin-top:10px">${['Afrekshópur', ...AUKAH(), 'Allir', ...GROUPS()].map(x => `<button class="chip" data-act="ntgroup" data-v="${esc(x)}" aria-pressed="${!one && x === grp}">${esc(x)}</button>`).join('')}</div>
     <select data-ntone aria-label="Senda á einn iðkanda" style="margin-top:10px"><option value="">Eða einn iðkandi…</option>${ev.map(x => `<option value="${esc(x.id)}" ${x.id === one?.id ? 'selected' : ''}>${esc(x.name)}${x.elite ? ' · Afrekshópur' : ''}</option>`).join('')}</select>
@@ -2587,7 +2593,7 @@ document.addEventListener('click', async ev => {
     ui.planWeek = wi;
   }
   if (act === 'pesave') { const me = cur(); me.planOrig ||= me.plan; me.plan = normPlan(ui.planEdit); me.plan.edited = iso(new Date()); ui.planEdit = null; freshDraft(); toast('Prógrammið vistað'); }
-  if (act === 'perestore') { if (!confirm('Sækja upprunalega prógrammið frá þjálfaranum? Breytingarnar þínar hverfa.')) return; const me = cur(); me.plan = me.planOrig; delete me.planOrig; freshDraft(); toast('Upprunalegt prógram sótt'); }
+  if (act === 'perestore') { if (!confirm('Sækja upprunalega prógrammið frá þjálfaranum? Breytingarnar þínar hverfa.')) return; const me = cur(), { pause: p0, opnad: o0, ...orig } = me.planOrig, { pause, opnad } = me.plan; me.plan = { ...orig, ...(pause ? { pause } : {}), ...(opnad ? { opnad } : {}) }; delete me.planOrig; freshDraft(); toast('Upprunalegt prógram sótt'); }
   if (act === 'ex') { ui.exercise = t.dataset.name; if (t.classList.contains('lift')) window.scrollTo(0, 0); }
   if (act === 'logtab') { ui.logTab = t.dataset.v; ui.fbOpen = null; if (ui.logTab === 'stig') for (const k in SB) if (SB[k] === false) delete SB[k]; if (ui.logTab === 'record') for (const k in REC) if (REC[k] === false) delete REC[k]; window.scrollTo(0, 0); }
   if (act === 'sbper') ui.sbPer = t.dataset.v;
@@ -2601,7 +2607,7 @@ document.addEventListener('click', async ev => {
   if (act === 'sbmet') { ui.sbMet = t.dataset.v; window.scrollTo(0, 0); }
   if (act === 'logmore') ui.logMore = (ui.logMore || 20) + 30;
   if (act === 'mode') { S.mode = S.mode === 'coach' ? 'athlete' : 'coach'; tab = S.mode === 'coach' ? 'hopur' : 'eg'; ui.athlete = null; history.replaceState(null, '', '#' + tab); window.scrollTo(0, 0); }
-  if (act === 'ath') { ui.athlete = t.dataset.id; ui.exercise = null; ui.athSet = ui.sesAll = ui.tekkAll = ui.gmAll = false; window.scrollTo(0, 0); }
+  if (act === 'ath') { if (tab !== 'hopur') { tab = 'hopur'; history.replaceState(null, '', '#hopur'); } ui.athlete = t.dataset.id; ui.exercise = null; ui.athSet = ui.sesAll = ui.tekkAll = ui.gmAll = false; window.scrollTo(0, 0); }
   if (act === 'back') ui.athlete = null;
   if (act === 'group') ui.group = t.dataset.v || null;
   if (act === 'sh') { if (t.dataset.v === 'ntOpen' && ui.ntOpen) { ui.ntTitle = $('#nttitle')?.value || ''; ui.ntText = $('#nttext')?.value || ''; } ui[t.dataset.v] = !ui[t.dataset.v]; return render(); }   // opna eða loka hluta í þjálfarasýn
@@ -2652,7 +2658,7 @@ document.addEventListener('click', async ev => {
   }
   if (act === 'ntfocus') { ui.ntText = $('#nttext')?.value || ''; ui.ntTitle = FOKUS; render(); $('#nttext')?.focus(); return; }
   if (act === 'ntsend') {
-    const title = $('#nttitle').value.trim(), text = $('#nttext').value.trim(), one = ST.athletes.find(x => x.id === ui.ntOne), grp = one ? one.profile.name : ui.ntGroup || 'Afrekshópur';
+    const title = $('#nttitle').value.trim(), text = $('#nttext').value.trim(), one = ST.athletes.find(x => x.id === ui.ntOne), grp = one ? one.profile.name : ntGrp();
     if (!title) { toast('Skrifaðu fyrirsögn'); $('#nttitle').focus(); return; }
     if (!confirm(`Senda „${title}“ á ${grp}?`)) return;
     try { await sky.addNotice(one ? 'Einn' : grp, title, text, one?.id || null); ui.ntTitle = ui.ntText = ''; NT = await sky.notices(); toast('Tilkynning send'); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
@@ -2699,7 +2705,7 @@ document.addEventListener('click', async ev => {
     if (!Object.keys(gr).length && !x.gr) return toast('Skrifaðu greiningu eða límdu inn hlekk fyrst');
     if (Object.keys(gr).length) x.gr = gr; else delete x.gr;
     if (x.gr && !x.coach) x.coach = { text: 'Myndbandsgreining er komin. Hún geymist undir Dagbók → Endurgjöf.', date: iso(new Date()) };   // svo iðkandinn fái hana á forsíðuna eins og aðra endurgjöf
-    else if (x.coach) { x.coach.date = iso(new Date()); delete x.coach.read; }
+    else if (x.coach && x.gr) { x.coach.date = iso(new Date()); delete x.coach.read; }
     x.seen = true; persist(); toast('Greining vistuð'); render(); if (ST.cloud) setTimeout(grCopy, 4000); return;
   }
   if (act === 'seen' || act === 'comment') {
@@ -2740,8 +2746,8 @@ document.addEventListener('click', async ev => {
   if (act === 'grtoggle') { ui.grOpen = ui.grOpen === t.dataset.id ? null : t.dataset.id; return render(); }
   if (act === 'auxopen') { ui.auxOpen = t.dataset.id || null; render(); return window.scrollTo(0, 0); }
   if (act === 'auxsave') { const p = auxOf().find(x => x.id === t.dataset.id); return p ? auxSave(p) : null; }
-  if (act === 'delauxmedia') { if (ui.aux) { ui.aux.media = ui.aux.media.filter(m => m.id !== t.dataset.id); auxStore(); mediaDel(t.dataset.id); } return render(); }
-  if (act === 'delmedia') { d.media = d.media.filter(m => m.id !== t.dataset.id); mediaDel(t.dataset.id); }
+  if (act === 'delauxmedia') { if (!confirm('Eyða þessari skrá úr æfingunni?')) return; if (ui.aux) { ui.aux.media = ui.aux.media.filter(m => m.id !== t.dataset.id); auxStore(); mediaDel(t.dataset.id); } return render(); }
+  if (act === 'delmedia') { if (!confirm('Eyða þessari skrá úr æfingunni?')) return; d.media = d.media.filter(m => m.id !== t.dataset.id); mediaDel(t.dataset.id); }
   if (act === 'export') {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify({ profile: S.profile, sessions: S.sessions }, null, 2)], { type: 'application/json' }));
@@ -2987,7 +2993,7 @@ document.addEventListener('change', async ev => {
   if (t.dataset.imp) return sessionStorage.setItem('gfk-val-' + t.dataset.imp, t.value);
   if ('me' in t.dataset) { ST.me = t.value; ui = { exercise: null, pickDay: null, athlete: null, feed: 'nytt' }; persist(); return render(); }
   if ('exsel' in t.dataset) { ui.exercise = t.value; return render(); }
-  if ('date' in t.dataset) { if (t.value && t.value <= iso(new Date())) { S.draft.date = t.value; persist(); } else t.value = S.draft.date; return; }
+  if ('date' in t.dataset) { if (t.value && t.value <= iso(new Date())) { S.draft.date = t.value; S.draft.dateSet = true; persist(); } else t.value = S.draft.date; return; }
   if ('scanall' in t.dataset) { if (t.files.length) scanGroup(t.files[0]); return; }
   if ('bdate' in t.dataset) { if (t.value && t.value <= iso(new Date())) ui.batch.date = t.value; else t.value = ui.batch.date; return; }
   if ('brow' in t.dataset) { ui.batch.rows[+t.dataset.brow].aid = t.value; return render(); }
