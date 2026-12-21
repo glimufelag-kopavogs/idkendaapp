@@ -4,7 +4,7 @@ import * as sky from './sky.js';
 let ST = await load();
 // S vísar á iðkandann sem er „skráður inn“ (ST.me) fyrir gögn iðkanda, annars á sameiginlegu stöðuna.
 const ATH = new Set(['profile', 'plan', 'sessions', 'draft', 'attendance']);
-const cur = () => ST.athletes.find(a => a.id === ST.me) || ST.athletes[0];
+const cur = () => (ST.athletes || []).find(a => a.id === ST.me) || ST.athletes?.[0];   // óinnskráð: enginn iðkandi enn
 const S = new Proxy({}, { get: (_, k) => ATH.has(k) ? cur()[k] : ST[k], set: (_, k, v) => { (ATH.has(k) ? cur() : ST)[k] = v; return true; } });
 const SELF = ST.me, acting = () => ST.cloud && ST.me !== SELF;   // þjálfari að skrá fyrir iðkanda
 const LOCAL = ST.cloud && ST.role === 'thjalfari' ? await sky.localData() : null;   // aðeins á tölvu þjálfarans
@@ -1260,7 +1260,7 @@ const FID_SER = ['aminningar', 'hoplina', 'lyftingatimar'];   // aðeins á hjá
 let GF;   // undefined: ósótt · null: í sókn · { hópur: { fídus: true|false } }
 const loadGF = () => { GF = null; (sky.groupFeatures ? sky.groupFeatures() : Promise.resolve({})).then(x => { GF = x || {}; render(); }).catch(() => { GF = {}; }); };
 const fidOn = (g, k) => { if (ST.cloud && GF === undefined) loadGF(); return GF?.[g]?.[k] ?? (g === 'Afrekshópur' || !FID_SER.includes(k)); };
-const myGroups = (p = cur().profile) => [...(p.elite ? ['Afrekshópur'] : []), ...(p.extra || [])];
+const myGroups = (p = cur()?.profile) => p ? [...(p.elite ? ['Afrekshópur'] : []), ...(p.extra || [])] : [];   // óinnskráð (innskráningarskjár): engir hópar, annars hrundi skjárinn (lagað 21.12.2026)
 const fid = k => { const G = myGroups(); return G.length ? G.some(g => fidOn(g, k)) : !FID_SER.includes(k) && k !== 'stigatafla'; };   // í fleiri en einum hópi: á ef einhver hópanna er með fídusinn á. Utan hópa: almennu fídusarnir á
 const ALM = { g: { 0: '16:30', 1: '18:00', 2: '16:30', 3: '18:00', 4: '16:30', 5: '13:00' }, c: [0, 2, 4], ct: '18:30' };
 const SERSTOK = [['2026-12-14', '2027-01-03', 'Hátíðardagskráin', '14. des. – 3. jan.']];
