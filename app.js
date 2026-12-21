@@ -87,11 +87,12 @@ const lockPct = it => it.pct || (/^([\d.,]+) kg \*$/.exec(it.w || '') || [])[1] 
 const mxAll = () => { const bw = lastBw(); return bw != null ? { ...S.profile.maxes, 'líkamsþyngd': bw } : S.profile.maxes; };
 const tKg = it => lockedIt(it) ? null : targetKg(it, mxAll());
 const maxKey = (it, name) => { if (it?.ref) return it.ref; const n = name.toLowerCase().trim(); if (n in S.profile.maxes) return n;
-  return /^(squat|high bar squat|low bar squat|hnébeygja)$/.test(n) ? 'hnébeygja' : /^(bench press|bekkpressa)$/.test(n) ? 'bekkpressa' : /^(deadlift|réttstöðulyfta)$/.test(n) ? 'réttstöðulyfta' : n; };
+  const b = n.replace(/^competition /, '');
+  return /^(squat|high bar squat|low bar squat|hnébeygja)$/.test(b) ? 'hnébeygja' : /^(bench press|bekkpressa)$/.test(b) ? 'bekkpressa' : /^(deadlift|réttstöðulyfta)$/.test(b) ? 'réttstöðulyfta' : n; };
 function maxFromSession(ses, onlyMissing) {      // skráð max-æfing: þyngsta settið í hverri max-lyftu verður max-talan
   const day = pDays().find(d => d.id === ses.dayId); if (!day || !liftTest(day) || ses.skipped) return [];
   const all = !!day.test || /max-próf/i.test(day.title || ''), out = [];
-  for (const e of ses.entries || []) { const it = day.items.find(x => x.name === e.name); if (!it || !(isMaxIt(it) || (all && it.ref))) continue;
+  for (const e of ses.entries || []) { const it = day.items.find(x => x.name === e.name); if (!it || !(isMaxIt(it) || (all && it.ref && !it.pct && it.ref !== 'líkamsþyngd'))) continue;   // undirmax-línur (t.d. 85 % af maxi) og líkamsþyngdarlínur eru aldrei max-tala
     const kg = Math.max(0, ...e.sets.filter(x => x.done !== false).map(x => +x.kg || 0)); if (!kg) continue;
     const k = maxKey(it, e.name); if (onlyMissing ? !S.profile.maxes[k] : S.profile.maxes[k] !== kg) { S.profile.maxes[k] = kg; out.push(k); } }
   return out;
@@ -2064,7 +2065,9 @@ async function saveBatch() {
 }
 // ---------- Tilkynningar þjálfara ----------
 let NT;   // undefined: ósótt · null: í sókn · { list, read }
-const loadNT = () => { if (NT === undefined) NT = null; sky.notices().then(x => { NT = x; render(); }).catch(() => { NT = NT || { list: [], read: [] }; }); };
+// Er iðkandi/þjálfari að skrifa texta sem er ekki vistaður jafnóðum? Þá má ekki teikna upp á nýtt (textinn þurrkast).
+const writing = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '') || [...document.querySelectorAll('textarea, input[type=text], input:not([type])')].some(el => el.value && !('note' in el.dataset) && !('exnote' in el.dataset) && !el.dataset.mtext && !el.dataset.max);
+const loadNT = () => { if (NT === undefined) NT = null; sky.notices().then(x => { const same = JSON.stringify(x) === JSON.stringify(NT); NT = x; if (!same && !writing()) render(); }).catch(() => { NT = NT || { list: [], read: [] }; }); };
 const ntHit = (n, id, group, elite, extra = []) => n.idkandi_id ? n.idkandi_id === id : n.hopur === 'Allir' || (n.hopur === 'Afrekshópur' && elite) || n.hopur === group || extra.includes(n.hopur);   // idkandi_id: persónuleg fyrirmæli á einn iðkanda
 const ntRead = (n, id) => NT.read.some(r => r.tilkynning_id === n.id && r.idkandi_id === id);
 const ntDate = t => dstr(iso(new Date(t)));
@@ -2879,7 +2882,7 @@ document.addEventListener('input', ev => {
   else if ('note' in t.dataset) { S.draft.note = t.value; persist(); }
   else if ('bw' in t.dataset) { S.draft.bw = num(t.value); S.draft.edited = true; persist(); }   // líkamsþyngd dagsins, fylgir æfingunni
   else if (t.dataset.mtext) { const m = ((t.dataset.sid ? S.sessions.find(x => x.id === t.dataset.sid) : S.draft)?.media || []).find(x => x.id === t.dataset.mtext) || ui.condMedia?.list.find(x => x.id === t.dataset.mtext); if (m) { m.text = t.value; persist(); } }
-  else if (t.dataset.max) { const v = num(t.value); if (v) { S.profile.maxes[t.dataset.max] = v; S.draft = null; persist(); } }
+  else if (t.dataset.max) { const v = num(t.value); if (v) { S.profile.maxes[t.dataset.max] = v; freshDraft(); persist(); } }
 });
 async function shrink(file, max = 1568) {   // smækkar mynd og skilar base64 JPEG
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
