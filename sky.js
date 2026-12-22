@@ -58,6 +58,8 @@ export async function setElite(id, on) { ok(await (await client()).rpc('setja_af
 export async function setExtra(id, name, on) { ok(await (await client()).rpc('setja_aukahop', { p_id: id, p_heiti: name, p_i: on })); }   // aukahópur með eigin heiti
 export async function setPulsOl(id, on) { ok(await (await client()).rpc('setja_puls_ol', { p_id: id, p_a: on })); }   // iðkandi með púlsól: handvirki púlsreiturinn hverfur
 export async function setPulsSjalf(id, on) { ok(await (await client()).rpc('setja_puls_sjalfur', { p_id: id, p_a: on })); }   // fullorðinn: sér eigin púls óháð rofanum
+export async function askMaxHr(id, n, um) { ok(await (await client()).rpc('bidja_um_hamarkspuls', { p_id: id, p_tala: n, p_um: um || null })); }   // þjálfari biður iðkanda að uppfæra hámarkspúls í Polar Flow (n = null: hætt við)
+export async function confirmMaxHr() { return ok(await (await client()).rpc('stadfesta_hamarkspuls')); }   // iðkandi staðfestir
 export async function setPulsSyn(on) { ok(await (await client()).rpc('setja_puls_synilegt', { p_a: on })); }      // mega iðkendur sjá púlsgögnin sín?
 export async function pulsStatus() { return ok(await (await client()).rpc('puls_stada')); }
 export async function setGroup(id, group) { ok(await (await client()).rpc('setja_hop', { p_id: id, p_hopur: group })); }
@@ -113,7 +115,7 @@ export async function resetLogin(id) { return ok(await (await client()).rpc('end
 export async function signOut() { await (await client()).auth.signOut(); localStorage.removeItem(MODE_KEY); }
 
 // ---------- Sækja ----------
-const RODUN = { hjartslattur: ['exercise_id'], idkendur: ['id'], lotur: ['idkandi_id', 'id'], endurgjof: ['idkandi_id', 'lota_id'], midlar_stada: ['midill'] };   // föst röð, svo síðuflettingin sleppi hvorki röð né tvítaki hana
+const RODUN = { hamarkspuls_saga: ['id'], hjartslattur: ['exercise_id'], idkendur: ['id'], lotur: ['idkandi_id', 'id'], endurgjof: ['idkandi_id', 'lota_id'], midlar_stada: ['midill'] };   // föst röð, svo síðuflettingin sleppi hvorki röð né tvítaki hana
 async function all(table) {            // Supabase skilar mest 1000 röðum í einu
   const c = await client(), rows = [];
   for (let from = 0; ; from += 1000) {
@@ -136,15 +138,15 @@ export async function pull() {
   const c = await client();
   myId = selfId = ok(await c.rpc('tengja_mig'));
   if (!myId) return null;
-  const [rows, lotur, endurgjof, glima, ms, puls, pst] = await Promise.all([all('idkendur'), all('lotur'), all('endurgjof'),
+  const [rows, lotur, endurgjof, glima, ms, puls, pst, hms] = await Promise.all([all('idkendur'), all('lotur'), all('endurgjof'),
     c.from('glimuprogram').select('gogn').maybeSingle().then(ok), all('midlar_stada').catch(e => { console.error(e); return []; }),
-    all('hjartslattur').catch(e => { console.error(e); return []; }), c.rpc('puls_stada').then(ok).catch(e => { console.error(e); return null; })]);   // púls úr Polar: iðkandi fær aðeins sínar línur og aðeins þegar þjálfari hefur kveikt á sýnileika
+    all('hjartslattur').catch(e => { console.error(e); return []; }), c.rpc('puls_stada').then(ok).catch(e => { console.error(e); return null; }), all('hamarkspuls_saga').catch(e => { console.error(e); return []; })]);   // púls úr Polar: iðkandi fær aðeins sínar línur og aðeins þegar þjálfari hefur kveikt á sýnileika
   stada = new Map(ms.map(x => [x.midill, x]));
   const fb = new Map(endurgjof.map(x => [x.idkandi_id + '|' + x.lota_id, x]));
   const athletes = rows.sort((a, b) => a.nafn.localeCompare(b.nafn, 'is')).map(r => {
     const { _orig, ...plan } = r.plan || EMPTY_PLAN;
     return { id: r.id, role: r.hlutverk, email: r.netfang, code: r.skraningarkodi || null, linked: !!r.user_id, profile: { name: r.nafn, group: r.hopur, elite: !!r.afrek, extra: r.aukahopar || [], maxes: r.maxes || {} },
-      pulsOl: !!r.puls_ol, pulsSjalf: !!r.puls_sjalfur, hr: puls.filter(h => h.idkandi_id === r.id).map(h => ({ id: h.exercise_id, date: h.dags, start: h.upphaf, type: h.tegund, sport: h.polar_ithrott, sec: h.lengd_s, avg: h.puls_medal, max: h.puls_max, zones: h.svaedi, laps: h.lotur, diff: h.munur })),
+      pulsOl: !!r.puls_ol, pulsSjalf: !!r.puls_sjalfur, hrMax: r.hamarkspuls ?? null, hrAsk: r.hamarkspuls_beidni ?? null, hrAskOf: r.hamarkspuls_um || null, hrConf: r.hamarkspuls_stadfest || null, hrSaga: hms.filter(h => h.idkandi_id === r.id).map(h => ({ n: h.tala, at: h.timi })), hr: puls.filter(h => h.idkandi_id === r.id).map(h => ({ id: h.exercise_id, date: h.dags, start: h.upphaf, type: h.tegund, sport: h.polar_ithrott, sec: h.lengd_s, avg: h.puls_medal, max: h.puls_max, zones: h.svaedi, laps: h.lotur, diff: h.munur })),
       plan, ...(_orig ? { planOrig: _orig } : {}), bjjOwn: r.glima || null, cond: r.threk || null, auka: r.auka || null, bjjDone: r.glimuhak || {}, draft: r.drog || null, checkins: r.stodutekk || [], weekPlan: r.vikuplan || null, condDraft: r.tholdrog || null, reminders: r.aminningar || null, liftTimes: r.lyftitimar || null, attendance: r.maeting || { synced: null, items: [] },
       sessions: lotur.filter(l => l.idkandi_id === r.id).map(l => {
         const s = { ...l.gogn, id: l.id, date: l.dags }, f = fb.get(r.id + '|' + l.id);

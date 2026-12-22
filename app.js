@@ -358,9 +358,39 @@ const hrZones = h => { const Z = h.zones; if (!Z || Z.length !== 5 || !Z.some(Bo
   return `<div class="hrz" role="img" aria-label="Mínútur í púlssvæðum 1 til 5: ${Z.map(z => Math.round(z / 60)).join(', ')}">${Z.map((z, i) => `<span><i class="z${i + 1}" style="height:${Math.round(4 + 30 * z / mx)}px"></i><b>${Math.round(z / 60)}</b><em>S${i + 1}</em></span>`).join('')}</div><div class="sub hrcap">Mínútur í hverju púlssvæði</div>`; };
 const hrNum = h => h.avg == null && h.max == null ? '<span class="sub">Enginn púls skráðist í mælingunni</span>' : `<span class="hrn"><b>${h.max ?? '–'}</b> hámark</span><span class="hrn"><b>${h.avg ?? '–'}</b> meðal</span>`;
 const hrKind = (a, s) => s.cond ? 'assault_bike' : s.glima || s.skipped ? null : s.aux ? ((a.auka || []).find(p => p.id === s.auxId)?.flokkur === 'teygjur' ? 'teygjur' : null) : 'lyftingar';
-function hrSes(a, s) {               // púls við skráða æfingu: mæling af sömu gerð sama dag
-  if (!hrOn() || !a?.hr?.length) return ''; const k = hrKind(a, s), h = k && a.hr.find(x => x.date === s.date && x.type === k && x.avg != null); if (!h) return '';
-  return `<div class="hrbox"><div class="row between"><b>Púls</b><span class="sub">${esc(hrMin(h.sec))}</span></div><div class="row hrnums">${hrNum(h)}</div>${hrZones(h)}</div>`;
+const sesAt = s => +(String(s.id).match(/^s-(\d{12,})/) || [])[1] || null;   // hvenær æfingin var skráð (úr auðkenninu)
+function hrSes(a, s) {               // púls við skráða æfingu: mæling af sömu gerð sama dag. Tvær æfingar sama dag: mælingin fer á þá sem er nær upphafstíma hennar.
+  if (!hrOn() || !a?.hr?.length) return ''; const k = hrKind(a, s); if (!k) return '';
+  const S2 = a.sessions.filter(x => x.date === s.date && hrKind(a, x) === k), near = h => { if (S2.length < 2) return s; const t = Date.parse(h.start) + (h.sec || 0) * 500;   // miðja mælingarinnar
+    return S2.map(x => [x, sesAt(x)]).filter(x => x[1] && !isNaN(t)).sort((p, q) => Math.abs(p[1] - t) - Math.abs(q[1] - t))[0]?.[0] || S2[0]; };
+  const H = a.hr.filter(x => x.date === s.date && x.type === k && x.avg != null && near(x) === s); if (!H.length) return '';
+  return H.map(h => `<div class="hrbox"><div class="row between"><b>Púls</b><span class="sub">${esc(hrMin(h.sec))}</span></div><div class="row hrnums">${hrNum(h)}</div>${hrZones(h)}</div>`).join('');
+}
+// ---------- Hámarkspúls í Polar Flow (22.12.2026) ----------
+// Púlssvæðin í Polar reiknast út frá hámarkspúlsi sem iðkandinn stillir sjálfur í Polar Flow. Þjálfari sér hæstu mælingu úr erfiðum æfingum og biður iðkandann að uppfæra;
+// iðkandinn fær aldrei beiðni sjálfkrafa. Beiðnin opnast sem gluggi sem aðeins lokast með staðfestingu.
+const POLAR_LEID = 'Farðu í prófílinn þinn → Physical settings → Maximum heart rate.';   // leiðin í Polar Flow: breyta hér ef valmyndin heitir annað
+const HM_ERFID = ['assault_bike', 'glimuprof'];
+const hmBest = a => [...(a?.hr || [])].filter(h => HM_ERFID.includes(h.type) && h.max != null).sort((p, q) => q.max - p.max || String(q.date).localeCompare(String(p.date)))[0] || null;
+const hmDags = d => d ? `${+d.slice(8)}.${+d.slice(5, 7)}.` : '';
+function hmGate() {
+  const a = cur(), n = a.hrAsk; if (!ST.cloud || !n || (acting() && ui.hmLater)) return '';
+  const um = a.hrAskOf, hvar = um?.tegund ? ` ${{ glimuprof: 'í glímuprófi', assault_bike: 'á assault bike' }[um.tegund] || 'á æfingu'}${um.dags ? ' ' + hmDags(um.dags) : ''}` : '';
+  return head('Hámarkspúls', 'Staðfestu til að halda áfram') + (acting() ? `<div class="note coach" style="margin:0 0 12px">Svona birtist þetta hjá <b>${esc(a.profile.name)}</b> þegar appið er opnað.</div>` : '') + `<div class="card" id="hmgate"><h2>Uppfærðu hámarkspúlsinn þinn í Polar Flow</h2>
+    <p style="margin:8px 0 0">Þú náðir <b>${n} slögum á mínútu</b>${esc(hvar)}${/\.$/.test(hvar) ? '' : '.'} Settu það inn sem hámarkspúls svo púlssvæðin þín verði rétt.</p>
+    <ol class="hmsteps"><li>Opnaðu Polar Flow.</li><li>${esc(POLAR_LEID)}</li><li>Settu inn <b>${n}</b> og vistaðu.</li></ol>
+    ${acting() ? '<button class="btn primary block" style="margin-top:14px" data-act="hmlater">Halda áfram</button>' : '<button class="btn primary block hmbtn" style="margin-top:14px" data-act="hmok">Ég er búinn að uppfæra hámarkspúlsinn í Polar Flow</button>'}</div>`;
+}
+function hmCard(a) {                 // þjálfari: staðfest tala, hæsta mæling úr erfiðum æfingum, tillaga og saga
+  if (!ST.cloud || !a?.pulsOl) return ''; const b = hmBest(a), f = a.profile.name.split(' ')[0], nytt = b && (a.hrMax == null || b.max > a.hrMax);
+  const til = a.hrAsk ?? (nytt ? b.max : a.hrMax ?? '');
+  return `<div class="card"><h2>Hámarkspúls</h2>
+    <div class="sub">Í Polar Flow: ${a.hrMax != null ? `<b>${a.hrMax}</b>, staðfest ${hmDags(iso(new Date(a.hrConf)))}` : 'aldrei staðfest'}. ${b ? `Hæst mælt í erfiðri æfingu: <b>${b.max}</b> (${esc(hrT(b.type).toLowerCase())} ${hmDags(b.date)}).` : 'Engin mæling úr assault bike eða glímuprófi enn.'}</div>
+    ${a.hrAsk != null ? `<div class="note" style="margin-top:10px">Beiðni send: <b>${a.hrAsk}</b>. ${esc(f)} sér glugga þar til staðfest er.</div><button class="linkbtn" data-act="hmcancel" data-id="${esc(a.id)}" style="margin-top:6px">Hætta við beiðnina</button>`
+      : `${nytt ? `<div class="note" style="margin-top:10px">Nýtt hámark: <b>${b.max}</b> (${esc(hrT(b.type).toLowerCase())} ${hmDags(b.date)}). Biðja ${esc(f)} að uppfæra?</div>` : ''}
+      <div class="row" style="gap:8px;margin-top:10px;align-items:center"><span class="field" style="width:110px"><input inputmode="numeric" id="hmtala" aria-label="Hámarkspúls sem iðkandinn á að setja inn" value="${esc(til)}"><span>slög</span></span><button class="btn small${nytt ? ' primary' : ''}" data-act="hmask" data-id="${esc(a.id)}" style="flex:1">Biðja ${esc(f)} að uppfæra</button></div>
+      <div class="sub" style="margin-top:8px">Sendu aðeins ef æfingin var tekin af fullum krafti. Of lágt hámark skekkir svæðin meira en ekkert.</div>`}
+    ${a.hrSaga?.length ? `<div class="sub" style="margin-top:10px">Saga: ${[...a.hrSaga].sort((p, q) => String(q.at).localeCompare(String(p.at))).map(x => `${x.n} (${hmDags(iso(new Date(x.at)))})`).join(' · ')}</div>` : ''}</div>`;
 }
 const hrAvg = L => { const v = (L || []).filter(x => x != null); return v.length ? Math.round(v.reduce((p, q) => p + q, 0) / v.length) : null; };
 const hrArrow = (now, was, cls) => now == null || was == null || now === was ? '' : ` <span class="hrd ${cls ? ((now > was) ? 'ok' : 'bad') : ''}">${now > was ? '↑' : '↓'} ${Math.abs(now - was)}</span>`;
@@ -2299,7 +2329,7 @@ function viewAthlete(a) {
     <div class="row between" style="margin-bottom:14px"><button class="linkbtn" data-act="back">‹ Til baka</button>${ST.cloud ? `<button class="btn small" data-act="actas" data-id="${esc(a.id)}">Opna appið sem ${esc(a.name.split(' ')[0])}</button>` : ''}</div>
     ${(P => P ? `<div class="note" style="margin:0 0 14px">${hleTxt(P)}${P.opid ? '. Iðkandinn opnar sjálfur.' : ''}</div>` : a.plan.opnad?.at ? `<div class="note" style="margin:0 0 14px">${opnadTxt(a.plan.opnad)}.</div>` : '')(a.plan.weeks.length ? pauseOf(a.plan) : null)}
     ${(x => x ? followCard(x) : '')(ST.athletes.find(x => x.id === a.id))}
-    ${hrCard(ST.athletes.find(x => x.id === a.id), true)}
+    ${hrCard(ST.athletes.find(x => x.id === a.id), true)}${hmCard(ST.athletes.find(x => x.id === a.id))}
     <h2 class="h">Síðustu æfingar</h2>
     <div class="card"><ul class="list">${sessions.slice(0, ui.sesAll ? 30 : 5).map(x => coachSession(a, x, false)).join('') || '<li class="sub">Engar æfingar skráðar.</li>'}</ul>
       ${sessions.length > 5 ? `<button class="linkbtn" data-act="sh" data-v="sesAll">${ui.sesAll ? 'Sýna færri' : 'Sýna fleiri'}</button>` : ''}</div>
@@ -2435,6 +2465,7 @@ function render() {
     if (x) { ui.uppAsk = x.id; ui.uppRe = true; } else ui.uppChk = true; }
   if (ui.bwAsk) { const x = !coach && !acting() ? S.sessions.find(q => q.id === ui.bwAsk) : null; if (x && bwDay(x.dayId)) { $('#view').innerHTML = bwGate(x); $('#tabs').innerHTML = ''; return; } ui.bwAsk = null; }
   if (ui.uppAsk) { const x = !coach && !acting() ? S.sessions.find(q => q.id === ui.uppAsk) : null; if (x && uppMissing(x).length) { $('#view').innerHTML = uppGate(x); $('#tabs').innerHTML = ''; return; } ui.uppAsk = null; }
+  if (!coach && !ST.gate && !draftLive(S.draft) && !CT && !cmLive(ui.condMedia)) { const h = hmGate(); if (h) { $('#view').innerHTML = h; $('#tabs').innerHTML = ''; return; } }   // hámarkspúls: þjálfarinn bað um uppfærslu í Polar Flow
   if (!coach && !ST.gate && !ui.fbLater && !draftLive(S.draft) && !CT && !cmLive(ui.condMedia)) { const L = fbNew(); if (L.length) { $('#view').innerHTML = fbGate(L[0], L.length); $('#tabs').innerHTML = ''; hydrateGr(); return; } }
   if (!coach && !ST.gate && !draftLive(S.draft) && !CT && !cmLive(ui.condMedia)) {   // max-myndbönd og ólesnar tilkynningar: þarf að svara áður en appið opnast, en aldrei ofan í æfingu sem er í gangi
     const m = maxGate(); if (m) { $('#view').innerHTML = m; $('#tabs').innerHTML = ''; return; }
@@ -2725,6 +2756,16 @@ document.addEventListener('click', async ev => {
     try { await sky.setPlan(who.id, who.planOrig ? { ...plan, _orig: who.planOrig } : plan, null); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
     who.plan = plan; who.draft = null; toast(act === 'setpause' ? 'Lyftingar settar í hlé' : 'Hléi aflétt');
   }
+  if (act === 'hmok') { if (acting() || !cur().hrAsk) return render(); const n = cur().hrAsk; t.disabled = true;
+    try { await sky.confirmMaxHr(); } catch (e) { t.disabled = false; return toast('Náði ekki að vista. Athugaðu netið og reyndu aftur.'); }
+    const a = cur(); a.hrMax = n; a.hrAsk = null; a.hrAskOf = null; a.hrConf = new Date().toISOString(); toast('Takk, skráð'); window.scrollTo(0, 0); return render(); }
+  if (act === 'hmlater') { ui.hmLater = true; window.scrollTo(0, 0); return render(); }
+  if (act === 'hmask' || act === 'hmcancel') { const who = ST.athletes.find(x => x.id === t.dataset.id), n = act === 'hmask' ? Math.round(+String($('#hmtala')?.value || '').replace(',', '.')) : null;
+    if (act === 'hmask' && !(n >= 120 && n <= 230)) return toast('Skrifaðu hámarkspúls á bilinu 120 til 230');
+    const b = hmBest(who), um = n != null && b && b.max === n ? { tegund: b.type, dags: b.date } : null;
+    if (n != null && !confirm(`${who.profile.name} fær glugga sem lokar appinu þar til staðfest er að ${n} sé komið í Polar Flow. Senda?`)) return;
+    try { await sky.askMaxHr(who.id, n, um); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
+    who.hrAsk = n; who.hrAskOf = um; toast(n != null ? 'Beiðni send' : 'Hætt við beiðnina'); return render(); }
   if (act === 'setpulssjalf') { const who = ST.athletes.find(x => x.id === t.dataset.id), on = !who.pulsSjalf;
     if (on && !confirm(`${who.profile.name} sér þá púlsgögnin sín í appinu, óháð rofanum „Sýna iðkendum“. Aðeins fyrir fullorðna. Halda áfram?`)) return;
     try { await sky.setPulsSjalf(who.id, on); } catch (e) { return toast('Tókst ekki. Reyndu aftur.'); }
@@ -3216,4 +3257,4 @@ document.addEventListener('visibilitychange', autoTick); setInterval(autoTick, 3
   check(); document.addEventListener('visibilitychange', check); setInterval(check, 180000);
 })();
 
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__hle = { follow, hleSpans, iHlei, hleLok, dayItems }; window.__gt = { maxVant, mxSvarad, ntFresh, cur: () => S }; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft, autoDlg, persist, condF, condFill, condRes, condMark }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__hle = { follow, hleSpans, iHlei, hleLok, dayItems }; window.__gt = { maxVant, mxSvarad, ntFresh, hrSes, hrKind, hmBest, cur: () => S }; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft, autoDlg, persist, condF, condFill, condRes, condMark }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
