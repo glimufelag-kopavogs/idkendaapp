@@ -610,3 +610,14 @@ body.nomedia label:has(> input[data-media]), body.nomedia label:has(> input[data
 .hrd { font-weight: 800; font-size: .8rem; } .hrd.ok { color: var(--ok); } .hrd.bad { color: var(--cond); }
 .hrt th, .hrt td, table.plan.hrt td:last-child, table.plan.hrt th:last-child { text-align: center; font-variant-numeric: tabular-nums; color: var(--ink); } .hrt th:first-child, .hrt td:first-child { text-align: left; }
 .hrlist li { padding: 10px 0; }
+
+/* Þolklukkan einfaldari og með stærra letri (22.12.2026): sama stærð og á teygjuklukkunni */
+.ctbox { padding: 18px 14px 10px; }
+.ctbox .ctphase { font-size: 1.3rem; font-weight: 800; letter-spacing: .04em; }
+.ctbox .cttime { font-size: min(6.4rem, 26vw); letter-spacing: -.03em; }
+.ctbox .ctlota { font-size: 1.2rem; font-weight: 800; line-height: 1.2; }
+.ctbox .ctnext { font-size: 1rem; }
+.ctbox .ctbar { height: 6px; border-radius: 3px; margin: 12px 0 10px; }
+.ctbox[data-k=work] .linkbtn { color: #fff; }
+.ctbox.tg .ctlota { font-size: 1.45rem; }
+.ctbox .cttime.long, .ctbox.tg .cttime.long { font-size: min(6rem, 24vw); }

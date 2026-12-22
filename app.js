@@ -562,8 +562,19 @@ function ctMain(d) {
   else if ((m = main.match(R('^(\\d+)\\s*(?:sett\\s*)?×\\s*(\\d+)\\s*×\\s*(' + CT_T + ')\\s*(?:allt út\\s*)?/\\s*(' + CT_T + ')')))) { const S = +m[1]; for (let i = 1; i <= S; i++) { reps(+m[2], ctSec(m[3]), ctSec(m[4]), i, S); if (i < S) out.push({ t: setRest, k: 'rest', l: 'Hvíld milli setta', lota: `Næst: sett ${i + 1} af ${S}` }); } }
   else if ((m = main.match(R('^(\\d+)\\s*×\\s*(' + CT_T + ')\\s*(?:allt út\\s*)?/\\s*(' + CT_T + ')')))) reps(+m[1], ctSec(m[2]), ctSec(m[3]));
   else if ((m = main.match(/^(\d+) mín jafnt álag/))) work(+m[1] * 60, 'Jafnt álag');
-  const sum = out.reduce((a, x) => a + x.t, 0);
-  return out.length && out.every(x => x.t > 0) && (/^um /.test(d.mainTime || '') ? Math.abs(sum - ctSec(d.mainTime.slice(3))) <= 60 : sum === ctSec(d.mainTime)) ? out.map(x => ({ ...x, part: 'Aðalhluti' })) : null;
+  const um = /^um /.test(d.mainTime || ''), mt = ctSec(um ? d.mainTime.slice(3) : d.mainTime), rett = () => { const sum = out.reduce((a, x) => a + x.t, 0); return out.length && out.every(x => x.t > 0) && (um ? Math.abs(sum - mt) <= 60 : sum === mt); };
+  if (!rett()) {   // samsettur aðalhluti (22.12.2026): kaflar aðskildir með „ · “, t.d. „3 × 6 sek allt út / 2 mín hvíld · 8 mín rólegt · 1 × 30 sek allt út“ eða „20 mín jafnt · RPM 50–55“
+    out.length = 0; const auka = [];
+    for (const kafli of main.split(' · ').map(x => x.trim())) { let q;
+      if ((q = kafli.match(R('^(\\d+)\\s*×\\s*(' + CT_T + ')\\s*(?:allt út\\s*)?(?:/\\s*(' + CT_T + '))?')))) { const n = +q[1], r = q[3] ? ctSec(q[3]) : 0; if (n > 1 && !r) { out.length = 0; break; }
+        for (let i = 1; i <= n; i++) { work(ctSec(q[2]), n > 1 ? `Lota ${i} af ${n}` : kafli.replace(/^1\s*×\s*/, '')); if (i < n) out.push({ t: r, k: 'rest', l: 'Hvíld', lota: `Næst: lota ${i + 1} af ${n}` }); } }
+      else if ((q = kafli.match(/^(\d+) mín (rólegt|jafnt|létt)/))) out.push({ t: +q[1] * 60, k: 'steady', l: q[2] === 'jafnt' ? 'Jafnt álag' : q[2] === 'létt' ? 'Létt' : 'Rólegt', lota: '' });
+      else if (R(CT_T).test(kafli) || /×/.test(kafli)) { out.length = 0; break; }   // tími sem klukkan skilur ekki: engin ágiskun
+      else auka.push(kafli); }
+    if (out.length === 1) out[0].lota = auka.join(' · ');
+  }
+  if (!rett()) { out.length = 0; if (mt > 0) out.push({ t: mt, k: 'steady', l: 'Aðalhluti', lota: '' }); }   // allar þolæfingar fá klukku (ósk Eiðs 22.12.2026): skiljist loturnar ekki telur hún niður aðalhlutann í heild
+  return out.length ? out.map(x => ({ ...x, part: 'Aðalhluti' })) : null;
 }
 function ctSide(C, rx, part, k) {     // upphitun og lok úr töflu prógrammsins; skipt í skref þegar þau stemma við tímann
   const row = (C.info || []).flatMap(b => b.rows || []).find(r => rx.test(r[0] || '')); const tot = row ? ctSec(row[2]) : null; if (!tot) return [];
@@ -606,10 +617,10 @@ function ctTick() {
   const nx = CT.segs[i + 1], tot = CT.segs.reduce((a, x) => a + x.t, 0), gone = tot - CT.segs.slice(i).reduce((a, x) => a + x.t, 0) + (seg ? seg.t - left : 0);
   box.dataset.k = seg ? seg.k : 'done';
   box.querySelector('.ctphase').textContent = seg ? seg.l : 'Búið';
-  box.querySelector('.cttime').textContent = seg ? ctClock(left) : '0:00';
+  box.querySelector('.cttime').textContent = seg ? ctClock(left) : '0:00'; box.querySelector('.cttime').classList.toggle('long', !!seg && left > 599);   // 10 mín eða meira: fimm stafir, aðeins minna letur svo talan rúmist
   const tg = /^tg\|/.test(CT.id); if (tg) box.querySelector('.ctsr').textContent = seg ? seg.sr : '';
   box.querySelector('.ctlota').textContent = seg ? seg.lota || '' : 'Vel gert. Skráðu æfinguna hér fyrir neðan.';
-  box.querySelector('.ctnext').textContent = seg && tg ? [seg.nx, `${ctClock(tot - gone)} eftir`].filter(Boolean).join(' · ') : seg ? (nx ? `Næst: ${nx.l.toLowerCase()} ${ctClock(nx.t)}` : 'Síðasti kaflinn') + ` · ${ctClock(tot - gone)} eftir af æfingunni` : '';
+  box.querySelector('.ctnext').textContent = seg && tg ? [seg.nx, `${ctClock(tot - gone)} eftir`].filter(Boolean).join(' · ') : seg ? (nx ? `Næst: ${nx.l.toLowerCase()} ${ctClock(nx.t)}` : 'Síðasti kaflinn') + ` · ${ctClock(tot - gone)} eftir` : '';
   const pb = box.querySelector('[data-act=ctpause]'), sb = box.querySelector('[data-act=ctskip]'), eb = box.querySelector('[data-act=ctend]');   // hnapparnir uppfærðir á staðnum: spjaldið er ekki teiknað upp á nýtt, svo það sem er komið í skráningarreitina helst
   if (!seg) { pb?.remove(); sb?.remove(); box.querySelector('[data-act=ctback]')?.remove(); if (eb) eb.textContent = 'Loka klukku'; } else { if (pb) pb.textContent = CT.pause ? 'Halda áfram' : 'Hlé'; if (sb && !tg) sb.textContent = seg.part === 'Byrjun' || seg.part === 'Upphitun' ? 'Beint í aðalhluta' : 'Næsti kafli'; }
   box.querySelector('.ctbar i').style.width = (100 * gone / tot).toFixed(1) + '%';
@@ -630,11 +641,12 @@ function condTimer(C, d) {
     <div class="row" style="gap:8px;margin-top:12px">${CT.done ? '' : `<button class="btn" data-act="ctback" aria-label="Til baka">‹</button><button class="btn" data-act="ctpause" style="flex:1">${CT.pause ? 'Halda áfram' : 'Hlé'}</button><button class="btn" data-act="ctskip" aria-label="Áfram">›</button>`}</div>
     <button class="linkbtn" data-act="ctend" style="margin-top:8px">${CT.done ? 'Loka klukku' : 'Hætta'}</button></div>`;
   const sum = p => segs.filter(x => x.part === p).reduce((a, x) => a + x.t, 0), parts = ['Upphitun', 'Aðalhluti', 'Lok'].filter(sum).map(p => `${p.toLowerCase()} ${ctClock(sum(p))}`).join(' · ');
-  if (CT?.id !== d.id) return `<div class="ctstart"><button class="btn primary block" data-act="ctgo" data-id="${esc(d.id)}">Ræsa klukku</button><div class="sub" style="margin-top:6px">${esc(parts.charAt(0).toUpperCase() + parts.slice(1))}. Hljóðmerki við hverja lotu. Hafðu símann ólæstan.</div></div>`;
+  if (CT?.id !== d.id) return `<div class="ctstart"><button class="btn primary block" data-act="ctgo" data-id="${esc(d.id)}">Ræsa klukku</button><div class="sub" style="margin-top:6px">${esc(parts.charAt(0).toUpperCase() + parts.slice(1))}. Hljóðmerki við hverja lotu.</div></div>`;
   const warm = !CT.done && CT.segs[ctPos().i]?.part !== 'Aðalhluti' && CT.segs[ctPos().i]?.part !== 'Lok';
   return `<div class="ctbox" id="ctbox" data-id="${esc(d.id)}" data-k="ready" role="timer" aria-live="off">
     <div class="ctphase"></div><div class="cttime">0:00</div><div class="ctlota"></div><div class="ctbar"><i></i></div><div class="ctnext"></div>
-    <div class="row" style="gap:8px;margin-top:12px">${CT.done ? '' : `<button class="btn small" data-act="ctpause" style="flex:1">${CT.pause ? 'Halda áfram' : 'Hlé'}</button><button class="btn small" data-act="ctskip" style="flex:1">${d.tg ? 'Áfram' : warm ? 'Beint í aðalhluta' : 'Næsti kafli'}</button>`}<button class="btn small" data-act="ctend" style="flex:1">${CT.done ? 'Loka klukku' : 'Hætta'}</button></div></div>`;
+    <div class="row" style="gap:8px;margin-top:14px">${CT.done ? '' : `<button class="btn" data-act="ctpause" style="flex:1">${CT.pause ? 'Halda áfram' : 'Hlé'}</button><button class="btn" data-act="ctskip" style="flex:1">${warm ? 'Beint í aðalhluta' : 'Næsti kafli'}</button>`}</div>
+    <button class="linkbtn" data-act="ctend" style="margin-top:8px">${CT.done ? 'Loka klukku' : 'Hætta'}</button></div>`;
 }
 function condPanel(C, id) {          // felligluggi: æfingin sem var valin og skráning á henni
   const d = condDays(C).find(x => x.id === id), F = condF(d);
