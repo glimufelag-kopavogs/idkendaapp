@@ -57,6 +57,7 @@ export async function setTarget(st, id) {
 export async function setElite(id, on) { ok(await (await client()).rpc('setja_afrek', { p_id: id, p_afrek: on })); }   // Afrekshópur, aukahópur við hlið aldurshópsins
 export async function setExtra(id, name, on) { ok(await (await client()).rpc('setja_aukahop', { p_id: id, p_heiti: name, p_i: on })); }   // aukahópur með eigin heiti
 export async function setPulsOl(id, on) { ok(await (await client()).rpc('setja_puls_ol', { p_id: id, p_a: on })); }   // iðkandi með púlsól: handvirki púlsreiturinn hverfur
+export async function setPulsSjalf(id, on) { ok(await (await client()).rpc('setja_puls_sjalfur', { p_id: id, p_a: on })); }   // fullorðinn: sér eigin púls óháð rofanum
 export async function setPulsSyn(on) { ok(await (await client()).rpc('setja_puls_synilegt', { p_a: on })); }      // mega iðkendur sjá púlsgögnin sín?
 export async function pulsStatus() { return ok(await (await client()).rpc('puls_stada')); }
 export async function setGroup(id, group) { ok(await (await client()).rpc('setja_hop', { p_id: id, p_hopur: group })); }
@@ -143,7 +144,7 @@ export async function pull() {
   const athletes = rows.sort((a, b) => a.nafn.localeCompare(b.nafn, 'is')).map(r => {
     const { _orig, ...plan } = r.plan || EMPTY_PLAN;
     return { id: r.id, role: r.hlutverk, email: r.netfang, code: r.skraningarkodi || null, linked: !!r.user_id, profile: { name: r.nafn, group: r.hopur, elite: !!r.afrek, extra: r.aukahopar || [], maxes: r.maxes || {} },
-      pulsOl: !!r.puls_ol, hr: puls.filter(h => h.idkandi_id === r.id).map(h => ({ id: h.exercise_id, date: h.dags, start: h.upphaf, type: h.tegund, sport: h.polar_ithrott, sec: h.lengd_s, avg: h.puls_medal, max: h.puls_max, zones: h.svaedi, laps: h.lotur, diff: h.munur })),
+      pulsOl: !!r.puls_ol, pulsSjalf: !!r.puls_sjalfur, hr: puls.filter(h => h.idkandi_id === r.id).map(h => ({ id: h.exercise_id, date: h.dags, start: h.upphaf, type: h.tegund, sport: h.polar_ithrott, sec: h.lengd_s, avg: h.puls_medal, max: h.puls_max, zones: h.svaedi, laps: h.lotur, diff: h.munur })),
       plan, ...(_orig ? { planOrig: _orig } : {}), bjjOwn: r.glima || null, cond: r.threk || null, auka: r.auka || null, bjjDone: r.glimuhak || {}, draft: r.drog || null, checkins: r.stodutekk || [], weekPlan: r.vikuplan || null, condDraft: r.tholdrog || null, reminders: r.aminningar || null, liftTimes: r.lyftitimar || null, attendance: r.maeting || { synced: null, items: [] },
       sessions: lotur.filter(l => l.idkandi_id === r.id).map(l => {
         const s = { ...l.gogn, id: l.id, date: l.dags }, f = fb.get(r.id + '|' + l.id);

@@ -352,7 +352,7 @@ function viewProgram() {
 // a.hr: mælingar iðkandans úr töflunni hjartslattur, ein á æfingu. Þjálfari sér þær alltaf; iðkandi aðeins þegar þjálfari hefur kveikt á sýnileika (ST.puls.synilegt).
 // Tegundir: glimuprof, glima, assault_bike, annad. Lyftingar og teygjur parast við æfingar þegar Polar-skriftan sendir þær tegundir. Lotugreining er aðeins í glímuprófi.
 const HR_T = { glimuprof: 'Glímupróf', glima: 'Glíma', assault_bike: 'Assault bike', box: 'Box', lyftingar: 'Lyftingar', teygjur: 'Teygjur', annad: 'Annað' }, hrT = t => HR_T[t] || 'Annað';
-const hrOn = () => !!ST.cloud && (!!ST.puls?.synilegt || (ST.role === 'thjalfari' && !acting()));
+const hrOn = () => !!ST.cloud && (!!ST.puls?.synilegt || !!cur().pulsSjalf || (ST.role === 'thjalfari' && !acting()));   // pulsSjalf: fullorðinn iðkandi sér sinn púls þótt rofinn sé af
 const hrMin = s => s == null ? '' : s >= 3600 ? `${Math.floor(s / 3600)} klst. ${Math.round(s % 3600 / 60)} mín.` : `${Math.max(1, Math.round(s / 60))} mín.`;
 const hrZones = h => { const Z = h.zones; if (!Z || Z.length !== 5 || !Z.some(Boolean)) return ''; const mx = Math.max(...Z);
   return `<div class="hrz" role="img" aria-label="Mínútur í púlssvæðum 1 til 5: ${Z.map(z => Math.round(z / 60)).join(', ')}">${Z.map((z, i) => `<span><i class="z${i + 1}" style="height:${Math.round(4 + 30 * z / mx)}px"></i><b>${Math.round(z / 60)}</b><em>S${i + 1}</em></span>`).join('')}</div><div class="sub hrcap">Mínútur í hverju púlssvæði</div>`; };
@@ -2320,7 +2320,7 @@ function athleteAdmin(a) {            // stillingar iðkanda: aðeins í skýinu
       <input class="text" id="pausenote" placeholder="Ástæða, t.d. olnbogi (má sleppa)" aria-label="Ástæða hlés" autocomplete="off" style="margin-top:8px;height:44px">
       <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="btn small" data-act="setpause" data-id="${esc(a.id)}">Setja í hlé til dagsins</button>
       <button class="btn small" data-act="setpause" data-opid="1" data-id="${esc(a.id)}">Hlé þar til iðkandinn opnar</button></div>`}</div>`; })() : ''}
-    ${ST.cloud ? (r => `<div class="card"><h2>Púlsól</h2><div class="sub">Iðkandi með púlsól slær ekki inn púls sjálfur. Mælingin kemur úr Polar.</div><div class="chips" style="margin-top:10px"><button class="chip" data-act="setpulsol" data-id="${esc(a.id)}" aria-pressed="${!!r?.pulsOl}">Með púlsól${r?.pulsOl ? ' ✓' : ''}</button></div></div>`)(ST.athletes.find(q => q.id === a.id)) : ''}
+    ${ST.cloud ? (r => `<div class="card"><h2>Púlsól</h2><div class="sub">Iðkandi með púlsól slær ekki inn púls sjálfur. Mælingin kemur úr Polar.</div><div class="chips" style="margin-top:10px"><button class="chip" data-act="setpulsol" data-id="${esc(a.id)}" aria-pressed="${!!r?.pulsOl}">Með púlsól${r?.pulsOl ? ' ✓' : ''}</button><button class="chip" data-act="setpulssjalf" data-id="${esc(a.id)}" aria-pressed="${!!r?.pulsSjalf}">Sér eigin púls${r?.pulsSjalf ? ' ✓' : ''}</button></div><div class="sub" style="margin-top:8px">„Sér eigin púls“ er aðeins fyrir fullorðna, sem þurfa ekki samþykki forráðamanna. Þeir sjá púlsinn sinn þótt rofinn „Sýna iðkendum“ sé af.</div></div>`)(ST.athletes.find(q => q.id === a.id)) : ''}
     ${ST.cloud ? `<div class="card"><h2>Hópur</h2><div class="sub">Aðeins þjálfari sér í hvaða hópi iðkandinn er.</div>
       <div class="chips" role="group" aria-label="Hópur iðkanda" style="margin-top:10px">${GROUPS().map(x => `<button class="chip" data-act="setgroup" data-id="${esc(a.id)}" data-v="${esc(x)}" aria-pressed="${x === a.group}">${esc(x)}</button>`).join('')}</div>
       ${ST.cloud ? `<div class="sub" style="margin-top:12px">Aukahópar: iðkandinn er áfram í aldurshópnum sínum.</div>
@@ -2725,6 +2725,10 @@ document.addEventListener('click', async ev => {
     try { await sky.setPlan(who.id, who.planOrig ? { ...plan, _orig: who.planOrig } : plan, null); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
     who.plan = plan; who.draft = null; toast(act === 'setpause' ? 'Lyftingar settar í hlé' : 'Hléi aflétt');
   }
+  if (act === 'setpulssjalf') { const who = ST.athletes.find(x => x.id === t.dataset.id), on = !who.pulsSjalf;
+    if (on && !confirm(`${who.profile.name} sér þá púlsgögnin sín í appinu, óháð rofanum „Sýna iðkendum“. Aðeins fyrir fullorðna. Halda áfram?`)) return;
+    try { await sky.setPulsSjalf(who.id, on); } catch (e) { return toast('Tókst ekki. Reyndu aftur.'); }
+    who.pulsSjalf = on; toast(on ? 'Sér nú eigin púls' : 'Sér ekki lengur eigin púls'); return render(); }
   if (act === 'setpulsol') { const who = ST.athletes.find(x => x.id === t.dataset.id), on = !who.pulsOl;
     try { await sky.setPulsOl(who.id, on); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
     who.pulsOl = on; toast(on ? 'Skráð með púlsól' : 'Púlsól tekin af'); }
