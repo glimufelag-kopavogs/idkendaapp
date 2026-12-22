@@ -621,3 +621,8 @@ body.nomedia label:has(> input[data-media]), body.nomedia label:has(> input[data
 .ctbox[data-k=work] .linkbtn { color: #fff; }
 .ctbox.tg .ctlota { font-size: 1.45rem; }
 .ctbox .cttime.long, .ctbox.tg .cttime.long { font-size: min(6rem, 24vw); }
+
+/* Gluggi fyrir max-myndbönd (22.12.2026): tveir jafnstórir valkostir undir hverri lyftu */
+.mxrow.gate { flex-wrap: wrap; }
+.mxval { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.mxval .btn { min-height: 46px; display: flex; align-items: center; justify-content: center; font-size: .95rem; cursor: pointer; }

@@ -172,27 +172,42 @@ function maxVant() {                 // allar max-lyftur með stöðu myndbands;
   for (const s of L) for (const e of s.entries || []) { if (!mxLift(e)) continue;
     const kg = +e.sets[0].kg, k = [s.title, e.name, kg].join('|'); if (seen.has(k)) continue; seen.add(k);
     const vids = L.filter(q => q.title === s.title && q.entries?.some(z => z.name === e.name && mxLift(z) && +z.sets[0].kg === kg)).flatMap(q => uppVid(q, e.name));
-    const st = vids.map(mxSt), best = ['ok', 'leid', 'wait', 'fail', 'no'].find(x => st.includes(x)) || 'none';
+    const gl = !vids.length && L.some(q => q.title === s.title && q.upp?.[e.name]?.g);   // iðkandinn svaraði „Tók ekki upp myndband“
+    const st = vids.map(mxSt), best = ['ok', 'leid', 'wait', 'fail', 'no'].find(x => st.includes(x)) || (gl ? 'gl' : 'none');
     out.push({ sid: s.id, title: s.title, ex: e.name, kg, date: s.date, st: best, m: vids[st.indexOf(best)] || null }); }
   return out;
 }
 const mxOn = () => MAXVID && fid('upptokur') && (acting() || ST.role !== 'thjalfari') && (!MAXVID_EKKI.includes(cur().id) || !!localStorage.getItem('gfk-maxvid-profa'));
 const mxDone = x => x.st === 'ok' || x.st === 'leid';
+const mxSvarad = x => mxDone(x) || x.st === 'gl' || x.st === 'wait';   // búið að svara: myndband komið eða á leiðinni, eða „tók ekki upp“
+// Gluggi eins og heilsutékkið (ósk Eiðs 22.12.2026): appið opnast ekki fyrr en hver max-lyfta er komin með myndband eða svarið „Tók ekki upp myndband“. Gildir um alla sem hafa skráð max-próf.
+function maxGate() {
+  if (!mxOn() || (acting() && ui.mxLater)) return '';
+  const A = maxVant(), open = new Set(A.filter(x => !mxSvarad(x)).map(x => x.title)), L = A.filter(x => open.has(x.title)); if (!L.length) return '';
+  const n = L.filter(x => !mxSvarad(x)).length;
+  return head('Max-myndbönd', 'Svaraðu til að halda áfram') + (acting() ? `<div class="note coach" style="margin:0 0 12px">Svona birtist þetta hjá <b>${esc(cur().profile.name)}</b> þegar appið er opnað.</div>` : '') + `<div class="card" id="maxgate"><h2>Max-myndböndin vantar</h2>
+    <div class="sub">Flott að þú kláraðir max-prófið! Settu inn myndband af hverri lyftu svo við getum farið yfir tæknina með þér.</div>
+    <div class="mxlist">${L.map(x => `<div class="mxrow gate"><span class="grow"><b>${esc(x.ex)}</b><br><span class="sub">${esc(fmt(x.kg))} kg · ${+x.date.slice(8)}.${+x.date.slice(5, 7)}.</span></span>
+      ${mxDone(x) ? '<span class="mxok">✓ Komið</span>' : x.st === 'wait' ? '<span class="mxok">✓ Hleðst upp</span>' : x.st === 'gl' ? '<span class="sub">Tók ekki upp</span>' : acting() ? '<span class="sub chg">Ósvarað</span>' : `<span class="mxval">${x.st === 'fail' ? '<span class="sub chg">Fór ekki upp</span>' : ''}<label class="btn small primary">${x.st === 'fail' ? 'Reyna aftur' : 'Hlaða inn myndbandi'}${uppInput(x.sid, x.ex)}</label>
+        <button class="btn small" data-act="mxno" data-id="${esc(x.sid)}" data-ex="${esc(x.ex)}">Tók ekki upp myndband</button></span>`}</div>`).join('')}</div>
+    ${acting() ? '<button class="btn primary block" style="margin-top:14px" data-act="mxlater">Halda áfram</button>' : `<div class="sub" style="margin-top:12px">Appið opnast þegar þú hefur svarað${n > 1 ? ' öllum ' + n : ''}.</div>`}</div>`;
+}
 function maxCard() {
   if (!mxOn()) return '';
-  const A = maxVant(), open = new Set(A.filter(x => !mxDone(x)).map(x => x.title)), L = A.filter(x => open.has(x.title)); if (!L.length) return '';
+  const A = maxVant(), open = new Set(A.filter(x => !mxDone(x) && x.st !== 'gl').map(x => x.title)), L = A.filter(x => open.has(x.title)); if (!L.length) return '';
   const btn = (x, t) => `<label class="btn small primary">${t}${uppInput(x.sid, x.ex)}</label>`;
   return `<div class="card" id="maxvid"><h2>Max-myndböndin vantar</h2>
     <div class="sub">Flott að þú kláraðir max-prófið! Settu inn myndband af hverri lyftu svo við getum farið yfir tæknina með þér.</div>
     <div class="mxlist">${L.map(x => `<div class="mxrow"><span class="grow"><b>${esc(x.ex)}</b><br><span class="sub">${esc(fmt(x.kg))} kg · ${+x.date.slice(8)}.${+x.date.slice(5, 7)}.</span></span>
-      ${mxDone(x) ? '<span class="mxok">✓ Komið</span>' : x.st === 'wait' ? `<span class="sub">${uppState(x.m, true)}</span>` : x.st === 'fail' ? `<span class="mxfail"><span class="sub chg">Fór ekki upp</span>${btn(x, 'Reyna aftur')}</span>` : btn(x, 'Hlaða inn myndbandi')}</div>`).join('')}</div></div>`;
+      ${mxDone(x) ? '<span class="mxok">✓ Komið</span>' : x.st === 'gl' ? '<span class="sub">Tók ekki upp</span>' : x.st === 'wait' ? `<span class="sub">${uppState(x.m, true)}</span>` : x.st === 'fail' ? `<span class="mxfail"><span class="sub chg">Fór ekki upp</span>${btn(x, 'Reyna aftur')}</span>` : btn(x, 'Hlaða inn myndbandi')}</div>`).join('')}</div></div>`;
 }
 let mxT = null;
 function mxTick() {                  // á meðan myndband hleðst upp: staðan uppfærist án þess að síðan teiknist öll upp á nýtt
   clearTimeout(mxT); if (!$('#maxvid')) return;
   const W = maxVant().filter(x => x.st === 'wait'); if (!W.length) return;
   Promise.all(W.map(async x => { let b = null; try { b = await mediaGet(x.m.id); } catch (e) {} if (!b) mxNo.add(x.m.id); })).then(() => { mxT = setTimeout(() => {
-    const el = $('#maxvid'); if (!el) return; const h = maxCard();
+    const el = $('#maxvid'); if (!el) return; if (maxGate()) return render();   // skráin fannst hvorki í tækinu né á leiðinni: glugginn tekur við
+    const h = maxCard();
     if (!h) { toast('Myndböndin eru komin 💪'); return render(); }
     el.outerHTML = h; mxTick(); }, 2500); });
 }
@@ -336,7 +351,7 @@ function viewProgram() {
 // ---------- Hjartsláttur úr Polar (22.12.2026) ----------
 // a.hr: mælingar iðkandans úr töflunni hjartslattur, ein á æfingu. Þjálfari sér þær alltaf; iðkandi aðeins þegar þjálfari hefur kveikt á sýnileika (ST.puls.synilegt).
 // Tegundir: glimuprof, glima, assault_bike, annad. Lyftingar og teygjur parast við æfingar þegar Polar-skriftan sendir þær tegundir. Lotugreining er aðeins í glímuprófi.
-const HR_T = { glimuprof: 'Glímupróf', glima: 'Glíma', assault_bike: 'Assault bike', lyftingar: 'Lyftingar', teygjur: 'Teygjur', annad: 'Annað' }, hrT = t => HR_T[t] || 'Annað';
+const HR_T = { glimuprof: 'Glímupróf', glima: 'Glíma', assault_bike: 'Assault bike', box: 'Box', lyftingar: 'Lyftingar', teygjur: 'Teygjur', annad: 'Annað' }, hrT = t => HR_T[t] || 'Annað';
 const hrOn = () => !!ST.cloud && (!!ST.puls?.synilegt || (ST.role === 'thjalfari' && !acting()));
 const hrMin = s => s == null ? '' : s >= 3600 ? `${Math.floor(s / 3600)} klst. ${Math.round(s % 3600 / 60)} mín.` : `${Math.max(1, Math.round(s / 60))} mín.`;
 const hrZones = h => { const Z = h.zones; if (!Z || Z.length !== 5 || !Z.some(Boolean)) return ''; const mx = Math.max(...Z);
@@ -2165,6 +2180,14 @@ function coachCard() {
         : `<button class="btn primary block" data-act="grtoggle" data-id="${esc(s.id)}" style="margin:8px 0 10px">Horfa · ${n} ${n === 1 ? 'myndband' : 'myndbönd'}</button>`)(s.media.filter(m => s.gr[m.id]).length) : ''}
       <div class="row between"><button class="linkbtn" data-act="fbopen" data-id="${esc(s.id)}">${esc(s.skipped ? 'Komst ekki á æfingu' : s.title || 'Æfing')} · ${dstr(s.date).replace(/\.$/, '')} ›</button>${acting() ? '' : `<button class="btn small" data-act="fbread" data-id="${esc(s.id)}">${grHas(s) ? 'Búinn að horfa' : 'Lesið'}</button>`}</div></div>`).join('');
 }
+const ntMine = () => { const a = cur(); return (NT?.list || []).filter(n => !n.fjarlaegd && ntHit(n, a.id, a.profile.group, a.profile.elite, a.profile.extra)); };
+const ntFresh = () => { const a = cur(); return ntMine().filter(n => !isFocus(n) && !ntRead(n, a.id)); };
+// Ólesin tilkynning birtist eins og heilsutékkið (ósk Eiðs 22.12.2026): appið opnast ekki fyrr en iðkandinn hefur merkt hana lesna.
+function ntGate(n, k) {
+  return head('Tilkynning', 'Frá þjálfaranum þínum') + (acting() ? `<div class="note coach" style="margin:0 0 12px">Svona birtist tilkynningin hjá <b>${esc(cur().profile.name)}</b> þegar appið er opnað.</div>` : '') + `<div class="card notice"><div class="row between"><h2>${esc(n.titill)}</h2><span class="sub">${n.idkandi_id ? 'Til þín · ' : ''}${ntDate(n.stofnad)}</span></div>${ntBody(n)}
+    ${acting() ? '<button class="btn primary block" style="margin-top:16px" data-act="ntlater">Halda áfram</button>' : `<button class="btn primary block" style="margin-top:16px" data-act="ntread" data-id="${esc(n.id)}">Lesið</button>`}</div>
+    <div class="sub" style="text-align:center">${k > 1 ? `Tilkynning 1 af ${k}. ` : ''}${acting() ? 'Iðkandinn merkir sjálfur „Lesið“.' : 'Appið opnast þegar þú hefur lesið. Geymist undir „Ég“.'}</div>`;
+}
 function noticeCard(part) {            // iðkandi: fókus vikunnar og ólesnar tilkynningar efst á Prógröm ('new'); eldri í lista undir „Ég“ ('old')
   const a = cur(), all = (NT?.list || []).filter(n => !n.fjarlaegd && ntHit(n, a.id, a.profile.group, a.profile.elite, a.profile.extra));
   const fk = all.find(n => isFocus(n) && Date.now() - new Date(n.stofnad) < 8 * 864e5), list = all.filter(n => n !== fk);   // listinn er nýjast fyrst
@@ -2413,6 +2436,9 @@ function render() {
   if (ui.bwAsk) { const x = !coach && !acting() ? S.sessions.find(q => q.id === ui.bwAsk) : null; if (x && bwDay(x.dayId)) { $('#view').innerHTML = bwGate(x); $('#tabs').innerHTML = ''; return; } ui.bwAsk = null; }
   if (ui.uppAsk) { const x = !coach && !acting() ? S.sessions.find(q => q.id === ui.uppAsk) : null; if (x && uppMissing(x).length) { $('#view').innerHTML = uppGate(x); $('#tabs').innerHTML = ''; return; } ui.uppAsk = null; }
   if (!coach && !ST.gate && !ui.fbLater && !draftLive(S.draft) && !CT && !cmLive(ui.condMedia)) { const L = fbNew(); if (L.length) { $('#view').innerHTML = fbGate(L[0], L.length); $('#tabs').innerHTML = ''; hydrateGr(); return; } }
+  if (!coach && !ST.gate && !draftLive(S.draft) && !CT && !cmLive(ui.condMedia)) {   // max-myndbönd og ólesnar tilkynningar: þarf að svara áður en appið opnast, en aldrei ofan í æfingu sem er í gangi
+    const m = maxGate(); if (m) { $('#view').innerHTML = m; $('#tabs').innerHTML = ''; return; }
+    const N = ST.cloud && !(acting() && ui.ntLater) ? ntFresh() : []; if (N.length) { $('#view').innerHTML = ntGate(N[0], N.length); $('#tabs').innerHTML = ''; return; } }
   $('#view').innerHTML = (acting() ? `<div class="note coach" style="margin:0 0 12px">Þú sérð appið eins og <b>${esc(cur().profile.name)}</b> sér það. Það sem þú skráir vistast á þann iðkanda. Ýttu á „Hætta“ neðst til að fara til baka.</div>` : '') + (!coach && tab === 'program' ? coachCard() : '') + (!coach && ST.cloud && tab === 'program' ? noticeCard('new') : '') + (!coach && tab === 'program' ? maxCard() : '') + VIEWS[tab]() + openBar(coach);
   if (ST.cloud && NT === undefined) loadNT();
   if (coach && ST.cloud && ui.changes === undefined) { ui.changes = null; sky.changes().then(x => { ui.changes = x; if (S.mode === 'coach') render(); }).catch(() => { ui.changes = []; }); }
@@ -2646,6 +2672,10 @@ document.addEventListener('click', async ev => {
   if (act === 'uppgl' || act === 'uppglall') { const x = S.sessions.find(q => q.id === t.dataset.id); if (!x?.upp) return;
     for (const n of act === 'uppgl' ? [t.dataset.ex] : uppMissing(x)) if (x.upp[n] && !uppVid(x, n).length) x.upp[n].g = true;
     if (!uppMissing(x).length && ui.uppAsk) { ui.uppAsk = null; toast('Skráð'); window.scrollTo(0, 0); } persist(); return render(); }
+  if (act === 'mxno') { const x = S.sessions.find(q => q.id === t.dataset.id), n = t.dataset.ex; if (!x || acting() || uppVid(x, n).length) return render();   // „Tók ekki upp myndband“: geymt á æfingunni svo þjálfarinn sjái svarið
+    x.upp = { ...(x.upp || {}), [n]: { ...(x.upp?.[n] || { t: 'greining' }), g: true } }; persist(); if (!maxGate()) { toast('Skráð'); window.scrollTo(0, 0); } return render(); }
+  if (act === 'mxlater') { ui.mxLater = true; window.scrollTo(0, 0); return render(); }
+  if (act === 'ntlater') { ui.ntLater = true; window.scrollTo(0, 0); return render(); }
   if (act === 'upretry') { if (!ST.cloud) return; toast('Reyni aftur…'); sky.retryMedia(ST).then(n => { toast(n ? 'Myndbandið fór ekki upp. Athugaðu netið og reyndu aftur.' : 'Myndbandið er komið upp'); render(); }).catch(() => toast('Tókst ekki. Reyndu aftur.')); return; }
   if (act === 'planedit') { ui.planEdit = structuredClone(S.plan); ui.planWeek = Math.max(0, S.plan.weeks.findIndex(w => w.days.some(x => x.id === nextDay()?.id))); }
   if (act === 'pecancel') ui.planEdit = null;
@@ -3094,7 +3124,8 @@ document.addEventListener('change', async ev => {
       try { await mediaPut(id, f); (x.media ||= []).push({ id, kind: 'video', name: f.name, ex: name, ...big(f) }); if (x.upp?.[name]) delete x.upp[name].g; }
       catch (e) { toast('Tókst ekki að vista myndbandið. Reyndu aftur.'); }
     }
-    t.value = ''; if (ui.uppAsk && !uppMissing(x).length) { ui.uppAsk = null; toast('Myndband komið 💪'); window.scrollTo(0, 0); }
+    t.value = ''; if (k && document.getElementById('maxgate') && !maxGate()) { toast('Myndband komið 💪'); window.scrollTo(0, 0); }
+    if (ui.uppAsk && !uppMissing(x).length) { ui.uppAsk = null; toast('Myndband komið 💪'); window.scrollTo(0, 0); }
     persist(); return render();
   }
   if (!('media' in t.dataset) || !t.files.length) return;
@@ -3181,4 +3212,4 @@ document.addEventListener('visibilitychange', autoTick); setInterval(autoTick, 3
   check(); document.addEventListener('visibilitychange', check); setInterval(check, 180000);
 })();
 
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__hle = { follow, hleSpans, iHlei, hleLok, dayItems }; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft, autoDlg, persist, condF, condFill, condRes, condMark }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__hle = { follow, hleSpans, iHlei, hleLok, dayItems }; window.__gt = { maxVant, mxSvarad, ntFresh, cur: () => S }; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft, autoDlg, persist, condF, condFill, condRes, condMark }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
