@@ -592,3 +592,8 @@ body.nomedia label:has(> input[data-media]), body.nomedia label:has(> input[data
 .gmsp button { border: 0; background: none; color: var(--ink); font: inherit; font-size: .82rem; padding: 7px 7px; border-radius: 999px; opacity: .6; cursor: pointer; }
 .gmsp button[aria-pressed=true] { background: var(--ink); color: var(--paper); opacity: 1; }
 .gmvid { display: block; width: 100%; max-height: 68vh; border-radius: 12px; background: #000; }
+
+/* Snertisvæði (22.12.2026): litlir hringhnappar halda útlitinu en taka við snertingu á um 44 px svæði */
+.xbtn { position: relative; }
+.xbtn::after, .media .x::after { content: ''; position: absolute; inset: -6px; }
+.sslink::after { content: ''; position: absolute; inset: -8px; }

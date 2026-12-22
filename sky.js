@@ -18,7 +18,7 @@ export const setRemoteHandler = fn => { onRemote = fn; };   // dálkar sem voru 
 
 async function client() {
   if (!sb) {
-    const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+    const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/+esm')   // föst útgáfa (22.12.2026): ný útgáfa af safninu kemst ekki í appið óprófuð;
     sb = createClient(SUPABASE_URL, SUPABASE_KEY);
   }
   return sb;
@@ -34,7 +34,7 @@ export async function register(email, password, code) {
   let r = await c.auth.signUp({ email, password });
   if (r.error && /already|registered|exists/i.test(r.error.message)) r = await c.auth.signInWithPassword({ email, password });
   ok(r);
-  if (!r.data.session) throw new Error('Innskráning tókst ekki. Reyndu aftur.');
+  if (!r.data.session) throw new Error('Ekki tókst að skrá þig inn. Ef þú átt þegar aðgang skaltu velja „Skrá inn“ og nota lykilorðið þitt. Annars gæti þurft að staðfesta netfangið: athugaðu tölvupóstinn og reyndu svo aftur.');
   return link(code);
 }
 export async function link(code) { return ok(await (await client()).rpc('tengja_med_koda', { kodi: code })); }   // null = kóði eða netfang passar ekki
@@ -109,10 +109,11 @@ export async function resetLogin(id) { return ok(await (await client()).rpc('end
 export async function signOut() { await (await client()).auth.signOut(); localStorage.removeItem(MODE_KEY); }
 
 // ---------- Sækja ----------
+const RODUN = { idkendur: ['id'], lotur: ['idkandi_id', 'id'], endurgjof: ['idkandi_id', 'lota_id'], midlar_stada: ['midill'] };   // föst röð, svo síðuflettingin sleppi hvorki röð né tvítaki hana
 async function all(table) {            // Supabase skilar mest 1000 röðum í einu
   const c = await client(), rows = [];
   for (let from = 0; ; from += 1000) {
-    const part = ok(await c.from(table).select('*').range(from, from + 999));
+    const part = ok(await (RODUN[table] || []).reduce((q, k) => q.order(k), c.from(table).select('*')).range(from, from + 999));
     rows.push(...part); if (part.length < 1000) return rows;
   }
 }
@@ -276,9 +277,28 @@ export const pending = () => bidur || igangi > 0 || tilraunir > 0;   // er eitth
 export function flush() { if (bidur && sidast) { clearTimeout(timer); run(sidast); } }   // appið fer af skjánum: senda strax það sem beið
 export function retryNow() { if (sidast && tilraunir && !bidur) push(sidast); }
 // Appið kemur aftur á skjáinn: sækja það sem breyttist á netinu á meðan (nýtt prógram, max-tala úr öðru tæki), án þess að endurhlaða.
+// Æfingar iðkandans sem voru skráðar eða lagaðar í öðru tæki (síðustu 60 dagar). Aðeins bætt við og uppfært það sem er ósnert í þessu tæki; engu er eytt.
+async function nyjarLotur(c, me, now) {
+  const fra = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10), rows = ok(await c.from('lotur').select('id,dags,gogn').eq('idkandi_id', myId).gte('dags', fra)), nyt = [];
+  for (const l of rows) {
+    const s = { ...l.gogn, id: l.id, date: l.dags }, i = me.sessions.findIndex(x => x.id === l.id), var_ = synced.lot.get(l.id);
+    if (i < 0 ? var_ != null : now.lot.get(l.id) !== var_ || canon(JSON.parse(var_)) === canon(strip(s))) continue;   // eytt eða breytt hér, eða eins og það var
+    nyt.push([i, s]);
+  }
+  if (!nyt.length) return null;
+  const fb = new Map(ok(await c.from('endurgjof').select('*').eq('idkandi_id', myId).in('lota_id', nyt.map(x => x[1].id))).map(f => [f.lota_id, f]));
+  for (const [i, s] of nyt) {
+    const f = fb.get(s.id); if (f) { s.seen = f.sed; if (f.greining && Object.keys(f.greining).length) s.gr = f.greining; if (f.texti) s.coach = { text: f.texti, date: f.uppfaert.slice(0, 10), read: f.lesid || null }; }
+    if (i < 0) me.sessions.push(s); else me.sessions[i] = s;
+    synced.lot.set(s.id, JSON.stringify(strip(s))); synced.fb.set(myId + '|' + s.id, fbOf(s));
+  }
+  return nyt.some(x => x[0] < 0) ? 'lotur' : 'lotur-lagad';   // nýjar æfingar eða aðeins lagfærðar
+}
 export function refresh(st) {
   if (!synced || !myId || pending()) return;
-  igangi++; running = running.then(async () => { const me = st.athletes.find(a => a.id === myId), got = await reconcile(await client(), me, snapshot(st)); if (got.length) { onRemote(got); push(st); } }).catch(e => console.error(e)).finally(() => { igangi--; });
+  igangi++; running = running.then(async () => { const c = await client(), me = st.athletes.find(a => a.id === myId), got = await reconcile(c, me, snapshot(st));
+    try { const k = await nyjarLotur(c, me, snapshot(st)); if (k) got.push(k); } catch (e) { console.error(e); }
+    if (got.length) { onRemote(got); push(st); } }).catch(e => console.error(e)).finally(() => { igangi--; });
 }
 if (typeof window !== 'undefined') window.addEventListener('online', retryNow);
 
