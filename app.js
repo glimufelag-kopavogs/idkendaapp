@@ -329,9 +329,47 @@ const PROGS = [['lyftingar', 'Lyftingar'], ['conditioning', 'Þolæfingar'], ['g
 function viewProgram() {
   const ALL = auxOf(), TG = ALL.filter(isTeygj), AX = ALL.filter(x => !isTeygj(x)), PK = { lyftingar: 'lyftingar', conditioning: 'thol', glima: 'glima' }, L = [...PROGS.filter(([id]) => fid(PK[id])), ...(TG.length && fid('teygjur') ? [['teygjur', 'Teygjur']] : []), ...AX.map(x => ['auka:' + x.id, x.title])];
   const p = L.some(x => x[0] === ui.prog) ? ui.prog : L[0]?.[0], ax = AX.find(x => 'auka:' + x.id === p);
-  const body = !p ? '<div class="card"><h2>Ekkert prógram í gangi</h2><div class="sub">Þjálfarinn hefur ekki kveikt á prógrömmum fyrir hópinn þinn.</div></div>' : ax ? viewAux(ax) : p === 'teygjur' ? viewTeygjur(TG) : p === 'glima' ? viewBjj() : p === 'conditioning' ? viewCond() : viewToday();
+  const body = !p ? '<div class="card"><h2>Ekkert prógram í gangi</h2><div class="sub">Þjálfarinn hefur ekki kveikt á prógrömmum fyrir hópinn þinn.</div></div>' : ax ? viewAux(ax) : p === 'teygjur' ? viewTeygjur(TG) : p === 'glima' ? viewBjj() : p === 'conditioning' ? viewCond() + hrCard(cur()) : viewToday();
   const PH = fid('lyftingar') && S.plan?.weeks?.length ? pauseOf(S.plan) : null;   // hlé á lyftingum sést líka þegar annað prógram er valið (ósk Eiðs 18.12.2026)
   return `<div class="seg progseg${L.length > 3 ? ' n' + L.length : ''}" role="group" aria-label="Velja prógram">${L.map(([id, l]) => `<button data-act="prog" data-v="${esc(id)}" aria-pressed="${id === p}">${esc(l)}</button>`).join('')}</div>` + (PH && p !== 'lyftingar' ? `<div class="note" style="margin:0 0 14px">${PH.opid ? `<b>${hleTxt(PH)}</b>` : `<b>Lyftingar í hléi</b> til og með ${longDate(PH.until)}.${PH.note ? ' ' + esc(PH.note) : ''}`}</div>` : '') + body;
+}
+// ---------- Hjartsláttur úr Polar (22.12.2026) ----------
+// a.hr: mælingar iðkandans úr töflunni hjartslattur, ein á æfingu. Þjálfari sér þær alltaf; iðkandi aðeins þegar þjálfari hefur kveikt á sýnileika (ST.puls.synilegt).
+// Tegundir: glimuprof, glima, assault_bike, annad. Lyftingar og teygjur parast við æfingar þegar Polar-skriftan sendir þær tegundir. Lotugreining er aðeins í glímuprófi.
+const HR_T = { glimuprof: 'Glímupróf', glima: 'Glíma', assault_bike: 'Assault bike', lyftingar: 'Lyftingar', teygjur: 'Teygjur', annad: 'Annað' }, hrT = t => HR_T[t] || 'Annað';
+const hrOn = () => !!ST.cloud && (!!ST.puls?.synilegt || (ST.role === 'thjalfari' && !acting()));
+const hrMin = s => s == null ? '' : s >= 3600 ? `${Math.floor(s / 3600)} klst. ${Math.round(s % 3600 / 60)} mín.` : `${Math.max(1, Math.round(s / 60))} mín.`;
+const hrZones = h => { const Z = h.zones; if (!Z || Z.length !== 5 || !Z.some(Boolean)) return ''; const mx = Math.max(...Z);
+  return `<div class="hrz" role="img" aria-label="Mínútur í púlssvæðum 1 til 5: ${Z.map(z => Math.round(z / 60)).join(', ')}">${Z.map((z, i) => `<span><i class="z${i + 1}" style="height:${Math.round(4 + 30 * z / mx)}px"></i><b>${Math.round(z / 60)}</b><em>S${i + 1}</em></span>`).join('')}</div><div class="sub hrcap">Mínútur í hverju púlssvæði</div>`; };
+const hrNum = h => h.avg == null && h.max == null ? '<span class="sub">Enginn púls skráðist í mælingunni</span>' : `<span class="hrn"><b>${h.max ?? '–'}</b> hámark</span><span class="hrn"><b>${h.avg ?? '–'}</b> meðal</span>`;
+const hrKind = (a, s) => s.cond ? 'assault_bike' : s.glima || s.skipped ? null : s.aux ? ((a.auka || []).find(p => p.id === s.auxId)?.flokkur === 'teygjur' ? 'teygjur' : null) : 'lyftingar';
+function hrSes(a, s) {               // púls við skráða æfingu: mæling af sömu gerð sama dag
+  if (!hrOn() || !a?.hr?.length) return ''; const k = hrKind(a, s), h = k && a.hr.find(x => x.date === s.date && x.type === k && x.avg != null); if (!h) return '';
+  return `<div class="hrbox"><div class="row between"><b>Púls</b><span class="sub">${esc(hrMin(h.sec))}</span></div><div class="row hrnums">${hrNum(h)}</div>${hrZones(h)}</div>`;
+}
+const hrAvg = L => { const v = (L || []).filter(x => x != null); return v.length ? Math.round(v.reduce((p, q) => p + q, 0) / v.length) : null; };
+const hrArrow = (now, was, cls) => now == null || was == null || now === was ? '' : ` <span class="hrd ${cls ? ((now > was) ? 'ok' : 'bad') : ''}">${now > was ? '↑' : '↓'} ${Math.abs(now - was)}</span>`;
+function hrCard(a, coach) {          // glímupróf í tímaröð og aðrar púlsmælingar
+  if (!hrOn()) return ''; const L = [...(a?.hr || [])].sort((p, q) => String(q.start || q.date).localeCompare(String(p.start || p.date)));
+  if (!L.length) return coach ? '<div class="card"><h2>Púls</h2><div class="sub">Engar púlsmælingar enn.</div></div>' : '';
+  const T = L.filter(x => x.type === 'glimuprof'), O = L.filter(x => x.type !== 'glimuprof'), cells = V => [0, 1, 2, 3, 4].map(n => `<td>${V[n] ?? '–'}</td>`).join('');
+  const test = (h, i) => { const p = T[i + 1], M = h.laps?.medal || [], X = h.laps?.max || [], E = h.laps?.endurheimt || [], am = hrAvg(M), ae = hrAvg(E), d = M[0] != null && M[4] != null ? M[4] - M[0] : null;
+    return `<details class="ex" ${i === 0 ? 'open' : ''}><summary><h3>${dstr(h.date, true)}</h3></summary>
+      <div class="row hrnums"><span class="hrn"><b>${am ?? '–'}</b> meðalpúls í lotum${p ? hrArrow(am, hrAvg(p.laps?.medal), false) : ''}</span><span class="hrn"><b>${ae ?? '–'}</b> slög niður á 60 sek${p ? hrArrow(ae, hrAvg(p.laps?.endurheimt), true) : ''}</span></div>
+      <div class="tblwrap"><table class="plan hrt"><tr><th>Lota</th>${[1, 2, 3, 4, 5].map(n => `<th>${n}</th>`).join('')}</tr>
+        <tr><td>Hámark</td>${cells(X)}</tr><tr><td>Meðaltal</td>${cells(M)}</tr><tr><td>Endurheimt</td>${cells(E)}</tr></table></div>
+      <div class="sub" style="margin-top:6px">Endurheimt: hve mörg slög púlsinn fellur á 60 sek eftir lotu. Hærri tala er betri.${d != null ? ` Meðalpúls í lotu 5 var ${d === 0 ? 'sá sami og' : Math.abs(d) + (d > 0 ? ' slögum hærri en' : ' slögum lægri en')} í lotu 1.` : ''}${p ? ` Örvarnar bera saman við prófið ${dstr(p.date, true).replace(/\.$/, '')}.` : ''}</div></details>`; };
+  const row = h => `<li><div><b>${esc(hrT(h.type))}</b> <span class="sub">· ${dstr(h.date, true).replace(/\.$/, '')}${h.sec ? ' · ' + esc(hrMin(h.sec)) : ''}</span></div><div class="row hrnums">${hrNum(h)}</div>${hrZones(h)}</li>`;
+  return `<div class="card"><h2>Glímupróf</h2>${T.length ? T.map(test).join('') : '<div class="sub">Ekkert glímupróf hefur verið mælt enn. Glíma með púlsól sem er 28–32 mín. telst glímupróf.</div>'}</div>
+    ${O.length ? `<div class="card"><h2>Púlsmælingar</h2><ul class="list hrlist">${(ui.hrAll ? O : O.slice(0, 3)).map(row).join('')}</ul>${O.length > 3 ? `<button class="linkbtn" data-act="sh" data-v="hrAll">${ui.hrAll ? 'Sýna færri' : 'Sýna fleiri'}</button>` : ''}</div>` : ''}`;
+}
+function pulsAdmin() {               // Hópar → Afrit: staða innlesturs, villur og rofinn sem sýnir iðkendum púlsinn
+  const P = ST.puls || {}, x = P.sidast ? new Date(P.sidast) : null;
+  return `<h3 style="margin-top:16px">Púlsmælingar úr Polar</h3>
+    <div class="sub">Yfirlitið á Drive er lesið á 5 mínútna fresti. ${x ? `Síðast lesið ${x.getDate()}. ${LMON[x.getMonth()].toLowerCase()} kl. ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}: ${P.linur ?? 0} línur komu inn.` : 'Ekkert hefur verið lesið enn.'}${P.fjoldi != null ? ` ${P.fjoldi} mælingar eru í appinu.` : ''}</div>
+    ${(P.villur || []).map(v => `<div class="note"><b>Lína hafnað:</b> ${esc(v.exercise_id || '')} · ${esc(v.villa || '')}</div>`).join('')}
+    <div class="sub" style="margin-top:10px">${P.synilegt ? 'Iðkendur sjá púlsgögnin sín.' : 'Aðeins þú sérð púlsgögnin. Kveiktu þegar skriflegt samþykki forráðamanna liggur fyrir.'}</div>
+    <button class="btn small${P.synilegt ? ' ghost' : ''}" style="margin-top:8px" data-act="setpulssyn" data-v="${P.synilegt ? '' : '1'}">${P.synilegt ? 'Fela púls fyrir iðkendum' : 'Sýna iðkendum púlsinn sinn'}</button>`;
 }
 // ---------- Aukaprógram (`auka` í Drive-skránni): æfingar án fastra daga, t.d. frá sjúkraþjálfara. Iðkandinn tekur þær þegar hann vill og skráir sjálfur.
 const auxOf = () => (cur().auka || []).filter(p => p && p.id && !p.lokid && Array.isArray(p.items));
@@ -618,7 +656,7 @@ function condPanel(C, id) {          // felligluggi: æfingin sem var valin og s
     <label class="row" style="margin-top:8px;gap:10px"><span class="sub">Dagsetning</span>
       ${dateField('id="conddate"', iso(new Date()))}</label>
     <details class="help"><summary>Hvernig skrái ég?</summary>Tölurnar eru valfrjálsar. Skráðu það sem skjárinn á hjólinu sýnir. Taktu mynd eða myndband af skjánum í lok æfingar og settu það inn hér fyrir neðan. Það geymist með æfingunni og þjálfarinn sér það.${ST.cloud ? ' Appið les tölurnar af skjánum og fyllir í reitina sem eru tómir.' : ''}</details>
-    <div class="condgrid">${F.filter(([k]) => k !== 'rpe').map(f => { const [k, l, u, m] = f; return `<label><span class="sub">${esc(l)}</span><span class="field"><input inputmode="${cfTm(f) ? 'text' : m}" data-cond="${esc(k)}" ${cfTm(f) ? 'data-tm' : ''} aria-label="${esc(l)}" value="${esc(pv(f))}"><span>${esc(u)}</span></span></label>`; }).join('')}</div>
+    <div class="condgrid">${F.filter(([k]) => k !== 'rpe' && !(k === 'hr' && cur().pulsOl)).map(f => { const [k, l, u, m] = f; return `<label><span class="sub">${esc(l)}</span><span class="field"><input inputmode="${cfTm(f) ? 'text' : m}" data-cond="${esc(k)}" ${cfTm(f) ? 'data-tm' : ''} aria-label="${esc(l)}" value="${esc(pv(f))}"><span>${esc(u)}</span></span></label>`; }).join('')}</div>
     <label class="sub" for="condnote" style="display:block;margin-top:12px">Athugasemd til þjálfara</label>
     <textarea id="condnote" placeholder="T.d. hvernig loturnar gengu">${esc(ui.condMedia?.id === id ? ui.condMedia.note || '' : '')}</textarea>
     <div id="condmedia">${mediaGrid(condMedia(id), true, null, 'delcondmedia')}</div>
@@ -1156,6 +1194,7 @@ function logRow(s) {
     <div class="lgbody">${s.auto ? '<div class="note">Þú gleymdir að ljúka þessari æfingu, svo appið skráði hana eins og hún stóð. Farðu yfir hana og breyttu ef eitthvað er rangt.</div>' : ''}${ed ? sesEditForm(ed) : `<table class="plan"><tr><td>Samkvæmt prógrammi</td><td>${esc(s.plan || '')}</td></tr>
       ${sesF(s).filter(([k]) => s.res?.[k] != null && s.res[k] !== '').map(f => { const [k, l, u] = f; return `<tr><td>${esc(l)}</td><td>${esc(cfTm(f) ? s.res[k] : fmt(s.res[k]) + (k === 'rpe' ? '/10' : u ? ' ' + u : ''))}</td></tr>`; }).join('')}</table>
       ${mediaGrid(s.media, false, s.id, undefined, { map: s.gr })}
+      ${hrSes(cur(), s)}
       ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
       ${s.coach ? `<div class="note coach"><b>Þjálfari:</b> ${esc(s.coach.text)}</div>` : ''}
       ${s.edited ? `<div class="sub" style="margin-top:8px">Breytt eftir á ${dstr(s.edited.slice(0, 10)).replace(/\.$/, '')}.</div>` : ''}
@@ -1181,6 +1220,7 @@ function logRow(s) {
       ${ed ? sesEditForm(ed) : `${n || s.bw != null ? `<table class="plan">${bwRow(s)}${ssRows(s.entries, esCell)}</table>` : ''}
       ${uppList(s, !acting())}
       ${mediaGrid(s.media, false, s.id, undefined, { map: s.gr })}
+      ${hrSes(cur(), s)}
       ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
       ${s.coach ? `<div class="note coach"><b>Þjálfari:</b> ${esc(s.coach.text)}</div>` : ''}
       ${s.edited ? `<div class="sub" style="margin-top:8px">Breytt eftir á ${dstr(s.edited.slice(0, 10)).replace(/\.$/, '')}.</div>` : ''}
@@ -2178,7 +2218,7 @@ function viewTeam() {
 }
 function backupCard() {
   const b = ui.backup;
-  if (b === undefined) { ui.backup = null; sky.backupStatus().then(x => { ui.backup = x; if (tab === 'hopur' && !ui.athlete) render(); }).catch(() => { ui.backup = false; });
+  if (b === undefined) { sky.pulsStatus().then(x => { if (x) { ST.puls = x; if (tab === 'hopur' && !ui.athlete) render(); } }).catch(() => {}); ui.backup = null; sky.backupStatus().then(x => { ui.backup = x; if (tab === 'hopur' && !ui.athlete) render(); }).catch(() => { ui.backup = false; });
     ui.planFeed = null; sky.planFeed().then(x => { ui.planFeed = x; if (tab === 'hopur' && !ui.athlete) render(); }).catch(() => { ui.planFeed = null; }); }
   if (!b) return `<div class="card"><h2>Afrit</h2><div class="sub">${b === false ? 'Náði ekki í stöðu afrita.' : 'Sæki stöðu…'}</div></div>`;
   const stamp = t => (x => `${x.getDate()}. ${LMON[x.getMonth()].toLowerCase()} kl. ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`)(new Date(t));
@@ -2196,7 +2236,7 @@ function backupCard() {
     <div class="sub">Skrár í möppunni „Iðkendaapp – prógrömm“ á Drive fara sjálfkrafa inn sem lyftingaplan iðkandans. ${b.drive ? '' : 'Virkar þegar afrit á Drive er stillt (sama skrifta og sama leyniorð).'}</div>
     ${(ui.planFeed || []).length ? `<ul class="list" style="margin-top:8px">${ui.planFeed.map(x => `<li><div class="row between" style="gap:8px"><span><b>${esc(x.nafn || x.skra || '')}</b>${x.utgafa ? ` <span class="sub">· útgáfa ${esc(x.utgafa)}</span>` : ''}</span><span class="tag ${x.stada === 'ok' ? 'pr' : 'warn'}">${x.stada === 'ok' ? 'Komið inn' : 'Hafnað'}</span></div>
       <div class="sub">${esc(stamp(x.timi))}${x.nafn && x.skra ? ' · ' + esc(x.skra) : ''}</div>${x.villa ? `<div class="note">${esc(x.villa)}</div>` : ''}</li>`).join('')}</ul>`
-      : '<div class="sub" style="margin-top:6px">Ekkert plan hefur komið af Drive enn.</div>'}</div>`;
+      : '<div class="sub" style="margin-top:6px">Ekkert plan hefur komið af Drive enn.</div>'}${pulsAdmin()}</div>`;
 }
 function importCard(id) {
   if (!LOCAL) return '';
@@ -2224,6 +2264,7 @@ function viewAthlete(a) {
     <div class="row between" style="margin-bottom:14px"><button class="linkbtn" data-act="back">‹ Til baka</button>${ST.cloud ? `<button class="btn small" data-act="actas" data-id="${esc(a.id)}">Opna appið sem ${esc(a.name.split(' ')[0])}</button>` : ''}</div>
     ${(P => P ? `<div class="note" style="margin:0 0 14px">${hleTxt(P)}${P.opid ? '. Iðkandinn opnar sjálfur.' : ''}</div>` : a.plan.opnad?.at ? `<div class="note" style="margin:0 0 14px">${opnadTxt(a.plan.opnad)}.</div>` : '')(a.plan.weeks.length ? pauseOf(a.plan) : null)}
     ${(x => x ? followCard(x) : '')(ST.athletes.find(x => x.id === a.id))}
+    ${hrCard(ST.athletes.find(x => x.id === a.id), true)}
     <h2 class="h">Síðustu æfingar</h2>
     <div class="card"><ul class="list">${sessions.slice(0, ui.sesAll ? 30 : 5).map(x => coachSession(a, x, false)).join('') || '<li class="sub">Engar æfingar skráðar.</li>'}</ul>
       ${sessions.length > 5 ? `<button class="linkbtn" data-act="sh" data-v="sesAll">${ui.sesAll ? 'Sýna færri' : 'Sýna fleiri'}</button>` : ''}</div>
@@ -2244,6 +2285,7 @@ function athleteAdmin(a) {            // stillingar iðkanda: aðeins í skýinu
       <input class="text" id="pausenote" placeholder="Ástæða, t.d. olnbogi (má sleppa)" aria-label="Ástæða hlés" autocomplete="off" style="margin-top:8px;height:44px">
       <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="btn small" data-act="setpause" data-id="${esc(a.id)}">Setja í hlé til dagsins</button>
       <button class="btn small" data-act="setpause" data-opid="1" data-id="${esc(a.id)}">Hlé þar til iðkandinn opnar</button></div>`}</div>`; })() : ''}
+    ${ST.cloud ? (r => `<div class="card"><h2>Púlsól</h2><div class="sub">Iðkandi með púlsól slær ekki inn púls sjálfur. Mælingin kemur úr Polar.</div><div class="chips" style="margin-top:10px"><button class="chip" data-act="setpulsol" data-id="${esc(a.id)}" aria-pressed="${!!r?.pulsOl}">Með púlsól${r?.pulsOl ? ' ✓' : ''}</button></div></div>`)(ST.athletes.find(q => q.id === a.id)) : ''}
     ${ST.cloud ? `<div class="card"><h2>Hópur</h2><div class="sub">Aðeins þjálfari sér í hvaða hópi iðkandinn er.</div>
       <div class="chips" role="group" aria-label="Hópur iðkanda" style="margin-top:10px">${GROUPS().map(x => `<button class="chip" data-act="setgroup" data-id="${esc(a.id)}" data-v="${esc(x)}" aria-pressed="${x === a.group}">${esc(x)}</button>`).join('')}</div>
       ${ST.cloud ? `<div class="sub" style="margin-top:12px">Aukahópar: iðkandinn er áfram í aldurshópnum sínum.</div>
@@ -2272,6 +2314,7 @@ function coachSession(a, x, feed) {
     ${x.media?.length ? `<button class="btn small" style="margin-top:8px" data-act="grsave" data-aid="${esc(a.id)}" data-sid="${esc(x.id)}">Vista greiningu</button><div class="sub" style="margin-top:4px">Iðkandinn sér greininguna undir myndbandinu sínu. Hlekkurinn þarf að vera deildur þannig að hann geti opnað hann.</div>` : ''}
     ${x.cond ? `<table class="plan"><tr><td>Samkvæmt prógrammi</td><td>${esc(x.plan || '')}</td></tr><tr><td>Skráð</td><td>${esc(condRes(x.res, condF(x)) || 'Engar tölur')}</td></tr></table>` : ''}
     ${x.skipped ? `<div class="note"><b>${esc(a.name)} komst ekki á æfingu${x.kind ? ' (' + esc(kindTxt(x.kind).toLowerCase()) + ')' : ''}.</b> Ástæða: ${esc(x.reason)}</div>` : ''}
+    ${hrSes(ST.athletes.find(q => q.id === a.id), x)}
     ${x.note ? `<div class="note"><b>${esc(a.name)}:</b> ${esc(x.note)}</div>` : ''}
     ${x.coach ? `<div class="note coach"><b>Þú:</b> ${esc(x.coach.text)}${ST.cloud ? `<div style="opacity:.75;font-size:.78rem;margin-top:4px">${x.coach.read ? 'Lesið ✓ ' + dstr(x.coach.read.slice(0, 10)) : 'Ólesið'}</div>` : ''}</div>` : ''}
     <div class="row reply"><input class="text grow" data-reply placeholder="Athugasemd til iðkanda" aria-label="Athugasemd til ${esc(a.name)}">
@@ -2640,6 +2683,13 @@ document.addEventListener('click', async ev => {
     try { await sky.setPlan(who.id, who.planOrig ? { ...plan, _orig: who.planOrig } : plan, null); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
     who.plan = plan; who.draft = null; toast(act === 'setpause' ? 'Lyftingar settar í hlé' : 'Hléi aflétt');
   }
+  if (act === 'setpulsol') { const who = ST.athletes.find(x => x.id === t.dataset.id), on = !who.pulsOl;
+    try { await sky.setPulsOl(who.id, on); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
+    who.pulsOl = on; toast(on ? 'Skráð með púlsól' : 'Púlsól tekin af'); }
+  if (act === 'setpulssyn') { const on = !!t.dataset.v;
+    if (on && !confirm('Sýna iðkendum púlsgögnin sín? Gerðu þetta aðeins ef skriflegt samþykki forráðamanna liggur fyrir.')) return;
+    try { await sky.setPulsSyn(on); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
+    ST.puls = { ...(ST.puls || {}), synilegt: on }; toast(on ? 'Iðkendur sjá nú púlsinn sinn' : 'Púlsinn er falinn fyrir iðkendum'); }
   if (act === 'batchcancel') ui.batch = null;
   if (act === 'batchsave') { if (!ui.saving) saveBatch(); return; }
   if (act === 'ntgroup') { ui.ntTitle = $('#nttitle')?.value || ''; ui.ntText = $('#nttext')?.value || ''; ui.ntGroup = t.dataset.v; ui.ntOne = null; return render(); }

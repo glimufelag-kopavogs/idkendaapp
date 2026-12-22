@@ -597,3 +597,16 @@ body.nomedia label:has(> input[data-media]), body.nomedia label:has(> input[data
 .xbtn { position: relative; }
 .xbtn::after, .media .x::after { content: ''; position: absolute; inset: -6px; }
 .sslink::after { content: ''; position: absolute; inset: -8px; }
+
+/* Hjartsláttur úr Polar (22.12.2026) */
+.hrbox { margin-top: 10px; padding: 10px 12px; border: 1.5px solid var(--hair); border-radius: 12px; }
+.hrnums { gap: 6px 18px; margin-top: 6px; flex-wrap: wrap; justify-content: flex-start; }
+.hrn { font-size: .85rem; color: var(--ink-2); } .hrn b { font-size: 1.15rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+.hrz { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; align-items: end; margin-top: 10px; max-width: 250px; }
+.hrz span { text-align: center; } .hrz i { display: block; border-radius: 5px 5px 2px 2px; }
+.hrz b { display: block; font-size: .78rem; font-weight: 800; margin-top: 3px; font-variant-numeric: tabular-nums; } .hrz em { display: block; font-style: normal; font-size: .62rem; color: var(--ink-2); }
+.hrz .z1 { background: #9aa3ad; } .hrz .z2 { background: #3b82c4; } .hrz .z3 { background: #2e9e5b; } .hrz .z4 { background: #e0a100; } .hrz .z5 { background: #c8281c; }
+.hrcap { font-size: .72rem; margin-top: 2px; }
+.hrd { font-weight: 800; font-size: .8rem; } .hrd.ok { color: var(--ok); } .hrd.bad { color: var(--cond); }
+.hrt th, .hrt td, table.plan.hrt td:last-child, table.plan.hrt th:last-child { text-align: center; font-variant-numeric: tabular-nums; color: var(--ink); } .hrt th:first-child, .hrt td:first-child { text-align: left; }
+.hrlist li { padding: 10px 0; }
