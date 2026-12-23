@@ -2740,6 +2740,15 @@ sky.setStateHandler(on => { let el = $('#ovist'); if (!el) { el = document.creat
 sky.setRemoteHandler(keys => { if (keys.includes('lotur')) toast('Æfingar úr öðru tæki sóttar'); if (keys.includes('plan') || keys.includes('maxes')) { freshDraft(); toast(keys.includes('plan') ? 'Prógrammið var uppfært' : 'Max-tölur uppfærðar'); } if (!writing()) render(); });
 document.addEventListener('visibilitychange', () => { if (!ST.cloud || ST.gate) return; if (document.hidden) sky.flush(); else { sky.retryNow(); sky.refresh(ST); } });
 window.addEventListener('pagehide', () => { if (ST.cloud && !ST.gate) sky.flush(); });
+// Ný útgáfa (23.12.2026): appið sækir nýjar skrár aðeins við ræsingu, svo sími með appið opið í bakgrunni sat eftir á gamalli útgáfu.
+// Þegar appið kemur aftur á skjáinn er athugað hvort skrárnar á þjóninum hafi breyst; þá birtist hnappur. Appið endurræsir sig aldrei sjálft.
+{ const F = ['index.html', 'app.js', 'sky.js', 'data.js', 'stillingar.js', 'styles.css']; let base = null, last = 0;
+  const sig = async () => (await Promise.all(F.map(async f => { const r = await fetch(f, { method: 'HEAD', cache: 'no-store' }); if (!r.ok) throw 0; return r.headers.get('etag') || r.headers.get('last-modified') || ''; }))).join('|');
+  const chk = async force => { if (document.getElementById('nyutg') || (!force && Date.now() - last < 60000)) return; last = Date.now();
+    try { const s = await sig(); if (base == null) { base = s; return; } if (s === base) return; } catch (e) { return; }
+    const el = document.createElement('button'); el.id = 'nyutg'; el.type = 'button'; el.innerHTML = '<span>Ný útgáfa af appinu</span><b>Uppfæra</b>';
+    el.addEventListener('click', () => location.reload()); document.body.appendChild(el); };
+  chk(true); document.addEventListener('visibilitychange', () => { if (!document.hidden) chk(); }); window.addEventListener('pageshow', () => chk()); window.__utg = chk; }
 // Skrun (23.12.2026): þegar stóra fyrirsögnin er skrunuð úr augsýn sést hún lítil efst, og flipastikan minnkar á leið niður og stækkar á leið upp.
 { let y0 = 0, raf = 0;
   const mini = document.createElement('div'); mini.id = 'mini'; mini.setAttribute('aria-hidden', 'true'); document.body.appendChild(mini);

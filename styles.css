@@ -695,3 +695,9 @@ nav#tabs button svg { transition: width .18s ease, height .18s ease; }
 html.navsm nav#tabs button { padding: 6px 0 5px; font-size: 0; gap: 0; }
 html.navsm nav#tabs button svg { width: 20px; height: 20px; }
 @media (prefers-reduced-motion: reduce) { #mini, nav#tabs button, nav#tabs button svg { transition: none; } }
+
+/* Ný útgáfa (23.12.2026) */
+#nyutg { position: fixed; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 59; max-width: 520px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 10px 10px 16px; background: var(--ink); color: var(--paper); border: 0; border-radius: 14px; font: inherit; font-size: .85rem; font-weight: 700; cursor: pointer; text-align: left; }
+#nyutg b { background: var(--paper); color: var(--ink); border-radius: 999px; padding: 6px 14px; font-weight: 800; }
+body:has(#upbar) #nyutg { display: none; }
+body:has(#nyutg) #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
