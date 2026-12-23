@@ -2740,6 +2740,17 @@ sky.setStateHandler(on => { let el = $('#ovist'); if (!el) { el = document.creat
 sky.setRemoteHandler(keys => { if (keys.includes('lotur')) toast('Æfingar úr öðru tæki sóttar'); if (keys.includes('plan') || keys.includes('maxes')) { freshDraft(); toast(keys.includes('plan') ? 'Prógrammið var uppfært' : 'Max-tölur uppfærðar'); } if (!writing()) render(); });
 document.addEventListener('visibilitychange', () => { if (!ST.cloud || ST.gate) return; if (document.hidden) sky.flush(); else { sky.retryNow(); sky.refresh(ST); } });
 window.addEventListener('pagehide', () => { if (ST.cloud && !ST.gate) sky.flush(); });
+// Skrun (23.12.2026): þegar stóra fyrirsögnin er skrunuð úr augsýn sést hún lítil efst, og flipastikan minnkar á leið niður og stækkar á leið upp.
+{ let y0 = 0, raf = 0;
+  const mini = document.createElement('div'); mini.id = 'mini'; mini.setAttribute('aria-hidden', 'true'); document.body.appendChild(mini);
+  const upd = () => { raf = 0; const y = Math.max(0, window.scrollY), h = document.querySelector('#top h1');
+    const on = !!h && h.getBoundingClientRect().bottom < 8;
+    if (on && mini.textContent !== h.textContent) mini.textContent = h.textContent;
+    mini.classList.toggle('on', on);
+    const end = y + window.innerHeight >= document.documentElement.scrollHeight - 40;
+    if (y < 60 || end || y < y0 - 8) document.documentElement.classList.remove('navsm'); else if (y > y0 + 8) document.documentElement.classList.add('navsm');   // á html, því appið endurstillir klasa á body
+    if (Math.abs(y - y0) > 8) y0 = y; };
+  window.addEventListener('scroll', () => { raf ||= requestAnimationFrame(upd); }, { passive: true }); }
 // Framvindustika (23.12.2026): sést neðst á meðan mynd eða myndband fer upp, sama hvar í appinu það var sett inn.
 sky.setProgressHandler?.((m, p) => {   // ?.: tæki með eldri sky.js í skyndiminni má ekki stöðvast hér
   let el = document.getElementById('upbar');
