@@ -3,7 +3,7 @@ import * as sky from './sky.js';
 
 let ST = await load();
 // S vísar á iðkandann sem er „skráður inn“ (ST.me) fyrir gögn iðkanda, annars á sameiginlegu stöðuna.
-const ATH = new Set(['profile', 'plan', 'sessions', 'draft', 'attendance']);
+const ATH = new Set(['profile', 'plan', 'sessions', 'draft', 'attendance', 'safn']);
 const cur = () => (ST.athletes || []).find(a => a.id === ST.me) || ST.athletes?.[0];   // óinnskráð: enginn iðkandi enn
 const S = new Proxy({}, { get: (_, k) => ATH.has(k) ? cur()[k] : ST[k], set: (_, k, v) => { (ATH.has(k) ? cur() : ST)[k] = v; return true; } });
 const SELF = ST.me, acting = () => ST.cloud && ST.me !== SELF;   // þjálfari að skrá fyrir iðkanda
@@ -53,14 +53,20 @@ const nextIndex = () => {            // dagurinn á eftir síðustu kláruðu æ
 };
 const nextDay = () => allDays()[nextIndex()] || null;
 // Byrjun prógramms: fyrsta æfing plansins, eða æfing merkt "nytt" eða "vigtun" í planinu (þannig eru fyrstu æfingar Sika-prógramma merktar þegar plan inniheldur fleiri en eitt prógram).
-const pDays = () => S.plan.weeks.flatMap(w => w.days);
-const progStartOf = day => { const D = pDays(), i = D.findIndex(d => d.id === day?.id); if (i < 0) return null; for (let j = i; j > 0; j--) if (D[j].nytt === true || D[j].vigtun === true) return D[j]; return D[0]; };
+// Prógramasafn (23.12.2026): S.safn = { prog: { key, id, nafn, uppruni, start, at, flat, weeks } | null, stakir: [dagar], eldri: [{ id, nafn, start, lok }] }.
+// Auðkenni safnsæfinga byrja á „safn-“ og rekast því aldrei á auðkenni í plan / thol / auka. Hjá þeim sem eru ekki með neitt úr safninu er allt hér óbreytt.
+const isSafn = id => typeof id === 'string' && id.startsWith('safn-');
+const safnPD = () => (S.safn?.prog?.weeks || []).flatMap(w => w.days), safnSD = () => S.safn?.stakir || [];
+const pDays = () => { const L = S.plan.weeks.flatMap(w => w.days), A = safnPD(), B = safnSD(); return A.length || B.length ? [...L, ...A, ...B] : L; };
+const scopeDays = id => !isSafn(id) ? S.plan.weeks.flatMap(w => w.days) : safnPD().some(d => d.id === id) ? safnPD() : safnSD().filter(d => d.id === id);   // prógrammið sem æfingin tilheyrir: planið, safnsprógrammið eða stakur dagur
+const dayAny = id => allDays().find(d => d.id === id) || (S.safn?.prog?.weeks || []).flatMap(w => w.days.map(d => ({ ...d, week: w }))).find(d => d.id === id) || (d => d ? { ...d, week: { n: 0, note: '', days: [d] } } : undefined)(safnSD().find(d => d.id === id));
+const progStartOf = day => { const D = scopeDays(day?.id), i = D.findIndex(d => d.id === day?.id); if (i < 0) return null; for (let j = i; j > 0; j--) if (D[j].nytt === true || D[j].vigtun === true) return D[j]; return D[0]; };
 const isStart = id => !!id && progStartOf({ id })?.id === id;
 // Líkamsþyngd er skráð EINU SINNI í hverju prógrammi: þegar iðkandinn byrjar í appinu og svo í byrjun hvers nýs prógramms (Eiður 15. og 17.12.2026).
 // Komin þyngd í prógramminu (eða síðan fyrsta æfing þess var skráð) = aldrei spurt aftur fyrr en næsta prógramm byrjar.
-const progSeg = id => { const st = progStartOf({ id }); if (!st) return []; const D = pDays(), i = D.indexOf(st), j = D.findIndex((d, k) => k > i && (d.nytt === true || d.vigtun === true)); return D.slice(i, j < 0 ? D.length : j); };
+const progSeg = id => { const st = progStartOf({ id }); if (!st) return []; const D = scopeDays(id), i = D.indexOf(st), j = D.findIndex((d, k) => k > i && (d.nytt === true || d.vigtun === true)); return D.slice(i, j < 0 ? D.length : j); };
 const segSes = id => { const ids = new Set(progSeg(id).map(d => d.id)); return S.sessions.filter(x => !x.skipped && x.dayId && ids.has(x.dayId)).sort((a, b) => a.date.localeCompare(b.date)); };
-const bwDay = id => { if (!id || !progSeg(id).length) return false; const L = segSes(id); return !S.sessions.some(x => x.bw != null && (L.includes(x) || (L.length && x.date >= L[0].date))); };
+const bwDay = id => { if (!id || !progSeg(id).length || (isSafn(id) && !safnPD().some(d => d.id === id))) return false; const L = segSes(id); return !S.sessions.some(x => x.bw != null && (L.includes(x) || (L.length && x.date >= L[0].date))); };
 const bwOk = v => v >= 20 && v <= 250;
 const maxDayOf = id => { const dy = id && pDays().find(x => x.id === id); return !!dy && liftTest(dy); };   // max-dagur: líkamsþyngd þarf að fylgja æfingunni (ákvörðun Eiðs 18.12.2026), svo hægt sé að reikna max miðað við þyngd
 const bwForm = (id, later) => `<div class="row" style="gap:10px;margin-top:12px"><label class="field grow"><input inputmode="decimal" id="bwnow" placeholder="${(w => w != null ? 'síðast ' + fmt(w) : '')(lastBw())}" aria-label="Líkamsþyngd, kíló"><span>kg</span></label>
@@ -77,8 +83,8 @@ function lastFor(name) {
 }
 // Max fyrst (ákvörðun Eiðs 16.12.2026): byrji prógram á max-æfingu koma engar reiknaðar þyngdir inn í prógrammið fyrr en hún er skráð.
 // Tölurnar sem iðkandinn skráir í max-æfingunni verða max-tölurnar hans (maxFromSession) og þyngdirnar reiknast út frá þeim.
-const isMaxIt = it => /(^|\s)max($|\s)/i.test(`${it.w || ''}   ${it.sr || ''}`);
-const maxLocked = day => { const st = progStartOf(day); return !!st && liftTest(st) && !S.sessions.some(x => x.dayId === st.id && !x.skipped); };
+const isMaxIt = it => 'smx' in it ? !!it.smx : /(^|\s)max($|\s)/i.test(`${it.w || ''}   ${it.sr || ''}`);   // smx: lína úr safni segir sjálf hvort hún er max-próf (textinn þar er á ensku, t.d. „75% of max effort“)
+const maxLocked = day => { if (isSafn(day?.id)) return false; const st = progStartOf(day); return !!st && liftTest(st) && !S.sessions.some(x => x.dayId === st.id && !x.skipped); };
 const dayOfItem = it => pDays().find(d => d.items.includes(it)) || (S.draft?.entries.some(e => e.target === it) ? pDays().find(d => d.id === S.draft.dayId) : null);
 // Læstar eru línur sem byggja á maxi: prósentulínur og tölur merktar * (í Sika-prógrömmum eru þær miðaðar við 100 kg max, þ.e. „30 kg *“ = 30 % af maxi).
 // Tækjaval á sprettæfingum (23.12.2026): lyfta með "afbrigdi" á sér útgáfu fyrir hvert tæki (uti / assault / bretti). afb(it, v) skilar línunni eins og hún er á valda tækinu;
@@ -94,7 +100,7 @@ const hrMark = it => { const mx = S.profile.maxes?.[it.ref]; return mx ? Math.ro
 const lockedIt = it => !!it && !hradi(it.ref) && ((it.pct && it.ref) || (it.w || '').includes('*')) && maxLocked(dayOfItem(it));
 const lockPct = it => it.pct || (/^([\d.,]+) kg \*$/.exec(it.w || '') || [])[1] || null;
 // Viðmið línu getur líka verið „líkamsþyngd“ (aukaæfingar í Sika-prógrömmum): þá gildir síðasta skráða vigtun.
-const mxAll = () => { const bw = lastBw(); return bw != null ? { ...S.profile.maxes, 'líkamsþyngd': bw } : S.profile.maxes; };
+const mxAll = () => { const bw = lastBw() ?? (isSafn(S.draft?.dayId) && bwOk(S.draft?.bw) ? S.draft.bw : null); return bw != null ? { ...S.profile.maxes, 'líkamsþyngd': bw } : S.profile.maxes; };
 const tKg = it => lockedIt(it) || hradi(it.ref) ? null : targetKg(it, mxAll());
 const maxKey = (it, name) => { if (it?.ref) return it.ref; const n = name.toLowerCase().trim(); if (n in S.profile.maxes) return n;
   const b = n.replace(/^competition /, '');
@@ -300,7 +306,7 @@ function taekiBox(d, day) {          // val á tæki á sprettdegi og hámarkshr
 function currentDraft() {
   const want = ui.pickDay || S.draft?.key || nextDay()?.id || 'frjals';
   if (S.draft && S.draft.key === want) { S.draft.media ||= []; return S.draft; }
-  const day = allDays().find(d => d.id === want);
+  const day = dayAny(want);
   S.draft = day ? makeDraft(day) : { key: 'frjals', dayId: null, title: 'Lyftingaæfing', date: iso(new Date()), note: '', media: [], entries: [] };
   persist();
   return S.draft;
@@ -362,11 +368,133 @@ const longDate = d => { const x = new Date(d + 'T12:00'); return `${x.getDate()}
 // Prógröm: lyftingar, þolæfingar og glíma undir einum flipa.
 const PROGS = [['lyftingar', 'Lyftingar'], ['conditioning', 'Þolæfingar'], ['glima', 'Glíma']];
 function viewProgram() {
-  const ALL = auxOf(), TG = ALL.filter(isTeygj), AX = ALL.filter(x => !isTeygj(x)), PK = { lyftingar: 'lyftingar', conditioning: 'thol', glima: 'glima' }, L = [...PROGS.filter(([id]) => fid(PK[id])), ...(TG.length && fid('teygjur') ? [['teygjur', 'Teygjur']] : []), ...AX.map(x => ['auka:' + x.id, x.title])];
+  const ALL = auxOf(), TG = ALL.filter(isTeygj), AX = ALL.filter(x => !isTeygj(x)), PK = { lyftingar: 'lyftingar', conditioning: 'thol', glima: 'glima' }, L = [...PROGS.filter(([id]) => fid(PK[id])), ...(TG.length && fid('teygjur') ? [['teygjur', 'Teygjur']] : []), ...AX.map(x => ['auka:' + x.id, x.title]), ...(safnOk(cur()) ? [['safn', 'Safn']] : [])];
   const p = L.some(x => x[0] === ui.prog) ? ui.prog : L[0]?.[0], ax = AX.find(x => 'auka:' + x.id === p);
-  const body = !p ? '<div class="card"><h2>Ekkert prógram í gangi</h2><div class="sub">Þjálfarinn hefur ekki kveikt á prógrömmum fyrir hópinn þinn.</div></div>' : ax ? viewAux(ax) : p === 'teygjur' ? viewTeygjur(TG) : p === 'glima' ? viewBjj() : p === 'conditioning' ? viewCond() + hrCard(cur()) : viewToday();
+  const body = !p ? '<div class="card"><h2>Ekkert prógram í gangi</h2><div class="sub">Þjálfarinn hefur ekki kveikt á prógrömmum fyrir hópinn þinn.</div></div>' : ax ? viewAux(ax) : p === 'safn' ? viewSafn() : p === 'teygjur' ? viewTeygjur(TG) : p === 'glima' ? viewBjj() : p === 'conditioning' ? viewCond() + hrCard(cur()) : viewToday();
   const PH = fid('lyftingar') && S.plan?.weeks?.length ? pauseOf(S.plan) : null;   // hlé á lyftingum sést líka þegar annað prógram er valið (ósk Eiðs 18.12.2026)
   return `<div class="seg progseg${L.length > 3 ? ' n' + L.length : ''}" role="group" aria-label="Velja prógram">${L.map(([id, l]) => `<button data-act="prog" data-v="${esc(id)}" aria-pressed="${id === p}">${esc(l)}</button>`).join('')}</div>` + (PH && p !== 'lyftingar' ? `<div class="note" style="margin:0 0 14px">${PH.opid ? `<b>${hleTxt(PH)}</b>` : `<b>Lyftingar í hléi</b> til og með ${longDate(PH.until)}.${PH.note ? ' ' + esc(PH.note) : ''}`}</div>` : '') + body;
+}
+// ---------- Prógramasafn (23.12.2026): Sika- og David Grey-prógrömm sem iðkendur í almennum hópum hlaða sjálfir inn ----------
+// Aðgangur: þjálfari, prufuiðkandi og aðalhópurinn „Aðrir“ utan Afrekshóps (ákvörðun Eiðs 23.12.2026). Þjónninn afhendir safnið aðeins þeim (safn_adgangur).
+// Safnið kemur úr bönkunum á Drive gegnum Google-skriftuna. Línur bankans verða að lyftum á sama sniði og í plani, svo skráning, þyngdir og max virka eins.
+const safnOk = a => !!ST.cloud && !!a && (a.role === 'thjalfari' || !!a.prufa || (a.profile?.group === 'Aðrir' && !a.profile?.elite));
+const SAFN = { list: null, prog: {}, busy: false, err: false }, SAFN_U = { sika: 'Sika', dgr: 'David Grey' };
+const safnHer = () => tab === 'program' && ui.prog === 'safn';
+function safnLoad() { if (SAFN.list || SAFN.busy || !sky.safnList) return; SAFN.busy = true; SAFN.err = false;
+  sky.safnList().then(L => { SAFN.list = Array.isArray(L) ? L : []; }).catch(() => { SAFN.err = true; }).finally(() => { SAFN.busy = false; if (safnHer()) render(); }); }
+function safnGet(id) { const c = SAFN.prog[id]; if (c) return c === 1 ? null : c; SAFN.prog[id] = 1;
+  sky.safnProg(id).then(P => { SAFN.prog[id] = P?.linur?.length ? safnBuild(P) : { tomt: true }; }).catch(() => { delete SAFN.prog[id]; ui.safnOpen = null; toast('Náði ekki í prógrammið. Reyndu aftur.'); }).finally(() => { if (safnHer()) render(); });
+  return null; }
+const SAFN_HL = ' á hvora hlið', SAFN_ES = '(?:each side|each leg|each arm|each hand|each direction|e\\/s|es|e\\/direction)';
+function safnItem(l, refOf) {          // ein lína úr banka → lyfta eins og í plani (name, sets, reps, sr, w, ref, pct …)
+  const R = l.endurtekningar == null ? '' : String(l.endurtekningar).trim().replace(/^x\s+/i, '').replace(/\s+reps$/i, ''), T = l.alag_texti == null ? '' : String(l.alag_texti).trim();
+  const sets = +l.sett > 0 ? Math.round(+l.sett) : 1; let reps = null, tail = '', sr, m;
+  if (/^\d+$/.test(R)) { reps = +R; if (typeof l.hvor_hlid === 'number' && l.hvor_hlid > 0) { reps = l.hvor_hlid; tail = SAFN_HL; } else if (l.hvor_hlid === true) tail = SAFN_HL; }
+  else if ((m = new RegExp('^(\\d+)\\s*' + SAFN_ES + '$', 'i').exec(R))) { reps = +m[1]; tail = SAFN_HL; }
+  if (reps != null) sr = `${sets}×${reps}${tail}`;
+  else if ((m = new RegExp('^(\\d+)\\s*sec(?:s|onds?)?\\.?\\s*(' + SAFN_ES + ')?$', 'i').exec(R))) sr = `${sets}×${m[1]} sek${m[2] ? SAFN_HL : ''}`;
+  else sr = R ? (l.sett == null ? R : `${sets}×${R}`) : (l.sett == null ? '' : `${sets} sett`);
+  let w = T, ref = null, pct = null, smx = false;
+  if (l.max && /^1(\+1)*$/.test(R) && (l.vidmid || refOf(l.nafn))) { ref = l.vidmid || refOf(l.nafn); smx = true; }   // max-próf á einni endurtekningu: skráða talan verður max-talan. Textinn („Proceed to maximum“) stendur orðrétt
+  else if (l.pct != null && l.vidmid) { ref = l.vidmid; pct = l.pct; const k = /^(add\s+)?([\d.,]+)\s*kg\b\s*(.*)$/i.exec(T);
+    w = k ? `${k[1] || l.vidbot ? '+' : ''}${k[2].replace('.', ',')} kg${k[3] ? ' ' + k[3] : ''} *` : `${l.vidbot ? '+' : ''}${fmt(l.kg_vid_100 ?? l.pct)} kg *`; }
+  if (!sr) { sr = w || '1 sett'; if (sr === w) w = ''; }
+  const note = [l.valfrjalst ? 'Valfrjálst' : '', l.umferdir ? `${l.umferdir} umferðir` : '', typeof l.ath === 'string' ? l.ath.trim() : ''].filter(Boolean).join(' · ');
+  return { name: String(l.nafn || 'Æfing').trim(), sets, reps, sr, w, ref, pct, ...(smx || /(^|\s)max($|\s)/i.test(`${w}   ${sr}`) ? { smx } : {}), ...(note ? { note: note.slice(0, 300) } : {}), ...(/^https?:\/\//i.test(l.myndband || '') ? { url: l.myndband } : {}),
+    ...(l.afbrigdi && typeof l.afbrigdi === 'object' ? { afbrigdi: l.afbrigdi } : {}) };
+}
+function safnBuild(P) {                // prógram úr safni → vikur og dagar með lyftum
+  const L = [...P.linur].sort((a, b) => (a.vika || 0) - (b.vika || 0) || (a.dagur || 0) - (b.dagur || 0) || (a.rod || 0) - (b.rod || 0)), cnt = {};
+  for (const l of L) if (l.vidmid && l.pct != null && l.vidmid !== 'líkamsþyngd') { const n = String(l.nafn).toLowerCase().trim(); (cnt[n] ||= {})[l.vidmid] = (cnt[n][l.vidmid] || 0) + 1; }
+  const refs = new Set(L.map(l => l.vidmid).filter(Boolean));
+  const refOf = nafn => { const n = String(nafn).toLowerCase().trim(), c = cnt[n]; if (c) return Object.keys(c).sort((a, b) => c[b] - c[a])[0];   // max-lína án viðmiðs: sama viðmið og prósentulínur sömu lyftu í prógramminu
+    const g = n === 'snatch' ? 'snatch' : /^clean ?(and|&) ?jerk$/.test(n) ? 'clean & jerk' : null; return g && refs.has(g) ? g : null; };
+  const flat = !L.some(l => l.vika != null), W = new Map();
+  for (const l of L) { const v = flat ? 0 : l.vika || 1, d = l.dagur || 1; if (!W.has(v)) W.set(v, new Map()); const D = W.get(v); if (!D.has(d)) D.set(d, []); D.get(d).push(l); }
+  const weeks = [...W].map(([n, D]) => ({ n, days: [...D].map(([d, ls]) => { const items = ls.map(l => safnItem(l, refOf)), seen = {}; let g = 0;
+    ls.forEach((l, i) => { if (!i || !l.superset) return; const pr = ls[i - 1]; if (l.superset === true || pr.superset === l.superset) { items[i - 1].ss ||= String.fromCharCode(65 + g++ % 26); items[i].ss = items[i - 1].ss; } });   // superset: línan stendur með línunni á undan
+    for (const it of items) { const k = it.name.toLowerCase(); seen[k] = (seen[k] || 0) + 1; if (seen[k] > 1) it.name += ` (${seen[k]})`; }   // sama æfing tvisvar sama dag: skráningin þekkir æfingar á nafni
+    const heiti = String(ls.find(l => l.dagsheiti)?.dagsheiti || P.dagar?.[d] || '').trim();
+    return { v: n, d, heiti, items, ...(ls.some(l => l.vigtun) ? { vigtun: true } : {}) }; }) }));
+  return { id: P.id, nafn: P.nafn, uppruni: P.uppruni, lysing: P.lysing || '', flat, weeks };
+}
+const safnSlug = id => String(id).replace(/^[a-z]+:/, '').replace(/[^a-z0-9-]/g, '').slice(0, 40), safnYmd = d => d.replaceAll('-', '').slice(2);
+const safnDagur = (P, x, stamp, stakur) => ({ id: `safn-${safnSlug(P.id)}-${stamp}-${P.flat ? '' : 'v' + x.v}d${x.d}${stakur ? '-s' : ''}`,
+  title: `Safn · ${P.nafn} · ${P.flat ? x.heiti || 'dagur ' + x.d : `vika ${x.v}, dagur ${x.d}`}`, ...(P.flat ? {} : { vd: `V${x.v} D${x.d}` }), ...(x.vigtun && !stakur ? { vigtun: true } : {}), items: structuredClone(x.items) });
+const safnHeiti = t => String(t || '').replace(/^Safn · /, '');
+const safnRef = r => r === 'clean & jerk' ? 'Clean & jerk' : r.charAt(0).toUpperCase() + r.slice(1);
+const safnVantar = day => { const mx = mxAll(), tk = afbDay(day) ? taekiNu() : 'uti'; return [...new Set((day?.items || []).map(it => afb(it, tk)).filter(it => it.ref && it.pct && !hradi(it.ref) && !mx[it.ref]).map(it => it.ref))]; };   // max-tölur sem dagurinn þarf og iðkandinn á ekki
+function safnOpna(id, bw) {            // opnar æfinguna til skráningar. bw: líkamsþyngd sem var slegin inn í max-beiðninni, fylgir æfingunni
+  const day = dayAny(id); if (!day) return; ui.pickDay = id; ui.liftDay = null; ui.lift = 'skra'; ui.openEx = null; ui.perSet = false; ui.safnGate = null; ui.safnOpen = null;
+  if (bw != null) { S.draft = { key: id, dayId: id, bw, entries: [] }; const d = makeDraft(day); d.bw = bw; S.draft = d; } else { if (S.draft && S.draft.key !== id) S.draft = null; currentDraft(); }
+  persist(); window.scrollTo(0, 0);
+}
+function safnByrja(id) {               // „Skrá æfinguna“: önnur æfing í gangi víkur aðeins með samþykki; vanti max-tölur er spurt fyrst
+  const day = dayAny(id), o = S.draft; if (!day) return false;
+  if (o && o.key !== id) { if ((o.added || o.edited || o.note || o.media?.length) && !confirm(`Þú ert með aðra æfingu í gangi (${o.title}).\n\nEf þú opnar þessa hverfur það sem þú hefur slegið inn í hina.`)) return false;
+    (o.media || []).forEach(m => mediaDel(m.id)); S.draft = null; }
+  if (S.draft?.key !== id && safnVantar(day).length) { ui.safnGate = id; ui.liftDay = null; ui.safnOpen = null; window.scrollTo(0, 0); return true; }
+  safnOpna(id); return true;
+}
+const safnWk = (start, i) => { const a = addDays(new Date(start + 'T12:00'), 7 * i), b = addDays(a, 6); return a.getMonth() === b.getMonth() ? `${a.getDate()}.–${dstr(iso(b))}` : `${dstr(iso(a))} – ${dstr(iso(b))}`; };
+function safnPanel(day, sub, btn, dt) {    // æfingin sem var valin: lyfturnar og hnappur
+  const was = day.id ? [...S.sessions].sort((a, b) => b.date.localeCompare(a.date)).find(x => x.dayId === day.id && !x.skipped) : null, v = day.id ? safnVantar(day) : [];
+  return `<div class="wkpanel" id="liftpanel"><div class="row between"><h3>${esc(sub)}</h3><button class="linkbtn" data-act="${day.id ? 'liftday' : 'safnday'}" ${day.id ? `data-id="${esc(day.id)}"` : `data-k="${esc(ui.safnDay || '')}"`} style="padding:0">Loka</button></div>${dt ? `<div class="sub">${esc(dt)}</div>` : ''}
+    ${was ? `<div class="note">${was.date === iso(new Date()) ? 'Þú skráðir þessa æfingu í dag. Ef þú opnar hana aftur breytir þú sömu færslu.' : `Þú kláraðir þessa æfingu ${dstr(was.date, true).replace(/\.$/, '')}.`}</div>` : ''}
+    ${v.length && !was ? `<div class="note"><b>Vantar:</b> ${v.map(r => esc(safnRef(r).toLowerCase())).join(', ')}. Appið spyr um það þegar þú opnar æfinguna.</div>` : ''}
+    <table class="plan" style="margin-top:8px">${was ? planRows(day.items, true, doneCell(was)) + doneExtra(was, day.items) : planRows(day.items, true)}</table>${btn}</div>`;
+}
+function safnGate() {                  // max-tölur sem vantar: spurt áður en æfingin opnast, eða iðkandinn velur að sjá prósentur
+  const day = dayAny(ui.safnGate), L = day ? safnVantar(day) : []; if (!L.length) { ui.safnGate = null; return ''; }
+  return head('Safn', esc(safnHeiti(day.title))) + `<button class="linkbtn" data-act="safngateback" style="padding:0 0 10px">‹ Til baka</button>
+    <div class="card"><h2>Tölur sem vantar</h2><div class="sub">Þyngdirnar í æfingunni reiknast út frá þeim.</div>
+      ${L.map(r => `<label class="row bwrow"><span class="sub">${esc(safnRef(r))}${r === 'líkamsþyngd' ? '' : ' · max'}</span><span class="field"><input inputmode="decimal" data-safnmx="${esc(r)}" aria-label="${esc(safnRef(r))}, kíló"><span>kg</span></span></label>`).join('')}
+      <button class="btn primary block" style="margin-top:14px" data-act="safnmxsave">Vista og opna æfinguna</button>
+      <button class="btn block ghost" style="margin-top:8px" data-act="safnpct">Sýna % í staðinn</button></div>`;
+}
+function viewSafnProg(id) {            // eitt prógram úr safninu: lýsing, hlaða inn öllu, eða velja stakan dag
+  const P = safnGet(id), M = (SAFN.list || []).find(x => x.id === id), back = `<button class="linkbtn" data-act="safnback" style="padding:0 0 10px">‹ Safnið</button>`;
+  if (!P) return head('Safn', esc(M?.nafn || '')) + back + '<div class="card"><div class="sub">Sæki prógrammið…</div></div>';
+  if (P.tomt) return head('Safn', esc(M?.nafn || '')) + back + '<div class="card"><div class="sub">Prógrammið fannst ekki í safninu.</div></div>';
+  const nu = S.safn?.prog, man = monday(new Date()), n = P.weeks.length, nd = P.weeks.reduce((a, w) => a + w.days.length, 0), sel = ui.safnDay;
+  const pick = (w, x) => `${w.n}|${x.d}`, find = () => { for (const w of P.weeks) for (const x of w.days) if (pick(w, x) === sel) return x; return null; }, cur0 = sel ? find() : null;
+  const panel = x => safnPanel({ items: x.items }, P.flat ? x.heiti || 'Dagur ' + x.d : `Vika ${x.v} · dagur ${x.d}${x.heiti ? ' · ' + x.heiti : ''}`, `<button class="btn primary block" style="margin-top:12px" data-act="safnstakur">Taka þennan dag</button>`);
+  return head('Safn', esc(P.nafn)) + back + `
+    <div class="card"><div class="row between"><h2>${esc(P.nafn)}</h2><span class="sub">${SAFN_U[P.uppruni] || ''}</span></div>
+      <div class="sub">${P.flat ? `${nd} ${nd === 1 ? 'dagur' : 'dagar'}` : `${n} ${n === 1 ? 'vika' : 'vikur'} × ${M?.dagar || P.weeks[0].days.length} dagar á viku`}</div>
+      ${P.lysing && !/^Sótt af/.test(P.lysing) ? `<p style="margin:10px 0 0">${esc(P.lysing)}</p>` : ''}
+      ${P.flat ? '' : `<label class="row bwrow"><span class="sub">Byrja</span><select id="safnstart" class="text" aria-label="Upphafsdagur, mánudagur">${Array.from({ length: 8 }, (_, i) => { const d = iso(addDays(man, 7 * i)); return `<option value="${d}">mán. ${dstr(d)}</option>`; }).join('')}</select></label>`}
+      <button class="btn primary block" style="margin-top:12px" data-act="safnhlada">Hlaða inn öllu prógramminu</button>
+      ${nu ? `<div class="sub" style="margin-top:8px">Kemur í stað ${esc(nu.nafn)}. Skráðar æfingar haldast í dagbókinni.</div>` : ''}</div>
+    <h2 class="h">Stakur dagur</h2>
+    ${P.flat ? `<div class="card safnl">${P.weeks[0].days.map(x => { const k = pick(P.weeks[0], x); return `<button class="safnrow" data-act="safnday" data-k="${k}" aria-expanded="${k === sel}"><b class="grow">${esc(x.heiti || 'Dagur ' + x.d)}</b><span class="sub">${x.items.length}</span></button>${k === sel ? panel(x) : ''}`; }).join('')}</div>`
+    : `<div class="weeks">${P.weeks.map(w => { const open = !!cur0 && cur0.v === w.n; return `<div class="wk ${open ? 'open' : ''}"><div class="wkrow"><b class="pw">V${w.n}</b><span class="wkdays">${w.days.map(x => `<button class="dayb ${pick(w, x) === sel ? 'sel' : ''}" data-act="safnday" data-k="${pick(w, x)}" aria-expanded="${pick(w, x) === sel}" aria-label="Vika ${w.n}, dagur ${x.d}">${x.d}</button>`).join('')}</span></div>${open ? panel(cur0) : ''}</div>`; }).join('')}</div>`}`;
+}
+function viewSafn() {
+  if (ui.lift === 'skra' && isSafn(ui.pickDay || S.draft?.key)) { const d = S.draft?.key === (ui.pickDay || S.draft?.key) ? S.draft : null; return viewSkra(head('Safn', esc(safnHeiti(d?.title || dayAny(ui.pickDay)?.title || ''))), 'Safnið'); }
+  if (ui.safnGate) { const g = safnGate(); if (g) return g; }
+  if (ui.safnOpen) return viewSafnProg(ui.safnOpen);
+  safnLoad();
+  const done = doneIds(), G = S.safn?.prog, K = safnSD().filter(d => !done.has(d.id)), dr = S.draft, live = dr && isSafn(dr.key) && (dr.added || dr.edited || dr.note || dr.media?.length) ? dr : null;
+  const next = G ? safnPD().find(d => !done.has(d.id))?.id : null, idag = iso(new Date()), src = ui.safnSrc || 'allt';
+  const btn = id => `<button class="btn primary block" style="margin-top:12px" data-act="safnadd" data-id="${esc(id)}">Skrá æfinguna</button>`;
+  const mitt = !G ? '' : `<div class="row between" style="align-items:baseline"><h2 class="h">${esc(G.nafn)}</h2><button class="linkbtn" data-act="safnhaetta" style="padding:0">Taka út</button></div>
+    ${G.flat ? `<div class="card safnl">${G.weeks[0].days.map(x => `<button class="safnrow" data-act="liftday" data-id="${esc(x.id)}" aria-expanded="${x.id === ui.liftDay}"><b class="grow">${esc(safnHeiti(x.title).replace(G.nafn + ' · ', ''))}</b><span class="sub">${done.has(x.id) ? '✓' : x.items.length}</span></button>${x.id === ui.liftDay ? safnPanel(x, safnHeiti(x.title), btn(x.id)) : ''}`).join('')}</div>`
+    : `<div class="weeks">${G.weeks.map((w, i) => { const open = w.days.some(x => x.id === ui.liftDay), a = iso(addDays(new Date(G.start + 'T12:00'), 7 * i)), nuna = idag >= a && idag <= iso(addDays(new Date(a + 'T12:00'), 6)), od = open ? w.days.find(x => x.id === ui.liftDay) : null;
+      return `<div class="wk ${nuna ? 'now' : ''} ${open ? 'open' : ''}"><div class="wkrow"><b class="pw safnpw">V${w.n}<span>${(q => q.getDate() + '.' + (q.getMonth() + 1) + '.')(new Date(a + 'T12:00'))}</span></b><span class="wkdays">${w.days.map((x, j) => `<button class="dayb ${done.has(x.id) ? 'done' : x.id === next ? 'next' : ''} ${x.id === ui.liftDay ? 'sel' : ''} ${liftTest(x) ? 'test' : ''}" data-act="liftday" data-id="${esc(x.id)}" aria-expanded="${x.id === ui.liftDay}" aria-label="Vika ${w.n}, dagur ${dayNo(x, j)}${liftTest(x) ? ', max' : ''}${done.has(x.id) ? ', búin' : x.id === next ? ', næsta æfing' : ''}">${dayNo(x, j)}</button>`).join('')}</span></div>
+        ${od ? safnPanel(od, `Vika ${w.n} · dagur ${dayNo(od, w.days.indexOf(od))}`, btn(od.id), safnWk(G.start, i)) : ''}</div>`; }).join('')}</div>`}`;
+  const stakir = !K.length ? '' : `<h2 class="h">Stakir dagar</h2><div class="card safnl">${K.map(x => `<div class="row" style="gap:6px"><button class="safnrow grow" data-act="liftday" data-id="${esc(x.id)}" aria-expanded="${x.id === ui.liftDay}"><b class="grow">${esc(safnHeiti(x.title))}</b><span class="sub">${x.items.length}</span></button><button class="xbtn" data-act="safndel" data-id="${esc(x.id)}" aria-label="Taka daginn út" title="Taka daginn út">×</button></div>${x.id === ui.liftDay ? safnPanel(x, safnHeiti(x.title), btn(x.id)) : ''}`).join('')}</div>`;
+  const L = (SAFN.list || []).filter(p => src === 'allt' || p.uppruni === src);
+  return head('Safn', 'Veldu prógram eða stakan dag') + `
+    ${live ? `<div class="card"><div class="row between"><h2>Í dag</h2><span class="sub">${dstr(idag, true)}</span></div><p style="margin:8px 0 0"><b>${esc(safnHeiti(live.title))}</b></p>
+      <div class="sub">ekki búið að ljúka</div><button class="btn primary block" style="margin-top:10px" data-act="safngo">Halda áfram með æfinguna</button></div>` : ''}
+    ${mitt}${stakir}
+    <h2 class="h">Safnið</h2>
+    <div class="seg" role="group" aria-label="Uppruni" style="margin:0 0 10px">${[['allt', 'Allt'], ['sika', 'Sika'], ['dgr', 'David Grey']].map(([v, t]) => `<button data-act="safnsrc" data-v="${v}" aria-pressed="${v === src}">${t}</button>`).join('')}</div>
+    ${!SAFN.list ? `<div class="card"><div class="sub">${SAFN.err ? 'Náði ekki í safnið. <button class="linkbtn" data-act="safnaftur" style="padding:0">Reyna aftur</button>' : 'Sæki safnið…'}</div></div>`
+    : !L.length ? '<div class="card"><div class="sub">Engin prógrömm í safninu enn.</div></div>'
+    : `<div class="card safnl">${L.map(p => `<button class="safnrow" data-act="safnopen" data-id="${esc(p.id)}"><span class="grow"><b>${esc(p.nafn)}</b>${p.lysing && !/^Sótt af/.test(p.lysing) ? `<span class="sub safnlys">${esc(p.lysing)}</span>` : ''}</span><span class="sub safnmeta"><b>${p.vikur && p.dagar ? `${p.vikur} × ${p.dagar}` : p.dagar ? `${p.dagar} d.` : ''}</b>${SAFN_U[p.uppruni] || ''}</span></button>`).join('')}</div>
+      <div class="sub" style="margin-top:8px">Talan til hliðar: vikur × dagar á viku.</div>`}`;
 }
 // ---------- Hjartsláttur úr Polar (22.12.2026) ----------
 // a.hr: mælingar iðkandans úr töflunni hjartslattur, ein á æfingu. Þjálfari sér þær alltaf; iðkandi aðeins þegar þjálfari hefur kveikt á sýnileika (ST.puls.synilegt).
@@ -843,7 +971,7 @@ function byProgWeek(rows) {
   return out;
 }
 // Max-dagur í lyftingum: merktur í planinu, heitir MAX-PRÓF eða er með lyftu þar sem þyngdin/settin eru „max“ (t.d. „TÆKNILEGT MAX“, „Vinna upp í max“).
-const liftTest = d => !!d.test || /max-próf/i.test(d.title || '') || (d.items || []).some(it => /(^|\s)max($|\s)/i.test(`${it.w || ''} | ${it.sr || ''}`.replace(/\|/g, ' ')));
+const liftTest = d => !!d.test || /max-próf/i.test(d.title || '') || (d.items || []).some(it => 'smx' in it ? !!it.smx : /(^|\s)max($|\s)/i.test(`${it.w || ''} | ${it.sr || ''}`.replace(/\|/g, ' ')));
 // Öll mót iðkandans, úr lyftingaplani og þolprógrammi, í tímaröð.
 const compsOf = () => { const P = S.plan || {}, seen = new Set(); return [...(P.comps?.length ? P.comps : P.comp ? [P.comp] : []), ...(condOf()?.comp ? [condOf().comp] : [])].filter(c => c?.date && !seen.has(c.date) && seen.add(c.date)).sort((a, b) => a.date.localeCompare(b.date)); };
 // Grönn lína á milli vikna þar sem mót er (ósk Eiðs 17.12.2026). idx = almanaksvika hverrar línu talin frá start; mót eftir síðustu viku fara neðst.
@@ -915,13 +1043,16 @@ function viewToday() {
       <div class="sub" style="margin-top:10px">Planið heldur áfram þar sem frá var horfið þegar hléinu lýkur. Glímuprógrammið þitt er undir „Glíma“.</div>
       <button class="btn block ghost" style="margin-top:12px" data-act="pauseskip">Skrá lyftingaæfingu samt</button></div>`;
   if (ui.lift !== 'skra') return viewLiftWeeks();
+  return viewSkra(head('Lyftingar', `${esc(S.plan.title)}`), 'Allar vikur');
+}
+function viewSkra(hd, til) {         // skráning æfingar: sama sýn í Lyftingum og í Safni
   const d = currentDraft();
-  const day = allDays().find(x => x.id === d.dayId);
-  const chips = `<button class="linkbtn" data-act="liftback" style="padding:0 0 10px">‹ Allar vikur</button>`;
+  const day = dayAny(d.dayId);
+  const chips = `<button class="linkbtn" data-act="liftback" style="padding:0 0 10px">‹ ${til}</button>`;
   const total = d.entries.length;
   if (!d.dateSet && !d.edited && !d.note && !d.media?.length && d.date < iso(new Date())) d.date = iso(new Date());   // ósnert drög frá fyrri degi: æfingin er í dag
   const checked = d.entries.filter(e => e.sets.length && e.sets.every(s => s.done)).length;
-  return head('Lyftingar', `${esc(S.plan.title)}`) + `
+  return hd + `
     ${chips}
     <div class="card">
       <div class="row between"><h2>${esc(d.title)}</h2><span class="sub" id="prog">${checked}/${total} æfingar</span></div>
@@ -2640,7 +2771,7 @@ document.addEventListener('click', async ev => {
   if (act === 'hrsave' && d) { const v = num($('#hrtala')?.value); if (!(v >= 8 && v <= 50)) return toast('Sláðu inn hraðann í km/klst, t.d. 24,5');
     S.profile.maxes[hrKey(d.taeki)] = Math.round(v * 10) / 10; ui.hrProf = false; persist(); toast('Hámarkshraði skráður. Markhraðinn er kominn inn.'); return render(); }
   if (act === 'exreset') { const b = baseE(e); e.sets = Array.from({ length: b.n }, () => ({ kg: b.kg, reps: b.reps, ...(b.sek != null ? { sek: b.sek } : {}), done: true })); ui.perSet = false; toast('Sett aftur eins og prógrammið'); }
-  if (act === 'exrestore') { const day = allDays().find(x => x.id === d.dayId), fresh = makeDraft(day).entries; d.entries = fresh.map(f => d.entries.find(x => x.name === f.name) || f).concat(d.entries.filter(x => !fresh.some(f => f.name === x.name))); ui.openEx = null; }
+  if (act === 'exrestore') { const day = dayAny(d.dayId), fresh = makeDraft(day).entries; d.entries = fresh.map(f => d.entries.find(x => x.name === f.name) || f).concat(d.entries.filter(x => !fresh.some(f => f.name === x.name))); ui.openEx = null; }
   if (act === 'delset') { e.sets.pop(); }
   if (act === 'sslink') {              // plúsinn milli æfinga: tengir þær í superset, eða tekur í sundur ef þær eru tengdar
     if (!ssToggle(d.entries, +t.dataset.e)) return; }
@@ -2723,6 +2854,45 @@ document.addEventListener('click', async ev => {
     (d.media || []).forEach(m => mediaDel(m.id)); S.draft = null; ui.pickDay = null; ui.lift = null; ui.openEx = null; persist(); toast('Æfingin er farin af deginum');
   }
   if (act === 'liftgo') { ui.pickDay = S.draft?.key || null; ui.lift = 'skra'; window.scrollTo(0, 0); }
+  // Prógramasafn (23.12.2026)
+  if (act === 'safnsrc') { ui.safnSrc = t.dataset.v; return render(); }
+  if (act === 'safnaftur') { SAFN.err = false; safnLoad(); return render(); }
+  if (act === 'safnopen') { ui.safnOpen = t.dataset.id; ui.safnDay = null; ui.liftDay = null; window.scrollTo(0, 0); return render(); }
+  if (act === 'safnback') { ui.safnOpen = null; ui.safnDay = null; window.scrollTo(0, 0); return render(); }
+  if (act === 'safnday') { ui.safnDay = ui.safnDay === t.dataset.k ? null : t.dataset.k; render(); $('#liftpanel')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+  if (act === 'safngo') { ui.pickDay = S.draft?.key || null; ui.lift = 'skra'; window.scrollTo(0, 0); return render(); }
+  if (act === 'safnadd') { safnByrja(t.dataset.id); return render(); }
+  if (act === 'safngateback') { ui.safnGate = null; return render(); }
+  if (act === 'safnpct') { safnOpna(ui.safnGate); return render(); }
+  if (act === 'safnmxsave') { const id = ui.safnGate, ny = {}; let bw = null;
+    for (const el of document.querySelectorAll('[data-safnmx]')) { if (!el.value.trim()) continue; const v = num(el.value), r = el.dataset.safnmx;
+      if (r === 'líkamsþyngd' ? !bwOk(v) : !(v >= 1 && v <= 600)) { el.focus(); return toast('Skrifaðu töluna í kílóum, t.d. 62,5'); }
+      if (r === 'líkamsþyngd') bw = v; else ny[r] = v; }
+    if (bw == null && !Object.keys(ny).length) return toast('Skráðu tölu eða veldu „Sýna %“');
+    for (const r in ny) if (!S.profile.maxes[r]) S.profile.maxes[r] = ny[r];   // aðeins tölur sem vantaði: skráð max breytist aldrei hér
+    safnOpna(id, bw); toast('Vistað'); return render(); }
+  if (act === 'safnhlada') { const P = SAFN.prog[ui.safnOpen]; if (!P?.weeks) return; const old = S.safn?.prog, start = P.flat ? iso(monday(new Date())) : $('#safnstart')?.value; if (!/^\d{4}-\d\d-\d\d$/.test(start || '')) return;
+    const iGamla = !!d && !!old && safnPD().some(x => x.id === d.key);
+    if (iGamla && draftLive(d)) return toast('Ljúktu fyrst æfingunni sem er í gangi');
+    if (old && !confirm(`„${P.nafn}“ kemur í stað „${old.nafn}“.\n\nÆfingar sem þú hefur skráð haldast í dagbókinni.`)) return;
+    const stamp = safnYmd(start), weeks = P.weeks.map(w => ({ n: P.flat ? 0 : w.n, note: '', days: w.days.map(x => safnDagur(P, x, stamp, false)) }));
+    if (iGamla) { S.draft = null; ui.pickDay = null; ui.lift = null; }   // ósnert drög úr gamla prógramminu
+    S.safn = { ...(S.safn || {}), prog: { key: `safn-${safnSlug(P.id)}-${stamp}`, id: P.id, nafn: P.nafn, uppruni: P.uppruni, start, at: new Date().toISOString(), ...(P.flat ? { flat: true } : {}), weeks },
+      eldri: [...(S.safn?.eldri || []), ...(old ? [{ id: old.id, nafn: old.nafn, start: old.start, lok: iso(new Date()) }] : [])].slice(-20) };
+    ui.safnOpen = null; ui.safnDay = null; ui.liftDay = null; persist(); track('safn_hladid', P.id); toast('Prógrammið er komið inn'); window.scrollTo(0, 0); return render(); }
+  if (act === 'safnstakur') { const P = SAFN.prog[ui.safnOpen], [wn, dn] = (ui.safnDay || '').split('|').map(Number), x = P?.weeks?.find(w => w.n === wn)?.days.find(q => q.d === dn); if (!x) return;
+    const dagur = safnDagur(P, x, safnYmd(iso(new Date())), true), buid = doneIds(), K = safnSD().filter(q => !buid.has(q.id) || q.id === dagur.id);   // stakir dagar sem eru búnir víkja úr listanum; færslurnar standa í dagbókinni
+    if (!K.some(q => q.id === dagur.id)) { if (K.length >= 10) return toast('Þú ert með 10 staka daga. Taktu einn út fyrst.'); K.push(dagur); }
+    S.safn = { ...(S.safn || {}), stakir: K }; ui.safnOpen = null; ui.safnDay = null; persist(); track('safn_dagur', P.id);
+    if (!safnByrja(dagur.id)) { ui.liftDay = dagur.id; window.scrollTo(0, 0); } return render(); }
+  if (act === 'safndel') { const id = t.dataset.id, x = safnSD().find(q => q.id === id); if (!x || !confirm(`Taka „${safnHeiti(x.title)}“ út?`)) return;
+    if (d?.key === id) { (d.media || []).forEach(m => mediaDel(m.id)); S.draft = null; ui.pickDay = null; ui.lift = null; }
+    S.safn = { ...S.safn, stakir: safnSD().filter(q => q.id !== id) }; if (ui.liftDay === id) ui.liftDay = null; persist(); return render(); }
+  if (act === 'safnhaetta') { const old = S.safn?.prog; if (!old) return; const iGamla = !!d && safnPD().some(x => x.id === d.key);
+    if (iGamla && draftLive(d)) return toast('Ljúktu fyrst æfingunni sem er í gangi');
+    if (!confirm(`Taka „${old.nafn}“ út?\n\nÆfingar sem þú hefur skráð haldast í dagbókinni.`)) return;
+    if (iGamla) { S.draft = null; ui.pickDay = null; ui.lift = null; }
+    S.safn = { ...S.safn, prog: null, eldri: [...(S.safn.eldri || []), { id: old.id, nafn: old.nafn, start: old.start, lok: iso(new Date()) }].slice(-20) }; ui.liftDay = null; persist(); track('safn_haett', old.id); toast('Prógrammið er farið úr Safni'); return render(); }
   if (act === 'liftadd' || act === 'liftfree') {
     const id = act === 'liftfree' ? 'frjals' : t.dataset.id;
     if (S.draft && S.draft.key !== id) {   // önnur æfing í gangi: spyrja áður en hún víkur
@@ -2739,13 +2909,13 @@ document.addEventListener('click', async ev => {
     if (condLog(false)) { toast('Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0); } return render(); }
   if (act === 'condgo') { tab = 'program'; ui.prog = 'conditioning'; ui.condDay = ui.condMedia?.id || null; history.replaceState(null, '', '#program'); render(); $('#condpanel')?.closest('.wk')?.scrollIntoView({ block: 'start' }); return; }
   if (act === 'usage') { USE = null; render(); (sky.usage ? sky.usage(14) : Promise.reject()).then(x => { USE = x || { err: 1 }; render(); }).catch(() => { USE = { err: 1 }; render(); }); return; }
-  if (act === 'opengo') { tab = 'program'; ui.prog = 'lyftingar'; ui.pickDay = S.draft?.key || null; ui.lift = 'skra'; history.replaceState(null, '', '#program'); window.scrollTo(0, 0); return render(); }
+  if (act === 'opengo') { tab = 'program'; ui.prog = isSafn(S.draft?.key) ? 'safn' : 'lyftingar'; ui.pickDay = S.draft?.key || null; ui.lift = 'skra'; history.replaceState(null, '', '#program'); window.scrollTo(0, 0); return render(); }
   if (act === 'finish') {
     if (!d) return;                  // tvísmellur: æfingin er þegar vistuð
     const entries = draftEntries(d);
     const media = d.media || [];
     if (!entries.length && !media.length) return toast('Hakaðu við sett eða bættu við mynd');
-    if (!acting() && maxDayOf(d.dayId) && !bwOk(d.bw)) { if (!(tab === 'program' && ui.lift === 'skra')) { tab = 'program'; ui.prog = 'lyftingar'; ui.pickDay = d.key || null; ui.lift = 'skra'; history.replaceState(null, '', '#program'); render(); } const el = document.querySelector('[data-bw]'); el?.scrollIntoView({ block: 'center' }); el?.focus(); return toast('Skráðu líkamsþyngdina þína í dag. Hún þarf að fylgja max-æfingu.'); }
+    if (!acting() && maxDayOf(d.dayId) && !bwOk(d.bw)) { if (!(tab === 'program' && ui.lift === 'skra')) { tab = 'program'; ui.prog = isSafn(d.key) ? 'safn' : 'lyftingar'; ui.pickDay = d.key || null; ui.lift = 'skra'; history.replaceState(null, '', '#program'); render(); } const el = document.querySelector('[data-bw]'); el?.scrollIntoView({ block: 'center' }); el?.focus(); return toast('Skráðu líkamsþyngdina þína í dag. Hún þarf að fylgja max-æfingu.'); }
     if (d.rpe == null && RPE_PICK === undefined) return rpeDlg(t, n => { if (n != null) { d.rpe = n; d.at = Date.now(); persist(); } });
     RPE_PICK = undefined;
     const sv = sesPut({ id: 's-' + Date.now(), date: d.date, dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), ...(d.rpe != null ? { rpe: d.rpe } : {}), ...(d.taeki ? { taeki: d.taeki } : {}), ...uppOf(d, entries), entries, media, seen: acting() });
@@ -3322,4 +3492,4 @@ document.addEventListener('visibilitychange', autoTick); setInterval(autoTick, 3
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__uppf = { ny: () => { ny = true; }, reyna, upptekid, kyrrt: () => { snert = 0; }, ui: () => ui };
 })();
 
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__hle = { follow, hleSpans, iHlei, hleLok, dayItems }; window.__gt = { maxVant, mxSvarad, ntFresh, hrSes, hrKind, hmBest, cur: () => S }; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft, autoDlg, persist, condF, condFill, condRes, condMark }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__hle = { follow, hleSpans, iHlei, hleLok, dayItems }; window.__safn = { SAFN, safnBuild, safnItem, safnVantar, safnOk, ui: () => ui }; window.__gt = { maxVant, mxSvarad, ntFresh, hrSes, hrKind, hmBest, cur: () => S }; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft, autoDlg, persist, condF, condFill, condRes, condMark }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt

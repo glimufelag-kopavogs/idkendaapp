@@ -667,3 +667,16 @@ html.ctfull, html.ctfull body { overflow: hidden; }
 .ctbox.tg.full .btn[aria-label] { width: 72px; font-size: 1.7rem; }
 .ctbox.tg[data-lv] .linkbtn { color: inherit; }
 .ctbox.tg.full .ctphase { font-size: min(1.6rem, 6.4vw); }
+
+/* Prógramasafn (23.12.2026) */
+.progseg.n7, .progseg.n8, .progseg.n9 { grid-auto-flow: row; border-radius: 26px; grid-template-columns: repeat(3, 1fr); }
+.progseg button[data-v="safn"][aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.safnl { padding-top: 4px; padding-bottom: 4px; }
+.safnrow { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 0; border: 0; border-top: 1px solid var(--hair); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.safnl > .safnrow:first-child, .safnl > .row:first-child .safnrow { border-top: 0; }
+.safnrow .grow { min-width: 0; }
+.safnlys { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; }
+.safnmeta { flex: none; text-align: right; line-height: 1.25; } .safnmeta b { display: block; color: var(--ink); font-size: 1rem; white-space: nowrap; }
+.wkrow > b.safnpw { line-height: 1.15; } .safnpw span { display: block; font-weight: 400; font-size: .72rem; letter-spacing: 0; }
+.safnl .wkpanel { margin: 0 0 10px; }
+#safnstart { min-height: 42px; }

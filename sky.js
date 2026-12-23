@@ -97,6 +97,9 @@ export async function grFetch() { const r = await (await client()).functions.inv
 export async function grViews() { return ok(await (await client()).from('atburdir').select('idkandi_id,stadur,timi,gogn').eq('tegund', 'ahorf').order('timi', { ascending: false }).limit(1000)) || []; }
 export async function gmSlod(id) { const r = await (await client()).functions.invoke('glimu-slod', { body: id ? { id } : {} }); if (r.error) throw r.error; return r.data; }   // glímumyndbönd í lokuðu geymslunni: listi eða tímabundin slóð
 export async function gmViews(id) { return ok(await (await client()).from('atburdir').select('stadur,timi,gogn').eq('tegund', 'glimumynd').eq('idkandi_id', id).order('timi', { ascending: false }).limit(1000)) || []; }   // glímumyndbönd sem iðkandi opnaði
+// Prógramasafn (23.12.2026): listinn og eitt prógram í einu. Þjónninn skilar engu hjá þeim sem hafa ekki aðgang.
+export async function safnList() { return ok(await (await client()).rpc('safn_listi')) || []; }
+export async function safnProg(id) { return ok(await (await client()).rpc('safn_program', { p_id: id })); }
 export async function usage(days) { return ok(await (await client()).rpc('atburdir_yfirlit', { p_dagar: days })); }
 // Áminningar í símann: opinberi lykill sendinganna, áskrift þessa tækis og prufusending.
 export async function pushKey() { return ok(await (await client()).rpc('push_opinber')); }
@@ -126,7 +129,7 @@ async function all(table) {            // Supabase skilar mest 1000 röðum í e
 const strip = s => { const { coach, seen, gr, ...rest } = s; return 'seen' in s ? { ...rest, seen: false } : rest; };   // endurgjöf þjálfara er í sér töflu
 const fbOf = s => JSON.stringify([s.coach?.text || null, s.seen === true, s.gr || null]);
 // Hver dálkur sér: aðeins það sem breyttist hér er sent. Annars skrifar opið app með eldra plani yfir plan sem þjálfarinn setti á meðan.
-const rowOf = a => ({ maxes: JSON.stringify(a.profile.maxes), plan: JSON.stringify(a.planOrig ? { ...a.plan, _orig: a.planOrig } : a.plan), drog: JSON.stringify(a.draft || null), glimuhak: JSON.stringify(a.bjjDone || {}), stodutekk: JSON.stringify(a.checkins || []), vikuplan: JSON.stringify(a.weekPlan || null), tholdrog: JSON.stringify(a.condDraft || null), aminningar: JSON.stringify(a.reminders || null), lyftitimar: JSON.stringify(a.liftTimes || null) });
+const rowOf = a => ({ maxes: JSON.stringify(a.profile.maxes), plan: JSON.stringify(a.planOrig ? { ...a.plan, _orig: a.planOrig } : a.plan), drog: JSON.stringify(a.draft || null), glimuhak: JSON.stringify(a.bjjDone || {}), stodutekk: JSON.stringify(a.checkins || []), vikuplan: JSON.stringify(a.weekPlan || null), tholdrog: JSON.stringify(a.condDraft || null), aminningar: JSON.stringify(a.reminders || null), lyftitimar: JSON.stringify(a.liftTimes || null), safn: JSON.stringify(a.safn || null) });
 function snapshot(st) {
   const me = st.athletes.find(a => a.id === myId), fb = new Map();
   st.athletes.forEach(a => a.sessions.forEach(s => fb.set(a.id + '|' + s.id, fbOf(s))));
@@ -147,7 +150,7 @@ export async function pull() {
     const { _orig, ...plan } = r.plan || EMPTY_PLAN;
     return { id: r.id, role: r.hlutverk, email: r.netfang, code: r.skraningarkodi || null, linked: !!r.user_id, profile: { name: r.nafn, group: r.hopur, elite: !!r.afrek, extra: r.aukahopar || [], maxes: r.maxes || {} },
       pulsOl: !!r.puls_ol, pulsSjalf: !!r.puls_sjalfur, hrMax: r.hamarkspuls ?? null, hrAsk: r.hamarkspuls_beidni ?? null, hrAskOf: r.hamarkspuls_um || null, hrConf: r.hamarkspuls_stadfest || null, hrSaga: hms.filter(h => h.idkandi_id === r.id).map(h => ({ n: h.tala, at: h.timi })), hr: puls.filter(h => h.idkandi_id === r.id).map(h => ({ id: h.exercise_id, date: h.dags, start: h.upphaf, type: h.tegund, sport: h.polar_ithrott, sec: h.lengd_s, avg: h.puls_medal, max: h.puls_max, zones: h.svaedi, laps: h.lotur, diff: h.munur })),
-      plan, ...(_orig ? { planOrig: _orig } : {}), bjjOwn: r.glima || null, cond: r.threk || null, auka: r.auka || null, bjjDone: r.glimuhak || {}, draft: r.drog || null, checkins: r.stodutekk || [], weekPlan: r.vikuplan || null, condDraft: r.tholdrog || null, reminders: r.aminningar || null, liftTimes: r.lyftitimar || null, attendance: r.maeting || { synced: null, items: [] },
+      plan, ...(_orig ? { planOrig: _orig } : {}), bjjOwn: r.glima || null, cond: r.threk || null, auka: r.auka || null, bjjDone: r.glimuhak || {}, draft: r.drog || null, checkins: r.stodutekk || [], weekPlan: r.vikuplan || null, condDraft: r.tholdrog || null, reminders: r.aminningar || null, liftTimes: r.lyftitimar || null, safn: r.safn || null, prufa: !!r.prufa, attendance: r.maeting || { synced: null, items: [] },
       sessions: lotur.filter(l => l.idkandi_id === r.id).map(l => {
         const s = { ...l.gogn, id: l.id, date: l.dags }, f = fb.get(r.id + '|' + l.id);
         if (f) { s.seen = f.sed; if (f.greining && Object.keys(f.greining).length) s.gr = f.greining; if (f.texti) s.coach = { text: f.texti, date: f.uppfaert.slice(0, 10), read: f.lesid || null }; }
@@ -214,13 +217,13 @@ export async function retryMedia(st, quiet) {
 // Áður en skrifað er (21.12.2026): röðin er lesin og borin saman við það sem þetta tæki sótti síðast. Hafi annað tæki eða þjálfarinn
 // breytt dálki á meðan er sú breyting tekin inn í stað þess að skrifa yfir hana. Max-tölur, prógram og glímuhök sameinast lið fyrir lið
 // (það sem breyttist hér gildir, annað kemur af netinu); heilsutékk sameinast dag fyrir dag. Drög eru áfram þau sem eru í þessu tæki.
-const COLS = ['maxes', 'plan', 'drog', 'glimuhak', 'stodutekk', 'vikuplan', 'tholdrog', 'aminningar', 'lyftitimar'];
+const COLS = ['maxes', 'plan', 'drog', 'glimuhak', 'stodutekk', 'vikuplan', 'tholdrog', 'aminningar', 'lyftitimar', 'safn'];
 const DEF = { maxes: {}, plan: EMPTY_PLAN, glimuhak: {}, stodutekk: [] }, MERGE = ['maxes', 'plan', 'glimuhak', 'stodutekk'], LOCAL = ['drog', 'tholdrog'];
 const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
 const canon = v => JSON.stringify(v, (k, x) => isObj(x) ? Object.fromEntries(Object.keys(x).sort().map(q => [q, x[q]])) : x);
 function setCol(a, k, v) {
   if (k === 'maxes') a.profile.maxes = v; else if (k === 'glimuhak') a.bjjDone = v; else if (k === 'stodutekk') a.checkins = v; else if (k === 'vikuplan') a.weekPlan = v;
-  else if (k === 'aminningar') a.reminders = v; else if (k === 'lyftitimar') a.liftTimes = v;
+  else if (k === 'aminningar') a.reminders = v; else if (k === 'lyftitimar') a.liftTimes = v; else if (k === 'safn') a.safn = v;
   else if (k === 'plan') { const { _orig, ...plan } = v; a.plan = plan; if (_orig) a.planOrig = _orig; else delete a.planOrig; }
 }
 function merge3(k, base, mine, theirs) {
