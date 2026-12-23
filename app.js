@@ -81,11 +81,21 @@ const isMaxIt = it => /(^|\s)max($|\s)/i.test(`${it.w || ''}   ${it.sr || ''}`);
 const maxLocked = day => { const st = progStartOf(day); return !!st && liftTest(st) && !S.sessions.some(x => x.dayId === st.id && !x.skipped); };
 const dayOfItem = it => pDays().find(d => d.items.includes(it)) || (S.draft?.entries.some(e => e.target === it) ? pDays().find(d => d.id === S.draft.dayId) : null);
 // Læstar eru línur sem byggja á maxi: prósentulínur og tölur merktar * (í Sika-prógrömmum eru þær miðaðar við 100 kg max, þ.e. „30 kg *“ = 30 % af maxi).
-const lockedIt = it => !!it && ((it.pct && it.ref) || (it.w || '').includes('*')) && maxLocked(dayOfItem(it));
+// Tækjaval á sprettæfingum (23.12.2026): lyfta með "afbrigdi" á sér útgáfu fyrir hvert tæki (uti / assault / bretti). afb(it, v) skilar línunni eins og hún er á valda tækinu;
+// það sem vantar í afbrigðið kemur úr lyftunni sjálfri. Lyfta án afbrigða kemur óbreytt til baka (sami hlutur). Hámarkshraði á tæki er max-tala í km/klst, ekki kg.
+const TAEKI = { uti: 'Úti', assault: 'Assault', bretti: 'Bretti' }, TAEKI_A = { assault: 'Assault-brettinu', bretti: 'hlaupabrettinu' };
+const hradi = ref => /^hámarkshraði/i.test(ref || ''), mxEin = k => hradi(k) ? 'km/klst' : 'kg', hrKey = v => `hámarkshraði – ${v}`;
+const hasAfb = it => !!it?.afbrigdi && typeof it.afbrigdi === 'object' && !Array.isArray(it.afbrigdi), afbDay = d => (d?.items || []).some(hasAfb);
+const taekiNu = () => (S.draft?.taeki in TAEKI ? S.draft.taeki : null) || [...S.sessions].sort((a, b) => b.date.localeCompare(a.date)).find(x => x.taeki in TAEKI)?.taeki || 'uti';
+const AFB = new WeakMap();
+const afb = (it, v = taekiNu()) => { if (!hasAfb(it)) return it; const a = it.afbrigdi[v]; if (!a || typeof a !== 'object') return it;
+  const m = AFB.get(it) || AFB.set(it, {}).get(it); return m[v] ||= { ...it, ...Object.fromEntries(['sr', 'w', 'ref', 'pct', 'note'].filter(k => k in a).map(k => [k, a[k]])) }; };
+const hrMark = it => { const mx = S.profile.maxes?.[it.ref]; return mx ? Math.round(it.pct * mx / 10) / 10 : null; };   // markhraði í km/klst, einn aukastafur
+const lockedIt = it => !!it && !hradi(it.ref) && ((it.pct && it.ref) || (it.w || '').includes('*')) && maxLocked(dayOfItem(it));
 const lockPct = it => it.pct || (/^([\d.,]+) kg \*$/.exec(it.w || '') || [])[1] || null;
 // Viðmið línu getur líka verið „líkamsþyngd“ (aukaæfingar í Sika-prógrömmum): þá gildir síðasta skráða vigtun.
 const mxAll = () => { const bw = lastBw(); return bw != null ? { ...S.profile.maxes, 'líkamsþyngd': bw } : S.profile.maxes; };
-const tKg = it => lockedIt(it) ? null : targetKg(it, mxAll());
+const tKg = it => lockedIt(it) || hradi(it.ref) ? null : targetKg(it, mxAll());
 const maxKey = (it, name) => { if (it?.ref) return it.ref; const n = name.toLowerCase().trim(); if (n in S.profile.maxes) return n;
   const b = n.replace(/^competition /, '');
   return /^(squat|high bar squat|low bar squat|hnébeygja)$/.test(b) ? 'hnébeygja' : /^(bench press|bekkpressa)$/.test(b) ? 'bekkpressa' : /^(deadlift|réttstöðulyfta)$/.test(b) ? 'réttstöðulyfta' : n; };
@@ -124,7 +134,7 @@ function sesPut(ses) {
   else { const nw = new Map(ses.entries.map(e => [e.name, e])), had = new Set(old.entries.map(e => e.name));
     old.entries = [...old.entries.map(o => { const n = nw.get(o.name); return n ? { ...n, ...(n.orig == null && o.orig ? { orig: o.orig } : {}) } : o; }), ...ses.entries.filter(e => !had.has(e.name))]; }
   old.media = [...(old.media || []), ...(ses.media || []).filter(m => !(old.media || []).some(o => o.id === m.id))];   // myndbönd beggja haldast
-  if (ses.note) old.note = ses.note; if (ses.bw != null) old.bw = ses.bw; if (ses.rpe != null) old.rpe = ses.rpe;
+  if (ses.note) old.note = ses.note; if (ses.bw != null) old.bw = ses.bw; if (ses.rpe != null) old.rpe = ses.rpe; if (ses.taeki) old.taeki = ses.taeki;
   if (ses.upp) old.upp = { ...(old.upp || {}), ...Object.fromEntries(Object.entries(ses.upp).map(([k, v]) => [k, { ...v, ...(old.upp?.[k]?.g ? { g: true } : {}) }])) };
   old.edited = new Date().toISOString(); if (!ses.auto) delete old.auto; if (!acting()) old.seen = false;
   return old;
@@ -135,8 +145,9 @@ function makeDraft(day) {
   return d;
 }
 function makeDraft0(day) {
-  return { key: day.id, dayId: day.id, title: day.title, date: iso(new Date()), note: '', media: [],
-    entries: day.items.map(it => { const base = baseOf(it);
+  const tk = afbDay(day) ? taekiNu() : null;
+  return { key: day.id, dayId: day.id, title: day.title, date: iso(new Date()), note: '', media: [], ...(tk ? { taeki: tk } : {}),
+    entries: day.items.map(it0 => { const it = afb(it0, tk || 'uti'), base = baseOf(it);
       return { name: it.name, target: it, base, ...(it.ss ? { ss: 'p-' + it.ss } : {}), sets: Array.from({ length: base.n }, () => ({ kg: base.kg, reps: base.reps, ...(base.sek != null ? { sek: base.sek } : {}), done: true })) };
     }) };
 }
@@ -241,7 +252,7 @@ function autoLog() {                 // aðeins í eigin iðkendasýn; þjálfar
   const c = autoCond();
   const d = S.draft; if (!draftLive(d) || !d.at || Date.now() - d.at < AUTO_MS) return c;
   const entries = draftEntries(d), media = d.media || []; if (!entries.length && !media.length) return c;
-  const sv = sesPut({ id: 's-' + Date.now(), date: iso(new Date(d.at)), dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), ...uppOf(d, entries), entries, media, seen: false, auto: true }); maxFromSession(sv);
+  const sv = sesPut({ id: 's-' + Date.now(), date: iso(new Date(d.at)), dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), ...(d.taeki ? { taeki: d.taeki } : {}), ...uppOf(d, entries), entries, media, seen: false, auto: true }); maxFromSession(sv);
   S.draft = null; ui.pickDay = null; ui.lift = null; ui.liftDay = null; persist(); setTimeout(() => autoDlg(sv), 300); track('sjalfvirkt', 'lyftingar');
   return true;
 }
@@ -278,6 +289,14 @@ function openBar(coach) {            // föst lína yfir flipunum meðan æfing 
   const d = S.draft; if (coach || !draftLive(d) || (tab === 'program' && ui.lift === 'skra')) return '';
   return `<div class="openbar"><button class="linkbtn grow" data-act="opengo"><i></i>${esc(d.title)}<span class="sub"> · í gangi</span></button><button class="btn small primary" data-act="finish">Ljúka</button></div>`;
 }
+function taekiBox(d, day) {          // val á tæki á sprettdegi og hámarkshraðapróf þegar hraðann vantar á valda tækinu
+  if (!afbDay(day)) return ''; const v = d.taeki in TAEKI ? d.taeki : 'uti', k = hrKey(v), mx = S.profile.maxes?.[k], tharf = v !== 'uti' && d.entries.some(e => e.target?.ref === k);
+  return `<div class="taeki"><span class="sub">Hvar hleypurðu?</span><div class="seg" role="group" aria-label="Hvar hleypurðu?">${Object.entries(TAEKI).map(([id, n]) => `<button data-act="taeki" data-v="${id}" aria-pressed="${id === v}">${n}</button>`).join('')}</div></div>
+    ${!tharf ? '' : !mx || ui.hrProf ? `<div class="note hrprof"><b>Hámarkshraðapróf á ${TAEKI_A[v]}</b><br>Upphitun, svo 2 × 6 sek allt út með fullri hvíld. Skráðu hæsta hraða sem skjárinn sýndi (km/klst).
+      <div class="row" style="gap:10px;margin-top:10px"><label class="field grow"><input inputmode="decimal" id="hrtala" value="${ui.hrProf && mx ? fmt(mx) : ''}" aria-label="Hámarkshraði, kílómetrar á klukkustund"><span>km/klst</span></label><button class="btn small primary" style="min-height:46px" data-act="hrsave">Vista</button></div>
+      ${mx ? '<button class="linkbtn" data-act="hrprof" style="margin-top:6px">Hætta við</button>' : ''}</div>`
+      : `<div class="row between" style="margin-top:8px"><span class="sub">Hámarkshraði á ${TAEKI_A[v]}: <b>${fmt(mx)} km/klst</b></span><button class="linkbtn" data-act="hrprof" style="padding:0">Mæla aftur</button></div>`}`;
+}
 function currentDraft() {
   const want = ui.pickDay || S.draft?.key || nextDay()?.id || 'frjals';
   if (S.draft && S.draft.key === want) { S.draft.media ||= []; return S.draft; }
@@ -287,6 +306,7 @@ function currentDraft() {
   return S.draft;
 }
 const targetText = it => {
+  if (hradi(it.ref) && it.pct) { const h = hrMark(it); return (it.sr || `${it.sets}×${it.reps}`) + (h ? ` · ≈ ${fmt(h)} km/klst` : ` · ${fmt(it.pct)} % af hámarkshraða`); }
   const kg = tKg(it);
   // „+5 kg *“ og „35 kg alls *“ eru líka miðaðar við viðmið (max eða líkamsþyngd): vanti viðmiðið sést talan úr prógramminu og við hvað hún miðast, í stað þess að hverfa.
   const af = it.ref === 'líkamsþyngd' ? 'líkamsþyngd' : 'maxi', pcT = () => { const pc = lockPct(it), w = (it.w || '').replace(/\s*\*/g, ''); return /^[\d.,]+ kg$/.test(w) || !/kg/.test(w) ? (pc ? ` · ${typeof pc === 'number' ? fmt(pc) : pc} % af ${af}` : '') : ` · ${w} (miðað við 100 kg ${af === 'maxi' ? 'max' : af})`; };
@@ -909,6 +929,7 @@ function viewToday() {
         ${dateField('data-date', d.date)}</label>
       ${bwDay(day?.id) || maxDayOf(day?.id) ? `<label class="row bwrow"><span class="sub">Líkamsþyngd${maxDayOf(day?.id) ? ' · þarf á max-degi' : ''}</span>
         <span class="field"><input inputmode="decimal" data-bw value="${fmt(d.bw)}" placeholder="${(w => w != null ? 'síðast ' + fmt(w) : 'í dag')(lastBw())}" aria-label="Líkamsþyngd í dag, kíló"><span>kg</span></span></label>` : ''}
+      ${taekiBox(d, day)}
       ${(() => { const o = day && origDay(day.id); if (!o || itemsKey(o) === itemsKey(day)) return '';
         return `<details class="note orig"><summary><b>Þessari æfingu var breytt í prógramminu${S.plan.edited ? ' ' + dstr(S.plan.edited).replace(/\.$/, '') : ''}.</b> <span class="linkbtn" style="padding:0">Sjá upprunalegu</span></summary>
           <table class="plan">${planRows(o.items)}</table></details>`; })()}
@@ -1156,9 +1177,9 @@ const LINK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke
 const doneCell = was => it => { const e = (was.entries || []).find(x => x.name === it.name);
   return !e ? `<span class="chg">Sleppt</span><br><span class="sub">Prógram: ${esc(targetText(it))}</span>` : e.orig ? `<span class="chg">${esc(es(e))}</span><br><span class="sub">Prógram: ${esc(targetText(it))}</span>` : null; };
 const doneExtra = (was, items) => (was.entries || []).filter(e => !items.some(it => it.name === e.name)).map(e => `<tr><td><b class="exl">+</b>${esc(e.name)}<br><span class="sub chg">Bætt við</span></td><td><span class="chg">${esc(es(e))}</span></td></tr>`).join('');
-const planRows = (items, hints, cell) => items.map((it, i) => { const r = ssRole(items, i); return `<tr${r ? ` class="ss ss${r}"` : ''}><td><b class="exl">${exLabels(items)[i]}</b>${nm(it)}${hasUpp(it) ? ` <span class="camtag" role="img" aria-label="Taka upp" title="Taka upp">${CAM}</span>` : ''}${hints && hint(it) ? `<br><span class="sub">${esc(hint(it))}</span>` : ''}</td><td>${cell?.(it) ?? esc(targetText(it))}</td></tr>`; }).join('');
+const planRows = (items0, hints, cell) => { const items = items0.map(x => afb(x)); return items.map((it, i) => { const r = ssRole(items, i); return `<tr${r ? ` class="ss ss${r}"` : ''}><td><b class="exl">${exLabels(items)[i]}</b>${nm(it)}${hasUpp(it) ? ` <span class="camtag" role="img" aria-label="Taka upp" title="Taka upp">${CAM}</span>` : ''}${hints && hint(it) ? `<br><span class="sub">${esc(hint(it))}</span>` : ''}</td><td>${cell?.(it) ?? esc(targetText(it))}</td></tr>`; }).join(''); };
 const lastBw = () => [...S.sessions].sort((a, b) => b.date.localeCompare(a.date)).find(x => x.bw != null)?.bw ?? null;   // síðasta skráða líkamsþyngd
-const bwRow = s => s.bw != null ? `<tr><td>Líkamsþyngd</td><td>${fmt(s.bw)} kg</td></tr>` : '';
+const bwRow = s => (s.bw != null ? `<tr><td>Líkamsþyngd</td><td>${fmt(s.bw)} kg</td></tr>` : '') + (s.taeki in TAEKI ? `<tr><td>Sprettir</td><td>${TAEKI[s.taeki]}</td></tr>` : '');
 function chgMark(i) {                // uppfærir rauða litinn á reitum lyftu um leið og slegið er inn
   const e = S.draft?.entries[i]; if (!e?.target) return; const b = baseE(e), d = diffs(e);
   document.querySelectorAll(`[data-q][data-e="${i}"]`).forEach(el => el.classList.toggle('chg', !!d[el.dataset.q === 'sek' ? 'reps' : el.dataset.q]));
@@ -1196,6 +1217,7 @@ function exBlock(e, i) {
         <input type="file" accept="video/*" multiple data-media data-ex="${i}" hidden></label>` : ''}
       <button class="check" data-act="exdone" data-e="${i}" aria-pressed="${all}" aria-label="${esc(e.name)} búin">✓</button>
     </div>
+    ${hasAfb(e.target) ? `<div class="afbl"><b>${esc(targetText(e.target))}</b>${e.target.note ? `<br><span class="sub">${esc(e.target.note)}</span>` : e.target.w && !/kg/.test(e.target.w) ? `<br><span class="sub">${esc(e.target.w)}</span>` : ''}</div>` : ''}
     ${upt ? `<div class="uppinfo${vids ? ' ok' : ''}">${CAM} <b>${vids ? 'Myndband komið ✓' : 'Taktu upp'}</b>${uppTxt(upt) ? ' · ' + esc(uppTxt(upt)) : ''}</div>` : ''}
     ${open ? `<div class="exbody">
       ${e.target ? `<button class="linkbtn" data-act="exreset" data-e="${i}" id="rst-${i}" style="padding:0" ${changed(e) ? '' : 'hidden'}>Setja aftur eins og prógrammið (${esc(targetText(e.target))})</button>` : ''}
@@ -1301,7 +1323,7 @@ function logRow(s) {
       <span class="lgmain"><b>${esc(s.title)}</b><span class="sub">${esc(meta)}</span>${lgTags(s)}</span>
       <span class="lgarrow" aria-hidden="true">›</span></summary>
     <div class="lgbody">${s.auto ? '<div class="note">Þú gleymdir að ljúka þessari æfingu, svo appið skráði hana eins og hún stóð. Farðu yfir hana og breyttu ef eitthvað er rangt.</div>' : ''}
-      ${ed ? sesEditForm(ed) : `${n || s.bw != null ? `<table class="plan">${bwRow(s)}${ssRows(s.entries, esCell)}</table>` : ''}
+      ${ed ? sesEditForm(ed) : `${n || s.bw != null || s.taeki ? `<table class="plan">${bwRow(s)}${ssRows(s.entries, esCell)}</table>` : ''}
       ${uppList(s, !acting())}
       ${mediaGrid(s.media, false, s.id, undefined, { map: s.gr })}
       ${hrSes(cur(), s)}
@@ -1646,7 +1668,7 @@ function viewScore() {
   const folk = d.folk || [], who = folk.find(m => m.nafn === ui.sbWho) || folk.find(m => m.eg) || null;   // sá sem er skoðaður: smellt á nafn í röðinni, annars iðkandinn sjálfur
   const whoH = (t, n, f) => `<h2 class="h" id="sbwho">${who?.eg ? t : f + ' – ' + esc(who?.nafn || '')} <span class="hn">${n}</span></h2>${who && !who.eg && folk.some(m => m.eg) ? '<button class="linkbtn" data-act="sbwho" data-v="" style="padding:0;margin:-4px 0 8px">Sýna mína stöðu</button>' : ''}`;
   if (lyft) {   // max-tala hvers í hverri lyftu, þyngst efst. Lyftur í stafrófsröð.
-    const keys = [...new Set(folk.flatMap(m => Object.keys(m.maxes || {})))].filter(k => !/þyngd/i.test(k)).sort(abc), rel = ui.sbRel === true, R = Object.fromEntries(keys.map(k => [k, sbRank(folk, k, rel ? 'rel' : 'max')]));
+    const keys = [...new Set(folk.flatMap(m => Object.keys(m.maxes || {})))].filter(k => !/þyngd/i.test(k) && !hradi(k)).sort(abc), rel = ui.sbRel === true, R = Object.fromEntries(keys.map(k => [k, sbRank(folk, k, rel ? 'rel' : 'max')]));
     if (!keys.length) return top + '<div class="card"><h2>Engar max-tölur enn</h2><div class="sub">Samanburðurinn birtist þegar max-tölur eru skráðar í hópnum.</div></div>';
     const eg = k => R[k].find(r => r.m === who), sel = keys.includes(ui.sbLift) ? ui.sbLift : keys.find(k => eg(k)?.has) || keys[0], kg = v => v == null ? '–' : fmt(v) + ' kg', rx = v => v == null ? '–' : fmt(v) + '×', both = (m, k) => rel ? [rx(m.rel?.[k]), kg(m.maxes?.[k])] : [kg(m.maxes?.[k]), rx(m.rel?.[k])];
     return top + `<div class="seg sbper" role="group" aria-label="Absolute eða relative max"><button data-act="sbrel" data-v="" aria-pressed="${!rel}">Absolute max</button><button data-act="sbrel" data-v="1" aria-pressed="${rel}">Relative max</button></div>
@@ -2101,7 +2123,7 @@ function viewMe() {
       <div class="sub" style="margin-top:6px">Í frumgerðinni velur þú iðkanda hér. Í alvöru útgáfunni ræður innskráningin.</div></div>`}
     <div class="card"><h2>Max-tölur</h2><div class="sub">Þyngdir í prógramminu reiknast út frá þessum tölum.</div>
       ${Object.entries(maxRows(P)).map(([k, v]) => `<div class="set" style="grid-template-columns:1fr 110px"><span class="cap">${esc(k)}</span>
-        <label class="field"><input inputmode="decimal" data-max="${esc(k)}" value="${fmt(v)}" aria-label="Max í ${esc(k)}"><span>kg</span></label></div>`).join('')}
+        <label class="field"><input inputmode="decimal" data-max="${esc(k)}" value="${fmt(v)}" aria-label="Max í ${esc(k)}"><span>${mxEin(k)}</span></label></div>`).join('')}
     </div>
     ${planCard()}
     ${liftTimesCard()}
@@ -2362,7 +2384,7 @@ function viewAthlete(a) {
       ${sessions.length > 5 ? `<button class="linkbtn" data-act="sh" data-v="sesAll">${ui.sesAll ? 'Sýna færri' : 'Sýna fleiri'}</button>` : ''}</div>
     ${(x => x ? gmCard(x) : '')(ST.athletes.find(x => x.id === a.id))}
     ${(L => L.length ? `<div class="card"><h2>Heilsutékk</h2><div class="sub">Dagleg svör iðkandans, 1–5. Aðeins þú sérð þau.</div><table class="plan" style="margin-top:8px">${(ui.tekkAll ? L : L.slice(0, 3)).map(c => `<tr><td>${dstr(c.dags || c.vika, !!c.dags).replace(/\.$/, '')}${c.dags ? '' : ' (vika)'}</td><td${c.eymsli >= 4 || c.svefn <= 2 || c.orka <= 2 ? ' class="chg"' : ''}>${esc(tekkTxt(c))}</td></tr>`).join('')}</table>${L.length > 3 ? `<button class="linkbtn" data-act="sh" data-v="tekkAll">${ui.tekkAll ? 'Sýna færri' : 'Sýna fleiri'}</button>` : ''}</div>` : '')((ST.athletes.find(x => x.id === a.id)?.checkins || []).slice(-14).reverse())}
-    <div class="card"><h2>Max-tölur</h2><div class="legend">${Object.entries(a.maxes).map(([k, v]) => `<span><span class="cap">${esc(k)}</span> <b style="color:var(--text)">${fmt(v)} kg</b></span>`).join('')}</div></div>
+    <div class="card"><h2>Max-tölur</h2><div class="legend">${Object.entries(a.maxes).map(([k, v]) => `<span><span class="cap">${esc(k)}</span> <b style="color:var(--text)">${fmt(v)} ${mxEin(k)}</b></span>`).join('')}</div></div>
     ${cur ? `<div class="chips" role="group" aria-label="Velja lyftu">${names.map(n => `<button class="chip" data-act="ex" data-name="${esc(n)}" aria-pressed="${n === cur}">${esc(n)}</button>`).join('')}</div>
     <div class="card"><div class="row between"><h2>${esc(cur)}</h2><span class="tag pr">Best ${fmt(Math.max(...by[cur].map(p => p.top)))} kg</span></div>
       <div class="sub">Þyngsta sett á hverri æfingu</div>${lineChart(by[cur])}</div>` : ''}
@@ -2611,6 +2633,11 @@ document.addEventListener('click', async ev => {
   if (act === 'exdone') { const all = e.sets.length > 0 && e.sets.every(x => x.done); e.sets.forEach(x => x.done = !all); if (!all && ui.openEx === +t.dataset.e) { ui.openEx = null; ui.perSet = false; } persist(); return render(); }
   if (act === 'exopen') { ui.openEx = ui.openEx === +t.dataset.e ? null : +t.dataset.e; ui.perSet = false; return render(); }
   if (act === 'perset') { ui.perSet = true; return render(); }
+  if (act === 'taeki' && d && t.dataset.v in TAEKI) { const dy = pDays().find(x => x.id === d.dayId); d.taeki = t.dataset.v; ui.hrProf = false;   // sama æfing (sama id), önnur útgáfa af sprettlínunum; það sem er komið í settin helst
+    for (const en of d.entries) { const it0 = dy?.items.find(x => x.name === en.name); if (hasAfb(it0)) { en.target = afb(it0, d.taeki); delete en.base; } } persist(); return render(); }
+  if (act === 'hrprof') { ui.hrProf = !ui.hrProf; return render(); }
+  if (act === 'hrsave' && d) { const v = num($('#hrtala')?.value); if (!(v >= 8 && v <= 50)) return toast('Sláðu inn hraðann í km/klst, t.d. 24,5');
+    S.profile.maxes[hrKey(d.taeki)] = Math.round(v * 10) / 10; ui.hrProf = false; persist(); toast('Hámarkshraði skráður. Markhraðinn er kominn inn.'); return render(); }
   if (act === 'exreset') { const b = baseE(e); e.sets = Array.from({ length: b.n }, () => ({ kg: b.kg, reps: b.reps, ...(b.sek != null ? { sek: b.sek } : {}), done: true })); ui.perSet = false; toast('Sett aftur eins og prógrammið'); }
   if (act === 'exrestore') { const day = allDays().find(x => x.id === d.dayId), fresh = makeDraft(day).entries; d.entries = fresh.map(f => d.entries.find(x => x.name === f.name) || f).concat(d.entries.filter(x => !fresh.some(f => f.name === x.name))); ui.openEx = null; }
   if (act === 'delset') { e.sets.pop(); }
@@ -2720,7 +2747,7 @@ document.addEventListener('click', async ev => {
     if (!acting() && maxDayOf(d.dayId) && !bwOk(d.bw)) { if (!(tab === 'program' && ui.lift === 'skra')) { tab = 'program'; ui.prog = 'lyftingar'; ui.pickDay = d.key || null; ui.lift = 'skra'; history.replaceState(null, '', '#program'); render(); } const el = document.querySelector('[data-bw]'); el?.scrollIntoView({ block: 'center' }); el?.focus(); return toast('Skráðu líkamsþyngdina þína í dag. Hún þarf að fylgja max-æfingu.'); }
     if (d.rpe == null && RPE_PICK === undefined) return rpeDlg(t, n => { if (n != null) { d.rpe = n; d.at = Date.now(); persist(); } });
     RPE_PICK = undefined;
-    const sv = sesPut({ id: 's-' + Date.now(), date: d.date, dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), ...(d.rpe != null ? { rpe: d.rpe } : {}), ...uppOf(d, entries), entries, media, seen: acting() });
+    const sv = sesPut({ id: 's-' + Date.now(), date: d.date, dayId: d.dayId, title: d.title, note: d.note, ...(d.bw != null ? { bw: d.bw } : {}), ...(d.rpe != null ? { rpe: d.rpe } : {}), ...(d.taeki ? { taeki: d.taeki } : {}), ...uppOf(d, entries), entries, media, seen: acting() });
     if (!acting() && sv.dayId && bwDay(sv.dayId)) ui.bwAsk = sv.id;   // æfingin er vistuð; svo er spurt um þyngdina, ef hún vantar
     const nyMax = maxFromSession(sv); if (!acting() && uppMissing(sv).length) { ui.uppAsk = sv.id; ui.uppRe = false; }   // æfingin er vistuð; næst er spurt um myndböndin sem vantar   // það sem þjálfari skráir sjálfur telst skoðað
     S.draft = null; ui.pickDay = null; ui.lift = null; ui.liftDay = null; persist(); toast(nyMax.length ? 'Max skráð. Þyngdirnar í prógramminu eru komnar inn.' : 'Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0);

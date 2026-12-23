@@ -657,3 +657,7 @@ html.ctfull, html.ctfull body { overflow: hidden; }
 .ctbox.full .ctbar { height: 8px; border-radius: 4px; margin: 3vh 0 2vh; }
 .ctbox.full .btn { padding-block: 16px; font-size: 1.1rem; }
 .ctbox.full .ctlinks { margin-top: 18px !important; } .ctbox.full .linkbtn { font-size: 1rem; }
+
+/* Tækjaval á sprettæfingum (23.12.2026) */
+.taeki { margin-top: 12px; } .hrprof { margin-top: 10px; }
+.afbl { margin: 6px 0 0 44px; line-height: 1.35; }
