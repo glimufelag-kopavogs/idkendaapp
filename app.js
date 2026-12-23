@@ -1077,12 +1077,9 @@ function viewSkra(hd, til) {         // skráning æfingar: sama sýn í Lyfting
         <input type="file" accept="image/*" data-scan hidden ${ui.scanning ? 'disabled' : ''}></label>
       <div class="sub" style="margin-top:6px">${ui.scanNote ? esc(ui.scanNote) : 'Taktu mynd af blaðinu eða töflunni. Farðu svo yfir tölurnar áður en þú lýkur æfingunni.'}</div>` : ''}
     </div>
-    ${!day || (d.media || []).some(m => !m.ex) ? `<div class="card">
+    ${(d.media || []).some(m => !m.ex) ? `<div class="card">
       <h2>Mynd eða myndband</h2>
-      <div class="sub">Mynd af töflunni eða myndband sem á við alla æfinguna. Lyftur sem á að taka upp eru merktar ${CAM} í æfingunni. Þú getur skrifað texta með hverju.</div>
       ${mediaGrid((d.media || []).filter(m => !m.ex), true)}
-      <label class="btn block" style="margin-top:10px">Bæta við mynd eða myndbandi
-        <input type="file" accept="video/*" multiple data-media hidden></label>
     </div>` : ''}
     <div class="card">
       <label class="sub" for="note">Athugasemd til þjálfara</label>
