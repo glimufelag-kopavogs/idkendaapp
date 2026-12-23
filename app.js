@@ -2328,11 +2328,13 @@ function viewBatch(everyone) {
         <option value="">Sleppa (vista ekki)</option>
         ${[...everyone].sort((a, b) => abc(a.name, b.name)).map(x => `<option value="${esc(x.id)}" ${x.id === r.aid ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
       ${r.aid ? '' : '<div class="note">Fann ekki iðkandann. Veldu hann í listanum eða slepptu línunni.</div>'}
-      ${r.exercises.map(e => `<div class="row between" style="margin-top:8px"><b>${esc(e.name)}</b><span class="sub">${esc(summ(e.sets))}</span></div>`).join('')}
+      ${r.exercises.map(e => `<div class="row between" style="margin-top:8px"><b>${esc(e.name)}</b><span class="sub" style="text-align:right">${esc(summ(e.sets))}${e.txt ? ` · ${esc(e.txt)}` : ''}</span></div>`).join('')}
     </div>`).join('') || '<div class="card"><div class="sub">Fann enga æfingu á myndinni.</div></div>'}
     <button class="btn primary block" data-act="batchsave" ${n ? '' : 'disabled'}>${ui.saving ? 'Vista…' : `Vista á ${n} ${n === 1 ? 'iðkanda' : 'iðkendur'}`}</button>
     <button class="btn block ghost" style="margin-top:8px" data-act="batchcancel">Hætta við</button>`;
 }
+// Sett lesið af mynd (23.12.2026): sekúndur fylgja með þegar æfingin er tímamæld („12 × 20 sek“), og texti í stað þyngdar („létt teygja“) fer í athugasemd lyftunnar.
+const scanSet = x => ({ kg: x.kg ?? null, reps: x.sek != null ? null : x.reps ?? null, ...(x.sek != null ? { sek: x.sek } : {}), done: true });
 async function scanGroup(file) {
   ui.scanning = true; render();
   try {
@@ -2354,7 +2356,7 @@ async function saveBatch() {
   try {
     for (const [aid, ex] of by) {
       const s = { id: `s-${Date.now()}-${n}`, date: b.date, dayId: null, title: 'Lyftingaæfing', note: '', media: [],
-        entries: ex.map(e => ({ name: e.name.trim(), sets: e.sets.map(x => ({ kg: x.kg ?? null, reps: x.reps ?? null, done: true })) })) };
+        entries: ex.map(e => ({ name: e.name.trim(), ...(e.txt ? { note: String(e.txt).trim().slice(0, 300) } : {}), sets: e.sets.map(scanSet) })) };
       await sky.importSessions(aid, [s]);
       ST.athletes.find(x => x.id === aid).sessions.push({ ...s, seen: true }); n++; done.add(aid);
     }
@@ -3353,10 +3355,10 @@ async function scanPhoto(file) {
     const r = await sky.readPhoto(await shrink(file), 'image/jpeg', names);
     const found = (r.exercises || []).filter(x => x.name && x.sets?.length);
     for (const x of found) {
-      const sets = x.sets.map(s => ({ kg: s.kg ?? null, reps: s.reps ?? null, done: true }));
+      const sets = x.sets.map(scanSet), txt = x.txt ? String(x.txt).trim().slice(0, 300) : '';
       const e = d.entries.find(e => e.name.toLowerCase() === x.name.trim().toLowerCase());
       if (timedIt(e?.target)) sets.forEach(z => { if (z.reps != null) { z.sek = z.reps; z.reps = null; } });   // talan á töflunni er sekúndur þegar lyftan er á tíma
-      if (e) e.sets = sets; else d.entries.push({ name: x.name.trim(), target: null, sets });
+      if (e) { e.sets = sets; if (txt && !e.note) e.note = txt; } else d.entries.push({ name: x.name.trim(), target: null, sets, ...(txt ? { note: txt } : {}) });
     }
     if (found.length) {   // myndin fylgir æfingunni svo þjálfari sjái frumritið
       const id = `m-${Date.now()}-s`; d.media ||= [];
