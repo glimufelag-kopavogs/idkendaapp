@@ -182,9 +182,9 @@ const pathsOf = (owner, m) => m.bitar ? Array.from({ length: m.bitar }, (_, i) =
 const pcts = new Map();
 export const mediaPct = id => pcts.get(id) ?? null;
 // Framvinda upphleðslu (23.12.2026): appið fær (skrá, prósenta) á meðan skrá fer upp og (null) þegar röðin er tóm.
-let onProg = () => {}, upN = 0;
+let onProg = () => {}, upN = 0, upI = 0, upTot = 0;   // upI/upTot: hvar í röðinni skráin er (t.d. 1 af 8), núllast þegar röðin tæmist
 export const setProgressHandler = fn => { onProg = fn; };
-const prog = (m, p) => { const v = Math.max(0, Math.min(100, Math.round(p))); pcts.set(m.id, v); try { onProg(m, v); } catch (e) {} };
+const prog = (m, p) => { const v = Math.max(0, Math.min(100, Math.round(p))); pcts.set(m.id, v); try { onProg(m, v, upI, Math.max(upTot, upI)); } catch (e) {} };
 // Ein skrá eða einn bútur upp í geymsluna. Skráin er lesin í minni og send sem hrá gögn: iPhone sendi tóma sendingu (0 bæti, „No content provided“)
 // þegar skrá úr geymslu tækisins fór sem form. XHR í stað fetch svo framvindan sjáist.
 async function put(c, path, part, type, onp) {
@@ -207,7 +207,8 @@ async function uploadMedia(c, s, owner, quiet) {
   for (const m of s.media || []) {
     if (done.has(m.id)) continue;
     try {
-      const blob = await mediaGet(m.id); if (!blob) continue;
+      const blob = await mediaGet(m.id); if (!blob) { upTot--; continue; }
+      upI++;
       const paths = pathsOf(owner, m), type = blob.type || undefined;
       for (const [i, path] of paths.entries()) {
         const k = m.bitar ? path.split('/')[1] : m.id; if (done.has(k)) continue;   // bútur sem er kominn upp er ekki sendur aftur
@@ -224,12 +225,15 @@ async function uploadMedia(c, s, owner, quiet) {
 }
 // Upphleðslur fara í eigin röð, ein í einu, svo langt myndband tefji aldrei vistun æfinga.
 let upq = Promise.resolve();
-const queueUp = fn => { upN++; const p = upq.then(fn); upq = p.catch(e => console.error(e)).then(() => { if (!--upN) try { onProg(null); } catch (e) {} }); return p; };
+const upLeft = s => { const d = uploaded(); return (s.media || []).filter(m => !d.has(m.id)).length; };
+const upEnd = () => { if (!--upN) { upI = upTot = 0; try { onProg(null); } catch (e) {} } };
+const queueUp = (fn, s) => { upN++; if (s) upTot += upLeft(s); const p = upq.then(fn); upq = p.catch(e => console.error(e)).then(upEnd); return p; };
 // Reynir aftur við skrár sem eru í þessu tæki en ekki komnar upp (síðustu 30 dagar). Skilar fjölda sem fór ekki.
 export async function retryMedia(st, quiet) {
   const c = await client(), owner = myId, me = st.athletes.find(a => a.id === owner), cut = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
-  let bad = 0;
-  for (const s of me?.sessions || []) if (s.date >= cut && s.media?.length) bad += await queueUp(() => uploadMedia(c, s, owner, true));
+  let bad = 0; const L = (me?.sessions || []).filter(s => s.date >= cut && s.media?.length);
+  upN++; upTot += L.reduce((n, s) => n + upLeft(s), 0);   // öll röðin talin strax, svo stikan sýni t.d. 1/8 en ekki 1/2 og svo 3/4
+  try { for (const s of L) bad += await queueUp(() => uploadMedia(c, s, owner, true)); } finally { upEnd(); }
   if (bad && !quiet) onMedia(bad);
   tidied = 0; setTimeout(() => tidyMedia(st).catch(e => console.error(e)), 2000);
   return bad;
@@ -279,7 +283,7 @@ async function sync(st) {
     const j = now.lot.get(s.id); if (synced.lot.get(s.id) === j) continue;
     ok(await c.from('lotur').upsert({ idkandi_id: myId, id: s.id, dags: s.date, gogn: JSON.parse(j), uppfaert: new Date().toISOString() }));
     synced.lot.set(s.id, j);
-    if (s.media?.length) { const owner = myId; queueUp(() => uploadMedia(c, s, owner)).then(() => { tidied = 0; return tidyMedia(st); }).catch(e => console.error(e)); }   // æfingin er vistuð á undan myndböndunum
+    if (s.media?.length) { const owner = myId; queueUp(() => uploadMedia(c, s, owner), s).then(() => { tidied = 0; return tidyMedia(st); }).catch(e => console.error(e)); }   // æfingin er vistuð á undan myndböndunum
   }
   for (const [id, j] of [...synced.lot]) {
     if (now.lot.has(id)) continue;

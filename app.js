@@ -2761,11 +2761,11 @@ window.addEventListener('pagehide', () => { if (ST.cloud && !ST.gate) sky.flush(
     if (Math.abs(y - y0) > 8) y0 = y; };
   window.addEventListener('scroll', () => { raf ||= requestAnimationFrame(upd); }, { passive: true }); }
 // Framvindustika (23.12.2026): sést neðst á meðan mynd eða myndband fer upp, sama hvar í appinu það var sett inn.
-sky.setProgressHandler?.((m, p) => {   // ?.: tæki með eldri sky.js í skyndiminni má ekki stöðvast hér
+sky.setProgressHandler?.((m, p, i, n) => {   // ?.: tæki með eldri sky.js í skyndiminni má ekki stöðvast hér
   let el = document.getElementById('upbar');
   if (!m) return el?.remove();
   if (!el) { el = document.createElement('div'); el.id = 'upbar'; el.setAttribute('role', 'status'); el.innerHTML = '<span></span><b></b><i><u></u></i>'; document.body.appendChild(el); }
-  el.children[0].textContent = m.kind === 'video' ? 'Myndband hleðst upp' : 'Mynd hleðst upp'; el.children[1].textContent = p + ' %'; el.querySelector('u').style.width = p + '%';
+  el.children[0].textContent = n > 1 ? `${m.kind === 'video' ? 'Myndband' : 'Mynd'} ${i}/${n}` : m.kind === 'video' ? 'Myndband hleðst upp' : 'Mynd hleðst upp'; el.children[1].textContent = p + ' %'; el.querySelector('u').style.width = p + '%';
   document.querySelectorAll(`[data-uppct="${m.id}"]`).forEach(x => { x.textContent = p + ' %'; });
 });
 sky.setMediaHandler(n => { if (n) toast(n === 1 ? 'Myndbandið fór ekki upp. Æfingin er skráð. Reyndu aftur undir Dagbók.' : `${n} skrár fóru ekki upp. Æfingin er skráð. Reyndu aftur undir Dagbók.`); if (!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) render(); });
