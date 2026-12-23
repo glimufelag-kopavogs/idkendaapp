@@ -623,11 +623,17 @@ function ctMain(d) {
 }
 function ctSide(C, rx, part, k) {     // upphitun og lok úr töflu prógrammsins; skipt í skref þegar þau stemma við tímann
   const row = (C.info || []).flatMap(b => b.rows || []).find(r => rx.test(r[0] || '')); const tot = row ? ctSec(row[2]) : null; if (!tot) return [];
-  const out = []; for (const x of String(row[1]).split(' · ')) { let m;
-    if ((m = x.match(/^(\d+) × \((\d+) sek (.*?) \/ (\d+) sek (.*?)\)/))) for (let i = 0; i < +m[1]; i++) out.push({ t: +m[2], l: m[3] }, { t: +m[4], l: m[5] });
-    else if ((m = x.match(/^(\d+) mín (.*)/))) out.push({ t: +m[1] * 60, l: m[2].replace(/,.*/, '') }); else { out.length = 0; break; } }
-  const segs = out.length && out.reduce((a, x) => a + x.t, 0) === tot ? out : [{ t: tot, l: row[1] }];
-  return segs.map(x => ({ t: x.t, k, l: part, lota: x.l.charAt(0).toUpperCase() + x.l.slice(1), part }));
+  // Hvert skref verður sinn kafli með stuttum texta (23.12.2026): „3 mín létt (RPE 3–4)“ → „Létt“ + RPE 3–4. Sviginn og það sem kemur á eftir kommu fer ekki í stóra textann.
+  const cap = x => x.charAt(0).toUpperCase() + x.slice(1), stutt = x => { const rp = (x.match(/RPE\s*([\d–\-.,]+)/) || [])[1] || '', l = x.replace(/\s*\(.*?\)/g, '').replace(/,.*/, '').replace(/RPE\s*[\d–\-.,]+/, '').trim(); return { l: cap(l || 'Hraðar'), rp }; };
+  const out = []; let bid = null;
+  for (const x of String(row[1]).split(' · ')) { let m;
+    if ((m = x.match(/^(\d+) × \((\d+) sek (.*?) \/ (\d+) sek (.*?)\)/))) for (let i = 0; i < +m[1]; i++) out.push({ t: +m[2], ...stutt(m[3]), n: `${i + 1} af ${m[1]}` }, { t: +m[4], ...stutt(m[5]) });
+    else if ((m = x.match(/^(\d+) × (\d+) sek ([^(,]+?)\s*(?:\((.*?)\))?, \d+ sek (.+?) á milli$/)) && !bid) { bid = { at: out.length, n: +m[1], w: +m[2], l: cap(m[3].trim()), ord: (m[4] || '').split(', '), r: cap(m[5].trim()) }; }   // „3 × 5 sek hröðun (…), 40 sek létt á milli“: fær tímann sem eftir er, jafnt skipt
+    else if ((m = x.match(/^(\d+) mín (.*)/))) out.push({ t: +m[1] * 60, ...stutt(m[2]) }); else { out.length = 0; bid = null; break; } }
+  if (bid) { const hr = (tot - out.reduce((a, x) => a + x.t, 0)) / bid.n;
+    if (Number.isInteger(hr) && hr > bid.w) { const L = []; for (let i = 0; i < bid.n; i++) L.push({ t: bid.w, l: bid.l, n: `${i + 1} af ${bid.n}`, hint: bid.ord.length === bid.n ? cap(bid.ord[i]) : '', hratt: true }, { t: hr - bid.w, l: bid.r }); out.splice(bid.at, 0, ...L); } else out.length = 0; }
+  const segs = out.length && out.reduce((a, x) => a + x.t, 0) === tot ? out : [{ t: tot, l: stutt(String(row[1]).split(' · ')[0].replace(/^\d+ mín /, '')).l }];
+  return segs.map(x => ({ t: x.t, k, l: part, lota: [x.l, x.n].filter(Boolean).join(' · '), hint: x.hint || '', rp: x.rp || '', hratt: !!x.hratt, part }));
 }
 // Sama klukka á teygjunum (17.12.2026): ein stór klukka keyrir allar æfingarnar í röð, id = tg|prógram|allar. 15 sek á milli æfinga, 10 sek til að skipta um hlið eða á milli setta.
 const tgTime = (p, it) => it.type === 'timi' ? null : tgGoal(it) || (auxSek(it) ? tgVal(p, it, auxDraft(p).v[it.name]).sek : null);
@@ -664,7 +670,8 @@ function ctPos() { let e = ((CT.pause ?? Date.now()) - CT.t0) / 1000, i = 0; whi
 // Áreynslustig kaflans í þolklukkunni (23.12.2026): litur og stutt heiti, svo iðkandinn sjái strax hvað á að gera. Vinnukaflar fara eftir RPE æfingarinnar.
 function ctLvl(seg) { if (!seg) return ['done', '']; if (seg.k === 'ready') return ['ready', '']; if (seg.k === 'rest') return ['rest', ''];
   const tx = `${seg.l} ${seg.lota || ''}`.toLowerCase(), hratt = /sprett|allt út|hratt/.test(tx);
-  if (seg.k === 'warm' || seg.k === 'cool') return hratt ? ['hard', 'Hratt'] : ['easy', 'Létt'];
+  if (seg.k === 'warm' || seg.k === 'cool') { const n = parseFloat(String(seg.rp || '').split(/[–-]/).pop()) || 0, rp = seg.rp ? `RPE ${seg.rp}` : '';   // upphitun og lok: eftir RPE skrefsins þegar það er gefið
+    return n >= 9 ? ['max', rp] : n >= 7 || seg.hratt ? ['hard', rp || seg.hint || ''] : n >= 5 ? ['mod', rp] : ['easy', rp || (hratt ? '' : seg.hint || '')]; }
   if (seg.k === 'steady') return /róleg|létt/.test(tx) ? ['easy', 'Létt'] : ['mod', 'Jafnt álag'];
   const r = String(CT.rpe ?? '').trim(), n = Math.max(0, ...(r.match(/\d+(?:[.,]\d+)?/g) || []).map(x => parseFloat(x.replace(',', '.')))), rp = r ? ` · RPE ${r}` : '', ord = w => /[a-záðéíóúýþæö]/i.test(r) ? `RPE ${r}` : w + rp;
   if (hratt || CT.allt || n >= 9) return ['max', ord(hratt || CT.allt ? 'Allt út' : 'Mjög erfitt')]; if (n >= 7 || !n) return ['hard', ord('Erfitt')]; return ['mod', ord('Jafnt álag')]; }
@@ -685,7 +692,7 @@ function ctTick() {
   const tg = /^tg\|/.test(CT.id); if (tg) box.querySelector('.ctsr').textContent = seg ? seg.sr : '';
   if (!tg) { const lv = ctLvl(seg); box.dataset.lv = lv[0]; box.querySelector('.ctrpe').textContent = lv[1]; }
   box.querySelector('.ctlota').textContent = seg ? seg.lota || '' : 'Vel gert. Skráðu æfinguna hér fyrir neðan.';
-  box.querySelector('.ctnext').textContent = seg && tg ? [seg.nx, `${ctClock(tot - gone)} eftir`].filter(Boolean).join(' · ') : seg ? (nx ? `Næst: ${nx.l.toLowerCase()} ${ctClock(nx.t)}` : 'Síðasti kaflinn') + ` · ${ctClock(tot - gone)} eftir` : '';
+  box.querySelector('.ctnext').textContent = seg && tg ? [seg.nx, `${ctClock(tot - gone)} eftir`].filter(Boolean).join(' · ') : seg ? (nx ? `Næst: ${((nx.k === 'warm' || nx.k === 'cool') && nx.lota ? nx.lota.replace(/ · .*/, '') : nx.l).toLowerCase()} ${ctClock(nx.t)}` : 'Síðasti kaflinn') + ` · ${ctClock(tot - gone)} eftir` : '';
   const pb = box.querySelector('[data-act=ctpause]'), sb = box.querySelector('[data-act=ctskip]'), eb = box.querySelector('[data-act=ctend]');   // hnapparnir uppfærðir á staðnum: spjaldið er ekki teiknað upp á nýtt, svo það sem er komið í skráningarreitina helst
   if (!seg) { pb?.remove(); sb?.remove(); box.querySelector('[data-act=ctback]')?.remove(); box.querySelector('[data-act=ctmini]')?.remove(); if (eb) eb.textContent = 'Loka klukku'; } else { if (pb) pb.textContent = CT.pause ? 'Halda áfram' : 'Hlé'; if (sb && !tg) sb.textContent = seg.part === 'Byrjun' || seg.part === 'Upphitun' ? 'Beint í aðalhluta' : 'Næsti kafli'; }
   box.querySelector('.ctbar i').style.width = (100 * gone / tot).toFixed(1) + '%';
