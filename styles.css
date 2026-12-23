@@ -661,3 +661,9 @@ html.ctfull, html.ctfull body { overflow: hidden; }
 /* Tækjaval á sprettæfingum (23.12.2026) */
 .taeki { margin-top: 12px; } .hrprof { margin-top: 10px; }
 .afbl { margin: 6px 0 0 44px; line-height: 1.35; }
+/* Teygjuklukkan á öllum skjánum líka (23.12.2026) */
+.ctbox.tg.full .ctlota { font-size: min(1.9rem, 7.6vw); min-height: 2.4em; }
+.ctbox.tg.full .ctsr { font-size: min(1.4rem, 6vw); }
+.ctbox.tg.full .btn[aria-label] { width: 72px; font-size: 1.7rem; }
+.ctbox.tg[data-lv] .linkbtn { color: inherit; }
+.ctbox.tg.full .ctphase { font-size: min(1.6rem, 6.4vw); }
