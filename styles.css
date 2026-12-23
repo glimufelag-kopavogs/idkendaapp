@@ -701,3 +701,8 @@ html.navsm nav#tabs button svg { width: 20px; height: 20px; }
 #nyutg b { background: var(--paper); color: var(--ink); border-radius: 999px; padding: 6px 14px; font-weight: 800; }
 body:has(#upbar) #nyutg { display: none; }
 body:has(#nyutg) #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
+
+/* Snertifletir (23.12.2026): litlir hnappar og tenglar fá ósýnilegan 44 punkta snertiflöt. Útlitið breytist ekki. */
+.linkbtn, .help summary, .grsee > summary, .rowbtn, a.sub, [data-act="prog"] { position: relative; }
+.linkbtn::after, .help summary::after, .grsee > summary::after, .rowbtn::after, a.sub::after, [data-act="prog"]::after { content: ''; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }
+html.navsm nav#tabs button { padding: 12px 0 12px; }
