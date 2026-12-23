@@ -1317,6 +1317,15 @@ function chgMark(i) {                // uppfærir rauða litinn á reitum lyftu 
   document.querySelectorAll(`[data-q][data-e="${i}"]`).forEach(el => el.classList.toggle('chg', !!d[el.dataset.q === 'sek' ? 'reps' : el.dataset.q]));
   document.querySelectorAll(`[data-f][data-e="${i}"]`).forEach(el => el.classList.toggle('chg', !sameV(e.sets[+el.dataset.s]?.[el.dataset.f], b[el.dataset.f])));
 }
+// Markmið línu sem er ekki með þyngd í reitnum (23.12.2026): „75 % af maxi“, „max“ eða texti prógrammsins („Proceed to maximum“) sést líka á meðan skráð er.
+function tgtX(e) {
+  const it = e.target; if (!it || hasAfb(it)) return '';
+  if (isMaxIt(it)) return ` · ${esc(/kg/.test(it.w || '') ? 'max' : it.w || 'max')}`;   // max-lína segir alltaf að hún sé max, líka þegar reiturinn er með tölu frá síðasta skipti
+  if (e.sets.some(x => x.kg != null)) return '';
+  let t = ''; try { const f = targetText(it), k = f.indexOf(' · '); t = k < 0 ? '' : f.slice(k + 3); } catch { t = ''; }
+  if (!t && it.w && !/kg/.test(it.w) && String(it.w).length <= 24) t = String(it.w);   // aðeins stutt viðmið („15cm“, „Bodyweight“); lengri leiðbeiningar eru í yfirlitinu og myndu fylla línuna
+  return t ? ` · ${esc(t)}` : '';
+}
 function exBlock(e, i) {
   const E = S.draft?.entries || [], ss = ssRole(E, i), lab = exLabels(E)[i], linked = ss === 'f' || ss === 'm';
   const last = lastFor(e.name), open = ui.openEx === i, all = e.sets.length > 0 && e.sets.every(x => x.done), some = e.sets.filter(x => x.done).length;
@@ -1343,7 +1352,7 @@ function exBlock(e, i) {
       <span class="exgrip" data-grip="${i}" role="button" aria-label="Færa ${esc(e.name)}: haltu og dragðu upp eða niður" title="Haltu og dragðu til að færa">${lab}</span>
       <button class="exhead" data-act="exopen" data-e="${i}" aria-expanded="${open}">
         <h3>${nm(e.target, e.name)} <span class="tag warn" id="chg-${i}" ${e.target && changed(e) ? '' : 'hidden'}>Breytt</span>${!e.target && S.draft?.dayId ? ' <span class="tag">Aukaæfing</span>' : ''}</h3>
-        <span class="exsum"><b id="sum-${i}">${setsHtml(e)}</b>${some && !all ? ` · ${some}/${e.sets.length} búin` : ''}${e.note ? ' · athugasemd' : ''}</span>
+        <span class="exsum"><b id="sum-${i}">${setsHtml(e)}</b>${tgtX(e)}${some && !all ? ` · ${some}/${e.sets.length} búin` : ''}${e.note ? ' · athugasemd' : ''}</span>
       </button>
       ${upt || mine.length ? `<label class="excam${mine.length ? ' has' : ''}" aria-label="Myndband af ${esc(e.name)}" title="Taka upp eða velja myndband"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>${mine.length ? `<b>${mine.length}</b>` : ''}
         <input type="file" accept="video/*" multiple data-media data-ex="${i}" hidden></label>` : ''}
