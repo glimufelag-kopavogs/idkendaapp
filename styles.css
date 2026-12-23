@@ -630,3 +630,30 @@ body.nomedia label:has(> input[data-media]), body.nomedia label:has(> input[data
 /* Hámarkspúls í Polar Flow (22.12.2026) */
 .hmsteps { margin: 12px 0 0; padding-left: 22px; display: grid; gap: 8px; }
 .hmbtn { white-space: normal; line-height: 1.25; padding-block: 12px; height: auto; }
+
+/* Þolklukka á öllum skjánum með litum eftir áreynslustigi (23.12.2026) */
+html.ctfull, html.ctfull body { overflow: hidden; }
+.ctbox .ctrpe { font-size: 1.05rem; font-weight: 800; min-height: 1.4em; }
+.ctbox[data-lv] { background: var(--ctbg); color: var(--ctfg); border-color: transparent; }
+.ctbox[data-lv=ready] { --ctbg: #131313; --ctfg: #fff; }
+.ctbox[data-lv=rest] { --ctbg: #a7adb5; --ctfg: #131313; }   /* litir eftir púlssvæðum Polar Flow: 1 grátt, 2 blátt, 3 grænt, 4 gult, 5 rautt */
+.ctbox[data-lv=easy] { --ctbg: #3fb0e5; --ctfg: #131313; }
+.ctbox[data-lv=mod] { --ctbg: #7cc242; --ctfg: #131313; }
+.ctbox[data-lv=hard] { --ctbg: #ffc60b; --ctfg: #131313; }
+.ctbox[data-lv=max] { --ctbg: #e2002b; --ctfg: #fff; }
+.ctbox[data-lv=done] { --ctbg: var(--paper-2); --ctfg: var(--ink); border-color: var(--ok); }
+.ctbox[data-lv] .ctnext, .ctbox[data-lv] .linkbtn { color: inherit; }
+.ctbox[data-lv] .ctnext { opacity: .9; }
+.ctbox[data-lv] .ctbar { background: rgba(127,127,127,.4); background: color-mix(in srgb, currentColor 28%, transparent); }
+.ctbox[data-lv] .ctbar i { background: currentColor; }
+.ctbox[data-lv]:not([data-lv=done]) .btn { background: transparent; color: inherit; border-color: currentColor; }
+.ctbox.full { position: fixed; inset: 0; z-index: 900; margin: 0; border: 0; border-radius: 0; display: flex; flex-direction: column; justify-content: center; padding: calc(env(safe-area-inset-top, 0px) + 20px) 20px calc(env(safe-area-inset-bottom, 0px) + 20px); }
+.ctbox.full .ctphase { font-size: min(2.4rem, 10vw); }
+.ctbox.full .ctrpe { font-size: min(1.5rem, 6.4vw); }
+.ctbox.full .cttime { font-size: min(36vw, 30vh); line-height: 1; margin: 2vh 0; }
+.ctbox.full .cttime.long { font-size: min(29vw, 28vh); }
+.ctbox.full .ctlota { font-size: min(1.6rem, 6.6vw); }
+.ctbox.full .ctnext { font-size: 1.1rem; }
+.ctbox.full .ctbar { height: 8px; border-radius: 4px; margin: 3vh 0 2vh; }
+.ctbox.full .btn { padding-block: 16px; font-size: 1.1rem; }
+.ctbox.full .ctlinks { margin-top: 18px !important; } .ctbox.full .linkbtn { font-size: 1rem; }

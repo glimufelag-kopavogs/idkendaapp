@@ -649,30 +649,50 @@ let CT = null, ctIv = null, ctAudio = null, ctLock = null;      // CT: { id, seg
 const ctBeep = (f, len, at = 0) => { try { const a = ctAudio; if (!a) return; const o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; o.connect(g); g.connect(a.destination);
   const t = a.currentTime + at; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.6, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + len); o.start(t); o.stop(t + len + .02); } catch {} };
 const ctWake = async () => { try { if (CT && !CT.pause && !ctLock && navigator.wakeLock) { ctLock = await navigator.wakeLock.request('screen'); ctLock.addEventListener('release', () => { ctLock = null; }); } } catch {} };
-const ctSave = () => { try { CT ? localStorage.setItem('gfk-klukka', JSON.stringify({ id: CT.id, t0: CT.t0, pause: CT.pause, pre: !!CT.pre, who: ST.me })) : localStorage.removeItem('gfk-klukka'); } catch {} };
+// Staðurinn í appinu (flipi, prógramm, opin æfing): geymdur svo appið opnist aftur á sama stað eftir endurhleðslu, líka þótt síminn hafi lokað því í bakgrunni á meðan klukkan gekk.
+const stadNu = () => ({ tab, prog: ui.prog, condDay: ui.condDay, liftDay: ui.liftDay, lift: ui.lift, pickDay: ui.pickDay, auxOpen: ui.auxOpen, teygj: ui.teygj, logTab: ui.logTab, athlete: ui.athlete, y: Math.round(window.scrollY), who: ST.me, t: Date.now() });
+const stadGeyma = () => { try { sessionStorage.setItem('gfk-stadur', JSON.stringify(stadNu())); } catch {} };
+function stadSaekja() { try {
+  let v = JSON.parse(sessionStorage.getItem('gfk-stadur') || 'null'); sessionStorage.removeItem('gfk-stadur');
+  if (!v || v.who !== ST.me || Date.now() - v.t > 120000) { const k = JSON.parse(localStorage.getItem('gfk-klukka') || 'null'); v = k && k.who === ST.me && k.stad && !k.done && Date.now() - k.t0 < 3 * 3600e3 ? k.stad : null; }
+  if (!v || !v.tab) return false;
+  tab = v.tab; ['prog', 'condDay', 'liftDay', 'lift', 'pickDay', 'auxOpen', 'teygj', 'logTab', 'athlete'].forEach(k => { if (v[k] != null) ui[k] = v[k]; });
+  history.replaceState(null, '', location.pathname + '#' + tab); if (v.y) setTimeout(() => window.scrollTo(0, v.y), 60); return true;
+} catch { return false; } }
+const ctSave = () => { try { CT ? localStorage.setItem('gfk-klukka', JSON.stringify({ id: CT.id, t0: CT.t0, pause: CT.pause, pre: !!CT.pre, done: !!CT.done, who: ST.me, stad: stadNu() })) : localStorage.removeItem('gfk-klukka'); } catch {} };
 function ctPos() { let e = ((CT.pause ?? Date.now()) - CT.t0) / 1000, i = 0; while (i < CT.segs.length && e >= CT.segs[i].t) e -= CT.segs[i++].t; return { i, left: i < CT.segs.length ? CT.segs[i].t - e : 0 }; }
-function ctStop(keep) { clearInterval(ctIv); ctIv = null; ctLock?.release?.().catch(() => {}); ctLock = null; if (!keep) { CT = null; ctSave(); } }
+// Áreynslustig kaflans í þolklukkunni (23.12.2026): litur og stutt heiti, svo iðkandinn sjái strax hvað á að gera. Vinnukaflar fara eftir RPE æfingarinnar.
+function ctLvl(seg) { if (!seg) return ['done', '']; if (seg.k === 'ready') return ['ready', '']; if (seg.k === 'rest') return ['rest', ''];
+  const tx = `${seg.l} ${seg.lota || ''}`.toLowerCase(), hratt = /sprett|allt út|hratt/.test(tx);
+  if (seg.k === 'warm' || seg.k === 'cool') return hratt ? ['hard', 'Hratt'] : ['easy', 'Létt'];
+  if (seg.k === 'steady') return /róleg|létt/.test(tx) ? ['easy', 'Létt'] : ['mod', 'Jafnt álag'];
+  const r = String(CT.rpe ?? '').trim(), n = Math.max(0, ...(r.match(/\d+(?:[.,]\d+)?/g) || []).map(x => parseFloat(x.replace(',', '.')))), rp = r ? ` · RPE ${r}` : '', ord = w => /[a-záðéíóúýþæö]/i.test(r) ? `RPE ${r}` : w + rp;
+  if (hratt || CT.allt || n >= 9) return ['max', ord(hratt || CT.allt ? 'Allt út' : 'Mjög erfitt')]; if (n >= 7 || !n) return ['hard', ord('Erfitt')]; return ['mod', ord('Jafnt álag')]; }
+function ctStop(keep) { document.documentElement.classList.remove('ctfull'); clearInterval(ctIv); ctIv = null; ctLock?.release?.().catch(() => {}); ctLock = null; if (!keep) { CT = null; ctSave(); } }
 function ctTick() {
   if (!CT) return; const { i, left } = ctPos(), box = document.getElementById('ctbox'), seg = CT.segs[i];
   if (i !== CT.i) { if (CT.i != null && !CT.hopp) CT.segs.slice(CT.i, i).forEach(x => { if (x.last) tgDone(CT.id, x.n); }); CT.hopp = false;
     if (CT.i != null && !CT.pause) { if (!seg) [0, .25, .5].forEach(a => ctBeep(1320, .18, a)); else ctBeep(seg.k === 'work' ? 1320 : 660, .55); navigator.vibrate?.(seg && seg.k === 'work' ? [250, 80, 250] : 250); } CT.i = i; CT.sec = null; }
   const sec = Math.ceil(left); if (seg && !CT.pause && sec <= 3 && sec >= 1 && sec !== CT.sec && seg.t > 4) { CT.sec = sec; ctBeep(880, .09); }
   if (!seg) { ctStop(true); CT.done = true; ctSave(); }
+  if (box && !seg) box.classList.remove('full');      // búið: klukkan minnkar svo skráningin sjáist
+  document.documentElement.classList.toggle('ctfull', !!box && box.dataset.id === CT.id && box.classList.contains('full'));
   if (!box || box.dataset.id !== CT.id) return;
   const nx = CT.segs[i + 1], tot = CT.segs.reduce((a, x) => a + x.t, 0), gone = tot - CT.segs.slice(i).reduce((a, x) => a + x.t, 0) + (seg ? seg.t - left : 0);
   box.dataset.k = seg ? seg.k : 'done';
   box.querySelector('.ctphase').textContent = seg ? seg.l : 'Búið';
   box.querySelector('.cttime').textContent = seg ? ctClock(left) : '0:00'; box.querySelector('.cttime').classList.toggle('long', !!seg && left > 599);   // 10 mín eða meira: fimm stafir, aðeins minna letur svo talan rúmist
   const tg = /^tg\|/.test(CT.id); if (tg) box.querySelector('.ctsr').textContent = seg ? seg.sr : '';
+  if (!tg) { const lv = ctLvl(seg); box.dataset.lv = lv[0]; box.querySelector('.ctrpe').textContent = lv[1]; }
   box.querySelector('.ctlota').textContent = seg ? seg.lota || '' : 'Vel gert. Skráðu æfinguna hér fyrir neðan.';
   box.querySelector('.ctnext').textContent = seg && tg ? [seg.nx, `${ctClock(tot - gone)} eftir`].filter(Boolean).join(' · ') : seg ? (nx ? `Næst: ${nx.l.toLowerCase()} ${ctClock(nx.t)}` : 'Síðasti kaflinn') + ` · ${ctClock(tot - gone)} eftir` : '';
   const pb = box.querySelector('[data-act=ctpause]'), sb = box.querySelector('[data-act=ctskip]'), eb = box.querySelector('[data-act=ctend]');   // hnapparnir uppfærðir á staðnum: spjaldið er ekki teiknað upp á nýtt, svo það sem er komið í skráningarreitina helst
-  if (!seg) { pb?.remove(); sb?.remove(); box.querySelector('[data-act=ctback]')?.remove(); if (eb) eb.textContent = 'Loka klukku'; } else { if (pb) pb.textContent = CT.pause ? 'Halda áfram' : 'Hlé'; if (sb && !tg) sb.textContent = seg.part === 'Byrjun' || seg.part === 'Upphitun' ? 'Beint í aðalhluta' : 'Næsti kafli'; }
+  if (!seg) { pb?.remove(); sb?.remove(); box.querySelector('[data-act=ctback]')?.remove(); box.querySelector('[data-act=ctmini]')?.remove(); if (eb) eb.textContent = 'Loka klukku'; } else { if (pb) pb.textContent = CT.pause ? 'Halda áfram' : 'Hlé'; if (sb && !tg) sb.textContent = seg.part === 'Byrjun' || seg.part === 'Upphitun' ? 'Beint í aðalhluta' : 'Næsti kafli'; }
   box.querySelector('.ctbar i').style.width = (100 * gone / tot).toFixed(1) + '%';
 }
-function ctStart(C, d, at) { const segs = ctSegs(C, d); if (!segs) return; if (at?.pre) ctPre({ segs });
+function ctStart(C, d, at) { const segs = ctSegs(C, d); if (!segs) return; if (!at) ui.ctMini = false; if (at?.pre) ctPre({ segs });
   try { ctAudio ||= new (window.AudioContext || window.webkitAudioContext)(); ctAudio.resume?.(); } catch {}
-  ctStop(); CT = { id: d.id, segs, t0: at?.t0 ?? Date.now(), pause: at?.pause ?? null, pre: !!at?.pre, i: at ? ctPosOf(segs, at) : null, sec: null }; ctSave(); ctIv = setInterval(ctTick, 200); ctWake(); }
+  ctStop(); CT = { id: d.id, segs, t0: at?.t0 ?? Date.now(), pause: at?.pause ?? null, pre: !!at?.pre, i: at ? ctPosOf(segs, at) : null, sec: null, rpe: d.rpe, allt: /allt út/i.test(d.main || '') }; ctSave(); ctIv = setInterval(ctTick, 200); ctWake(); }
 const ctPosOf = (segs, at) => { let e = ((at.pause ?? Date.now()) - at.t0) / 1000, i = 0; while (i < segs.length && e >= segs[i].t) e -= segs[i++].t; return i; };
 function ctResume() { try { const v = JSON.parse(localStorage.getItem('gfk-klukka') || 'null'); if (!v || CT || v.who !== ST.me) return; const { C, day: d } = ctFind(v.id) || {};
   if (!d || Date.now() - v.t0 > 3 * 3600e3) return localStorage.removeItem('gfk-klukka'); ctStart(C, d, v); } catch {} }
@@ -688,10 +708,10 @@ function condTimer(C, d) {
   const sum = p => segs.filter(x => x.part === p).reduce((a, x) => a + x.t, 0), parts = ['Upphitun', 'Aðalhluti', 'Lok'].filter(sum).map(p => `${p.toLowerCase()} ${ctClock(sum(p))}`).join(' · ');
   if (CT?.id !== d.id) return `<div class="ctstart"><button class="btn primary block" data-act="ctgo" data-id="${esc(d.id)}">Ræsa klukku</button><div class="sub" style="margin-top:6px">${esc(parts.charAt(0).toUpperCase() + parts.slice(1))}. Hljóðmerki við hverja lotu.</div></div>`;
   const warm = !CT.done && CT.segs[ctPos().i]?.part !== 'Aðalhluti' && CT.segs[ctPos().i]?.part !== 'Lok';
-  return `<div class="ctbox" id="ctbox" data-id="${esc(d.id)}" data-k="ready" role="timer" aria-live="off">
-    <div class="ctphase"></div><div class="cttime">0:00</div><div class="ctlota"></div><div class="ctbar"><i></i></div><div class="ctnext"></div>
+  return `<div class="ctbox ${CT.done || ui.ctMini ? '' : 'full'}" id="ctbox" data-id="${esc(d.id)}" data-k="ready" role="timer" aria-live="off">
+    <div class="ctphase"></div><div class="ctrpe"></div><div class="cttime">0:00</div><div class="ctlota"></div><div class="ctbar"><i></i></div><div class="ctnext"></div>
     <div class="row" style="gap:8px;margin-top:14px">${CT.done ? '' : `<button class="btn" data-act="ctpause" style="flex:1">${CT.pause ? 'Halda áfram' : 'Hlé'}</button><button class="btn" data-act="ctskip" style="flex:1">${warm ? 'Beint í aðalhluta' : 'Næsti kafli'}</button>`}</div>
-    <button class="linkbtn" data-act="ctend" style="margin-top:8px">${CT.done ? 'Loka klukku' : 'Hætta'}</button></div>`;
+    <div class="row ctlinks" style="gap:22px;justify-content:center;margin-top:8px">${CT.done ? '' : `<button class="linkbtn" data-act="ctmini">${ui.ctMini ? 'Stækka' : 'Minnka'}</button>`}<button class="linkbtn" data-act="ctend">${CT.done ? 'Loka klukku' : 'Hætta'}</button></div></div>`;
 }
 function condPanel(C, id) {          // felligluggi: æfingin sem var valin og skráning á henni
   const d = condDays(C).find(x => x.id === id), F = condF(d);
@@ -2447,7 +2467,8 @@ function render() {
   drRestore();
   if (!ui.booted) { ui.booted = true; const f = new URLSearchParams(location.search).get('fjarvera');   // opnað úr áminningu: fjarveruformið með óskráðu æfingarnar valdar
     if (f != null && !ST.gate) { ui.miss = true; ui.missPre = f; tab = 'dagbok'; history.replaceState(null, '', location.pathname + '#dagbok'); }
-    const g = f == null && !ST.gate && S.mode !== 'coach' && !acting() && ['idag', 'program', 'glima'].includes(tab) && !draftLive(S.draft) ? glGet() : null;
+    const aftur = f == null && !ST.gate && stadSaekja();
+    const g = !aftur && f == null && !ST.gate && S.mode !== 'coach' && !acting() && ['idag', 'program', 'glima'].includes(tab) && !draftLive(S.draft) ? glGet() : null;
     if (g?.on) { tab = 'program'; ui.prog = 'glima'; ui.bjj = g.bjj || undefined; ui.bjjDay = g.day; ui.glSyn = g.syn; ui.glTp = g.tp; ui.glOld = g.old; ui.glY = g.y; history.replaceState(null, '', '#program'); } }
   cmSync(); autoLog(); remSync(); maxSync(); ctResume();
   const coach = S.mode === 'coach', tabs = acting() ? TABS_ACT : coach ? TABS_COACH : TABS;
@@ -2606,6 +2627,7 @@ document.addEventListener('click', async ev => {
   if (act === 'ctskip' && CT) { CT.hopp = true; const { i } = ctPos(), part = CT.segs[i]?.part; let j = i + 1;
     if (part === 'Byrjun' || part === 'Upphitun') { ctPre(CT); const r = CT.segs.findIndex(x => x.part === 'Aðalhluti') - 1; if (i < r) j = r; }   // beint í aðalhluta: fyrst 15 sek til að koma sér á hjólið
     CT.t0 = (CT.pause ?? Date.now()) - CT.segs.slice(0, j).reduce((a, x) => a + x.t, 0) * 1000; ctSave(); ctTick(); return; }
+  if (act === 'ctmini') { ui.ctMini = !ui.ctMini; const b = document.getElementById('ctbox'); b?.classList.toggle('full', !ui.ctMini); t.textContent = ui.ctMini ? 'Stækka' : 'Minnka'; ctTick(); if (ui.ctMini) b?.scrollIntoView({ block: 'center' }); return; }
   if (act === 'ctend' && CT) { if (!CT.done && !confirm('Hætta og núllstilla klukkuna?')) return; const id = CT.id, { C, day: d } = ctFind(id) || {}, el = document.getElementById('ctbox'); ctStop(); if (el && d) el.outerHTML = condTimer(C, d); else render(); return; }
   if (act === 'condday') { const cm = cmSync();   // vörn: ekki opna aðra þolæfingu meðan önnur er hálfskráð
     if (cm && cm.id !== t.dataset.id && cmLive(cm)) { const dd = condFind(cm.id)?.day; return alert(`Þú átt eftir að ljúka ${dd ? 'Æfingu ' + dd.code + ' – ' + dd.name : 'þolæfingu'}.\n\nLjúktu henni fyrst eða hættu við hana. Hún er á línunni neðst.`); }
@@ -3236,25 +3258,33 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { upp
 const autoTick = () => { try { if (!document.hidden && autoLog()) render(); } catch {} };
 document.addEventListener('visibilitychange', autoTick); setInterval(autoTick, 300000);   // sækja nýjar tilkynningar þegar appið er opnað aftur
 
-// Ný útgáfa: appið athugar þegar það kemur aftur á skjáinn (og á nokkurra mínútna fresti) hvort skrárnar á þjóninum hafi breyst
-// og endurhleður sig þá sjálft, svo enginn sitji fastur í gamalli útgáfu. Ekki á meðan verið er að slá inn í reit.
+// Ný útgáfa: appið athugar hvort skrárnar á þjóninum hafi breyst og endurhleður sig þá sjálft, svo enginn sitji fastur í gamalli útgáfu.
+// Aldrei í miðri notkun: ekki á meðan klukka gengur, æfing er í skráningu, eitthvað er óvistað eða nýbúið er að snerta skjáinn. Þá bíður hún
+// þar til appið kemur næst úr bakgrunni eða hefur staðið ósnert í nokkrar mínútur. Eftir endurhleðslu opnast appið á sama stað (stadGeyma).
 (() => {
-  const F = ['app.js', 'sky.js', 'data.js', 'stillingar.js', 'styles.css'], tag = async f => { const r = await fetch(f, { method: 'HEAD', cache: 'no-cache' }); return r.ok ? r.headers.get('etag') || r.headers.get('last-modified') || '' : ''; };
-  let base = null, busy = false;
-  const check = async () => {
-    if (busy || document.hidden) return; busy = true;
+  const F = ['app.js', 'sky.js', 'data.js', 'stillingar.js', 'styles.css'], tag = async f => { const r = await fetch(f, { method: 'HEAD', cache: 'no-cache' }); return r.ok ? (r.headers.get('etag') || r.headers.get('last-modified') || '').replace(/^W\//, '').replace(/-gzip/, '') : ''; };
+  const KYRRT = 180000, HLE = 15 * 60000;            // ósnert í 3 mín telst kyrrt; eftir endurhleðslu líða 15 mín áður en sú næsta kemur til greina (þjónninn getur svarað með gömlu og nýju á víxl rétt eftir birtingu)
+  let base = null, busy = false, snert = Date.now(), ny = false, bid = null;
+  ['pointerdown', 'keydown', 'touchstart'].forEach(e => document.addEventListener(e, () => { snert = Date.now(); }, { capture: true, passive: true }));
+  const upptekid = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || [...document.querySelectorAll('[data-cond], #condnote')].some(el => el.value) || writing() || (ST.cloud && sky.pending())
+    || (CT && !CT.done) || draftLive(S.draft) || cmLive(ui.condMedia) || !!ui.saving || !!ui.scanning;
+  const reyna = ur => {                              // ur: appið var að koma úr bakgrunni
+    if (!ny || document.hidden) return;
+    const sidast = +sessionStorage.getItem('gfk-uppfaert') || 0;
+    if (!upptekid() && Date.now() - sidast > HLE && (ur || Date.now() - snert > KYRRT)) { sessionStorage.setItem('gfk-uppfaert', Date.now()); stadGeyma(); return location.reload(); }
+    clearTimeout(bid); bid = setTimeout(reyna, 30000);
+  };
+  const check = async ur => {
+    if (document.hidden) return; if (ny) return reyna(ur); if (busy) return; busy = true;
     try {
       const now = (await Promise.all(F.map(tag))).join('|');
       if (base == null) base = now;
-      else if (now && now !== base) {
-        const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || [...document.querySelectorAll('[data-cond], #condnote')].some(el => el.value);
-        if (!typing && !writing() && !(ST.cloud && sky.pending())) location.reload();   // aldrei á meðan eitthvað er óvistað eða í skrifum
-        else setTimeout(check, 10000);
-      }
+      else if (now && now !== base) { ny = true; reyna(ur); }
     } catch { /* án nets: reynt aftur næst */ }
     busy = false;
   };
-  check(); document.addEventListener('visibilitychange', check); setInterval(check, 180000);
+  check(); document.addEventListener('visibilitychange', () => check(true)); setInterval(check, 180000);
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__uppf = { ny: () => { ny = true; }, reyna, upptekid, kyrrt: () => { snert = 0; }, ui: () => ui };
 })();
 
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__hle = { follow, hleSpans, iHlei, hleLok, dayItems }; window.__gt = { maxVant, mxSvarad, ntFresh, hrSes, hrKind, hmBest, cur: () => S }; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft, autoDlg, persist, condF, condFill, condRes, condMark }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
