@@ -199,9 +199,11 @@ const mdb = () => new Promise((res, rej) => {
 const tx = async (mode, fn) => { const d = await mdb(); return new Promise((res, rej) => {
   const t = d.transaction('m', mode); const q = fn(t.objectStore('m'));
   t.oncomplete = () => res(q?.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); };
-export const mediaPut = (id, blob) => tx('readwrite', s => s.put(blob, id));
-export const mediaGet = id => tx('readonly', s => s.get(id));
-export const mediaDel = id => tx('readwrite', s => s.delete(id));
+// Skrá sem er valin í þessari lotu er líka geymd í minni (23.12.2026): á nýjum iPhone fór skrá sem var lesin aftur úr geymslu tækisins tóm upp.
+const live = new Map();
+export const mediaPut = (id, blob) => { live.set(id, blob); return tx('readwrite', s => s.put(blob, id)).catch(e => { live.delete(id); throw e; }); };
+export const mediaGet = async id => live.get(id) ?? tx('readonly', s => s.get(id));
+export const mediaDel = id => { live.delete(id); return tx('readwrite', s => s.delete(id)); };
 export const mediaClear = () => tx('readwrite', s => s.clear());
 
 // Sýnidæmi um conditioning-prógramm (sama snið og þjálfari setur á iðkanda í skýinu).

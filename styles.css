@@ -680,3 +680,9 @@ html.ctfull, html.ctfull body { overflow: hidden; }
 .wkrow > b.safnpw { line-height: 1.15; } .safnpw span { display: block; font-weight: 400; font-size: .72rem; letter-spacing: 0; }
 .safnl .wkpanel { margin: 0 0 10px; }
 #safnstart { min-height: 42px; }
+
+/* Framvindustika upphleðslu (23.12.2026) */
+#upbar { position: fixed; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 60; max-width: 520px; margin: 0 auto; display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; padding: 10px 14px; background: var(--ink); color: var(--paper, #fff); border-radius: 14px; font-size: .85rem; font-weight: 700; pointer-events: none; }
+#upbar i { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .25); overflow: hidden; }
+#upbar u { display: block; height: 100%; width: 0; background: var(--paper); transition: width .2s linear; }
+body:has(#upbar) #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }

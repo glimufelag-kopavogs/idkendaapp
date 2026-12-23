@@ -174,7 +174,7 @@ function uppState(m, own) {
   if (!ST.cloud) return 'vistað í þessu tæki';
   if (!own) return `<span data-uppst="${esc(m.id)}">${mMiss.has(m.id) ? MISS_TXT : 'á leið á Drive'}</span>`;   // mMiss: skráin er ekki komin upp úr tæki iðkandans
   const u = sky.mediaUp(m.id);
-  return u === 'fail' ? '<span class="chg">fór ekki upp</span> · <button class="linkbtn" data-act="upretry" style="padding:0">Reyna aftur</button>' : u === 'done' ? 'komið upp, á leið til þjálfara' : m.bitar ? `hleðst upp <span data-uppct="${esc(m.id)}">${sky.mediaPct(m.id) ?? 0} %</span> · hafðu appið opið` : 'hleðst upp…';
+  return u === 'fail' ? '<span class="chg">fór ekki upp</span> · <button class="linkbtn" data-act="upretry" style="padding:0">Reyna aftur</button>' : u === 'done' ? 'komið upp, á leið til þjálfara' : `hleðst upp <span data-uppct="${esc(m.id)}">${sky.mediaPct(m.id) ?? 0} %</span>${m.bitar ? ' · hafðu appið opið' : ''}`;
 }
 // ---------- Max-myndbönd sem vantar (21.12.2026) ----------
 // Iðkandi sem hefur skráð max-próf en ekki skilað myndbandi af max-lyftunum sér spjald efst á Prógröm með einni línu á hverja lyftu.
@@ -2743,6 +2743,14 @@ sky.setStateHandler(on => { let el = $('#ovist'); if (!el) { el = document.creat
 sky.setRemoteHandler(keys => { if (keys.includes('lotur')) toast('Æfingar úr öðru tæki sóttar'); if (keys.includes('plan') || keys.includes('maxes')) { freshDraft(); toast(keys.includes('plan') ? 'Prógrammið var uppfært' : 'Max-tölur uppfærðar'); } if (!writing()) render(); });
 document.addEventListener('visibilitychange', () => { if (!ST.cloud || ST.gate) return; if (document.hidden) sky.flush(); else { sky.retryNow(); sky.refresh(ST); } });
 window.addEventListener('pagehide', () => { if (ST.cloud && !ST.gate) sky.flush(); });
+// Framvindustika (23.12.2026): sést neðst á meðan mynd eða myndband fer upp, sama hvar í appinu það var sett inn.
+sky.setProgressHandler?.((m, p) => {   // ?.: tæki með eldri sky.js í skyndiminni má ekki stöðvast hér
+  let el = document.getElementById('upbar');
+  if (!m) return el?.remove();
+  if (!el) { el = document.createElement('div'); el.id = 'upbar'; el.setAttribute('role', 'status'); el.innerHTML = '<span></span><b></b><i><u></u></i>'; document.body.appendChild(el); }
+  el.children[0].textContent = m.kind === 'video' ? 'Myndband hleðst upp' : 'Mynd hleðst upp'; el.children[1].textContent = p + ' %'; el.querySelector('u').style.width = p + '%';
+  document.querySelectorAll(`[data-uppct="${m.id}"]`).forEach(x => { x.textContent = p + ' %'; });
+});
 sky.setMediaHandler(n => { if (n) toast(n === 1 ? 'Myndbandið fór ekki upp. Æfingin er skráð. Reyndu aftur undir Dagbók.' : `${n} skrár fóru ekki upp. Æfingin er skráð. Reyndu aftur undir Dagbók.`); if (!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) render(); });
 
 // ---------- Atburðir ----------
@@ -3503,4 +3511,4 @@ document.addEventListener('visibilitychange', autoTick); setInterval(autoTick, 3
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__uppf = { ny: () => { ny = true; }, reyna, upptekid, kyrrt: () => { snert = 0; }, ui: () => ui };
 })();
 
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__hle = { follow, hleSpans, iHlei, hleLok, dayItems }; window.__safn = { SAFN, safnBuild, safnItem, safnVantar, safnOk, ui: () => ui }; window.__gt = { maxVant, mxSvarad, ntFresh, hrSes, hrKind, hmBest, cur: () => S }; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft, autoDlg, persist, condF, condFill, condRes, condMark }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__hle = { follow, hleSpans, iHlei, hleLok, dayItems }; window.__sky = sky; window.__safn = { SAFN, safnBuild, safnItem, safnVantar, safnOk, ui: () => ui }; window.__gt = { maxVant, mxSvarad, ntFresh, hrSes, hrKind, hmBest, cur: () => S }; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft, autoDlg, persist, condF, condFill, condRes, condMark }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt

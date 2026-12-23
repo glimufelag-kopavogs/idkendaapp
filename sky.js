@@ -181,6 +181,27 @@ export const partsFor = f => f.type.startsWith('video') && f.size > 2 * PART ? {
 const pathsOf = (owner, m) => m.bitar ? Array.from({ length: m.bitar }, (_, i) => `${owner}/${m.id}.p${String(i).padStart(3, '0')}`) : [`${owner}/${m.id}`];
 const pcts = new Map();
 export const mediaPct = id => pcts.get(id) ?? null;
+// Framvinda upphleðslu (23.12.2026): appið fær (skrá, prósenta) á meðan skrá fer upp og (null) þegar röðin er tóm.
+let onProg = () => {}, upN = 0;
+export const setProgressHandler = fn => { onProg = fn; };
+const prog = (m, p) => { const v = Math.max(0, Math.min(100, Math.round(p))); pcts.set(m.id, v); try { onProg(m, v); } catch (e) {} };
+// Ein skrá eða einn bútur upp í geymsluna. Skráin er lesin í minni og send sem hrá gögn: iPhone sendi tóma sendingu (0 bæti, „No content provided“)
+// þegar skrá úr geymslu tækisins fór sem form. XHR í stað fetch svo framvindan sjáist.
+async function put(c, path, part, type, onp) {
+  const buf = await part.arrayBuffer();
+  if (!buf.byteLength) throw new Error('Skráin er tóm í tækinu');
+  const tok = (await c.auth.getSession()).data?.session?.access_token; if (!tok) throw new Error('Ekki innskráð(ur)');
+  await new Promise((res, rej) => {
+    const x = new XMLHttpRequest(); x.open('POST', `${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`);
+    x.setRequestHeader('Authorization', 'Bearer ' + tok); x.setRequestHeader('apikey', SUPABASE_KEY); x.setRequestHeader('x-upsert', 'false');
+    x.setRequestHeader('Content-Type', type || 'application/octet-stream'); x.setRequestHeader('Cache-Control', 'max-age=3600');
+    x.upload.onprogress = e => { if (e.lengthComputable) onp(e.loaded / e.total); };
+    x.onload = () => x.status < 300 || x.status === 409 || /exists|duplicate/i.test(x.responseText || '') ? res() : rej(new Error(`${x.status} ${(x.responseText || '').slice(0, 200)}`));
+    x.onerror = () => rej(new Error('Netið datt út')); x.onabort = x.onerror; x.send(buf);
+  });
+}
+// Prófun á upphleðslunni sjálfri (aðeins kallað úr prófunarkrók á localhost): sama leið og raunveruleg skrá fer.
+export async function putTest(path, blob, kind) { const c = await client(), m = { id: 'profun', kind }; try { await put(c, path, blob, blob.type, f => prog(m, f * 100)); } finally { pcts.delete('profun'); onProg(null); } }
 async function uploadMedia(c, s, owner, quiet) {
   const done = uploaded(), mark = k => { done.add(k); localStorage.setItem(UP_KEY, JSON.stringify([...done])); }; let bad = 0;
   for (const m of s.media || []) {
@@ -190,9 +211,8 @@ async function uploadMedia(c, s, owner, quiet) {
       const paths = pathsOf(owner, m), type = blob.type || undefined;
       for (const [i, path] of paths.entries()) {
         const k = m.bitar ? path.split('/')[1] : m.id; if (done.has(k)) continue;   // bútur sem er kominn upp er ekki sendur aftur
-        if (m.bitar) { pcts.set(m.id, Math.floor(i / paths.length * 100)); document.querySelectorAll(`[data-uppct="${m.id}"]`).forEach(el => { el.textContent = pcts.get(m.id) + ' %'; }); }
-        const r = await c.storage.from(BUCKET).upload(path, m.bitar ? blob.slice(i * PART, (i + 1) * PART, type) : blob, { contentType: type });
-        if (r.error && !/exists/i.test(r.error.message)) throw r.error;
+        prog(m, i / paths.length * 100);
+        await put(c, path, m.bitar ? blob.slice(i * PART, (i + 1) * PART, type) : blob, type, f => prog(m, (i + f) / paths.length * 100));
         mark(k);
       }
       mark(m.id); failed.delete(m.id); pcts.delete(m.id);
@@ -204,7 +224,7 @@ async function uploadMedia(c, s, owner, quiet) {
 }
 // Upphleðslur fara í eigin röð, ein í einu, svo langt myndband tefji aldrei vistun æfinga.
 let upq = Promise.resolve();
-const queueUp = fn => { const p = upq.then(fn); upq = p.catch(e => console.error(e)); return p; };
+const queueUp = fn => { upN++; const p = upq.then(fn); upq = p.catch(e => console.error(e)).then(() => { if (!--upN) try { onProg(null); } catch (e) {} }); return p; };
 // Reynir aftur við skrár sem eru í þessu tæki en ekki komnar upp (síðustu 30 dagar). Skilar fjölda sem fór ekki.
 export async function retryMedia(st, quiet) {
   const c = await client(), owner = myId, me = st.athletes.find(a => a.id === owner), cut = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
