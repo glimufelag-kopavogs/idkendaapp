@@ -481,8 +481,9 @@ function viewSafn() {
   const mitt = !G ? '' : `<div class="row between" style="align-items:baseline"><h2 class="h">${esc(G.nafn)}</h2><button class="linkbtn" data-act="safnhaetta" style="padding:0">Taka út</button></div>
     ${G.flat ? `<div class="card safnl">${G.weeks[0].days.map(x => `<button class="safnrow" data-act="liftday" data-id="${esc(x.id)}" aria-expanded="${x.id === ui.liftDay}"><b class="grow">${esc(safnHeiti(x.title).replace(G.nafn + ' · ', ''))}</b><span class="sub">${done.has(x.id) ? '✓' : x.items.length}</span></button>${x.id === ui.liftDay ? safnPanel(x, safnHeiti(x.title), btn(x.id)) : ''}`).join('')}</div>`
     : `<div class="weeks">${G.weeks.map((w, i) => { const open = w.days.some(x => x.id === ui.liftDay), a = iso(addDays(new Date(G.start + 'T12:00'), 7 * i)), nuna = idag >= a && idag <= iso(addDays(new Date(a + 'T12:00'), 6)), od = open ? w.days.find(x => x.id === ui.liftDay) : null;
+      if (!wkAll(G.weeks.some(x => x.days.some(d => d.id === next))) && !open && !w.days.some(x => x.id === next)) return '';
       return `<div class="wk ${nuna ? 'now' : ''} ${open ? 'open' : ''}"><div class="wkrow"><b class="pw safnpw">V${w.n}<span>${(q => q.getDate() + '.' + (q.getMonth() + 1) + '.')(new Date(a + 'T12:00'))}</span></b><span class="wkdays">${w.days.map((x, j) => `<button class="dayb ${done.has(x.id) ? 'done' : x.id === next ? 'next' : ''} ${x.id === ui.liftDay ? 'sel' : ''} ${liftTest(x) ? 'test' : ''}" data-act="liftday" data-id="${esc(x.id)}" aria-expanded="${x.id === ui.liftDay}" aria-label="Vika ${w.n}, dagur ${dayNo(x, j)}${liftTest(x) ? ', max' : ''}${done.has(x.id) ? ', búin' : x.id === next ? ', næsta æfing' : ''}">${dayNo(x, j)}</button>`).join('')}</span></div>
-        ${od ? safnPanel(od, `Vika ${w.n} · dagur ${dayNo(od, w.days.indexOf(od))}`, btn(od.id), safnWk(G.start, i)) : ''}</div>`; }).join('')}</div>`}`;
+        ${od ? safnPanel(od, `Vika ${w.n} · dagur ${dayNo(od, w.days.indexOf(od))}`, btn(od.id), safnWk(G.start, i)) : ''}</div>`; }).join('')}${wkBtn(G.weeks.some(x => x.days.some(d => d.id === next)), G.weeks.length)}</div>`}`;
   const stakir = !K.length ? '' : `<h2 class="h">Stakir dagar</h2><div class="card safnl">${K.map(x => `<div class="row" style="gap:6px"><button class="safnrow grow" data-act="liftday" data-id="${esc(x.id)}" aria-expanded="${x.id === ui.liftDay}"><b class="grow">${esc(safnHeiti(x.title))}</b><span class="sub">${x.items.length}</span></button><button class="xbtn" data-act="safndel" data-id="${esc(x.id)}" aria-label="Taka daginn út" title="Taka daginn út">×</button></div>${x.id === ui.liftDay ? safnPanel(x, safnHeiti(x.title), btn(x.id)) : ''}`).join('')}</div>`;
   const L = (SAFN.list || []).filter(p => src === 'allt' || p.uppruni === src);
   return head('Safn', 'Veldu prógram eða stakan dag') + `
@@ -916,10 +917,11 @@ function viewCond() {
       ${C.sub ? `<div class="sub" style="margin-top:10px">${esc(C.sub)}</div>` : ''}
       ${C.naest ? `<div class="row between thnext"><span>Næsta prógram: <b>${esc(C.naest.title.split(' · ')[0])}</b></span><span class="sub">byrjar ${dstr(C.naest.start)}</span></div>` : ''}</div>
     <h2 class="h">${esc(C.title.split(' · ')[0])}</h2>
-    <div class="weeks">${meet(-1)}${C.weeks.map((w, wi) => { const open = w.days.some(x => x.id === ui.condDay), n = hasCd ? left(wi) : null, cd = cdText(n, comp);
+    <div class="weeks">${wkAll(C.weeks.some(x => x.days.some(d => d.id === next?.id))) ? meet(-1) : ''}${C.weeks.map((w, wi, A, all = wkAll(C.weeks.some(x => x.days.some(d => d.id === next?.id)))) => { const open = w.days.some(x => x.id === ui.condDay), n = hasCd ? left(wi) : null, cd = cdText(n, comp);
+      if (!all && !open && !w.days.some(x => x.id === next?.id)) return '';
       return `<div class="${hasCd ? 'wkline' : ''}">${hasCd ? `<i class="wkcd" title="${esc(cd)}" aria-label="${esc(cd)}">${n >= 0 ? n : ''}</i>` : ''}<div class="wk ${w.days.some(x => x.id === next?.id) ? 'now' : ''} ${open ? 'open' : ''}"><div class="wkrow"><b class="pw">V${esc(w.n)}</b>
       <span class="wkdays">${w.days.map(x => `<button class="dayb ${done.has(x.id) ? 'done' : x.id === next?.id ? 'next' : ''} ${x.id === ui.condDay ? 'sel' : ''} ${condTest(x) ? 'test' : ''}" data-act="condday" data-id="${esc(x.id)}" aria-expanded="${x.id === ui.condDay}" aria-label="Vika ${esc(w.n)}, æfing ${esc(x.code)}${condTest(x) ? ', próf' : ''}${done.has(x.id) ? ', búin' : x.id === next?.id ? ', næsta æfing' : ''}">${esc(x.code)}</button>`).join('')}</span></div>
-      ${open ? condPanel(C, ui.condDay) : ''}</div></div>${meet(wi)}`; }).join('')}</div>
+      ${open ? condPanel(C, ui.condDay) : ''}</div></div>${all ? meet(wi) : ''}`; }).join('')}${wkBtn(C.weeks.some(x => x.days.some(d => d.id === next?.id)), C.weeks.length)}</div>
     <details class="help wkhelp"><summary>Hvað þýða merkin?</summary><div class="wklegend sub"><span><i class="dayb sel"></i>Valin</span><span><i class="dayb next"></i>Næsta æfing</span><span><i class="dayb done"></i>Búin</span><span><i class="dayb"></i>Eftir</span>${days.some(condTest) ? '<span><i class="dayb test"></i>Próf</span>' : ''}${hasCd ? `<span><i class="wkcd">9</i>Vikur í ${esc(comp.name || 'mót')}</span>` : ''}</div></details>
     ${(C.info || []).length ? `<h2 class="h">Gott að vita</h2><div class="card">${C.info.map(x => `<details class="ex"><summary><h3>${esc(x.title)}</h3></summary>
       ${x.note ? `<div class="sub" style="margin:6px 0">${esc(x.note)}</div>` : ''}
@@ -1000,25 +1002,30 @@ function viewLiftWeeks() {
     ${!days.length || (live && live.key === next) ? '' : (() => { const nd = days.find(x => x.id === next), nr = nd ? dayNo(nd, nd.week.days.findIndex(x => x.id === nd.id)) : 0, npw = nd ? vdOf(nd)?.[0] ?? PW.find(x => x.w.n === nd.week.n)?.pw : 0;
       return `<div class="card"><div class="row between"><h2>Næsta æfing</h2><span class="sub">${days.filter(x => done.has(x.id)).length}/${days.length} búnar</span></div>
       ${nd ? `<p style="margin:8px 0 0"><b>${esc(nd.title)}</b></p>
-        <div class="sub">Vika ${npw} · dagur ${nr} · ${nd.items.length} ${nd.items.length === 1 ? 'æfing' : 'æfingar'}: ${nd.items.map(it => nm(it) + (hasUpp(it) ? ` <span class="camtag" role="img" aria-label="Taka upp">${CAM}</span>` : '')).join(' · ')}</div>
+        <div class="sub">${hasVD(nd.title) ? '' : `Vika ${npw} · dagur ${nr} · `}${nd.items.length} ${nd.items.length === 1 ? 'æfing' : 'æfingar'}: ${nd.items.map(it => nm(it) + (hasUpp(it) ? ` <span class="camtag" role="img" aria-label="Taka upp">${CAM}</span>` : '')).join(' · ')}</div>
         <button class="btn primary block" style="margin-top:10px" data-act="liftadd" data-id="${esc(nd.id)}">Opna æfinguna</button><button class="btn block missbtn" data-act="missgo" data-k="l">Ég komst ekki á æfingu</button>`
       : '<div class="sub" style="margin-top:6px">Prógrammið er búið. Vel gert.</div>'}</div>`; })()}
-    <h2 class="h">${esc(PW[0]?.name || S.plan.title)}</h2>
-    <div class="weeks">${meet(-1)}${PW.map(({ w, name, first, pw, left, comp }, wi) => { const open = w.days.some(x => x.id === ui.liftDay), cd = cdText(left, comp);
-      return `${first && wi ? `<h2 class="h newprog">${esc(name || 'Næsta prógram')}</h2>` : ''}
+    <h2 class="h">${esc((wkAll(PW.some(x => x.w.days.some(d => d.id === next))) ? PW[0] : PW.find(x => x.w.days.some(d => d.id === next)))?.name || S.plan.title)}</h2>
+    <div class="weeks">${wkAll(PW.some(x => x.w.days.some(d => d.id === next))) ? meet(-1) : ''}${PW.map(({ w, name, first, pw, left, comp }, wi, A, all = wkAll(PW.some(x => x.w.days.some(d => d.id === next)))) => { const open = w.days.some(x => x.id === ui.liftDay), cd = cdText(left, comp);
+      if (!all && !open && !w.days.some(x => x.id === next)) return '';
+      return `${first && wi && all ? `<h2 class="h newprog">${esc(name || 'Næsta prógram')}</h2>` : ''}
       <div class="${hasCd ? 'wkline' : ''}">${hasCd ? `<i class="wkcd" title="${esc(cd)}" aria-label="${esc(cd)}">${left >= 0 ? left : ''}</i>` : ''}<div class="wk ${w.days.some(x => x.id === next) ? 'now' : ''} ${open ? 'open' : ''}"><div class="wkrow"><b class="pw">${pw ? 'V' + pw : ''}</b>
       <span class="wkdays">${w.days.map((x, i) => `<button class="dayb ${done.has(x.id) ? 'done' : x.id === next ? 'next' : ''} ${x.id === ui.liftDay ? 'sel' : ''} ${liftTest(x) ? 'test' : ''}" data-act="liftday" data-id="${esc(x.id)}" aria-expanded="${x.id === ui.liftDay}" aria-label="Vika ${vdOf(x)?.[0] ?? pw}, dagur ${dayNo(x, i)}${liftTest(x) ? ', max' : ''}${dayUpp(x) ? ', taka upp' : ''}${done.has(x.id) ? ', búin' : x.id === next ? ', næsta æfing' : ''}">${dayNo(x, i)}${dayUpp(x) ? `<span class="daycam">${CAM}</span>` : ''}</button>`).join('')}</span></div>
-      ${open ? liftPanel(ui.liftDay) : ''}</div></div>${meet(wi)}`; }).join('')}</div>
+      ${open ? liftPanel(ui.liftDay) : ''}</div></div>${all ? meet(wi) : ''}`; }).join('')}${wkBtn(PW.some(x => x.w.days.some(d => d.id === next)), PW.length)}</div>
     <details class="help wkhelp"><summary>Hvað þýða merkin?</summary><div class="wklegend sub"><span><i class="dayb sel"></i>Valin</span><span><i class="dayb next"></i>Næsta æfing</span><span><i class="dayb done"></i>Búin</span><span><i class="dayb"></i>Eftir</span>${PW.some(x => x.w.days.some(liftTest)) ? '<span><i class="dayb test"></i>Max</span>' : ''}${PW.some(x => x.w.days.some(dayUpp)) ? `<span><span class="daycam">${CAM}</span>Taka upp</span>` : ''}${hasCd ? `<span><i class="wkcd">9</i>Vikur í ${esc((c => c.length === 1 ? c[0] : 'næsta mót')([...new Set(PW.map(x => x.comp?.name).filter(Boolean))]) || 'mót')}</span>` : ''}</div></details>
     <button class="btn block ghost" style="margin-top:14px" data-act="liftfree">Frjáls æfing (utan prógramms)</button>`;
 }
+// Vikutöflur (23.12.2026): aðeins vikan með næstu æfingu (og opin vika) sést; hinar eru á bak við „Sýna allar vikur“. Sé engin næsta æfing sjást allar.
+const wkAll = has => ui.allWk || !has;
+const wkBtn = (has, n) => has && n > 1 ? `<button class="linkbtn" data-act="allwk" style="display:block;margin-top:4px">${ui.allWk ? 'Fela aðrar vikur' : `Sýna allar vikur · ${n}`}</button>` : '';
+const hasVD = t => /vika\s*\d+\s*[,·]?\s*dagur\s*\d+/i.test(t || '');   // heiti sem segir þegar viku og dag: undirlínan endurtekur það ekki
 function liftPanel(id) {             // felligluggi undir vikunni: æfingin sem var valin
   const day = allDays().find(x => x.id === id), w = day.week, nr = w.days.findIndex(x => x.id === id) + 1;
   const was = [...S.sessions].sort((a, b) => b.date.localeCompare(a.date)).find(x => x.dayId === id && !x.skipped);
   const other = S.draft && S.draft.key !== id && (S.draft.added || S.draft.edited || S.draft.note || S.draft.media?.length);
   return `<div class="wkpanel" id="liftpanel">
       <div class="row between"><h3>${esc(day.title)}</h3><button class="linkbtn" data-act="liftday" data-id="${esc(id)}" aria-label="Loka æfingunni" style="padding:0">Loka</button></div>
-      <div class="sub">Vika ${vdOf(day)?.[0] ?? progWeeks().find(x => x.w.n === w.n)?.pw ?? esc(w.n)} · dagur ${dayNo(day, nr - 1)}</div>
+      ${hasVD(day.title) ? '' : `<div class="sub">Vika ${vdOf(day)?.[0] ?? progWeeks().find(x => x.w.n === w.n)?.pw ?? esc(w.n)} · dagur ${dayNo(day, nr - 1)}</div>`}
       ${w.note ? `<div class="note">${esc(w.note)}</div>` : ''}
       ${bwDay(day.id) && !segSes(day.id).length ? '<div class="note">Skráðu líkamsþyngdina þína með þessari æfingu. Aðeins einu sinni í hverju prógrammi.</div>' : ''}
       ${maxLocked(day) ? (progStartOf(day).id === day.id ? '<div class="note"><b>Max-æfing.</b> Þyngsta settið sem þú skráir í hverri max-lyftu verður maxið þitt. Þyngdirnar í prógramminu reiknast út frá því.</div>'
@@ -2883,6 +2890,7 @@ document.addEventListener('click', async ev => {
     ui.miss = false; ui.missPre = null; toast(fresh.length === 1 ? 'Skráð í dagbókina' : `${fresh.length} æfingar skráðar í dagbókina`);
   }
   if (act === 'liftday') { ui.liftDay = ui.liftDay === t.dataset.id && !t.dataset.open ? null : t.dataset.id; render(); $('#liftpanel')?.closest('.wk')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+  if (act === 'allwk') { ui.allWk = !ui.allWk; return render(); }
   if (act === 'liftback') { ui.liftDay = null; ui.lift = null; window.scrollTo(0, 0); }
   if (act === 'liftdrop') {            // x á „Í dag“: æfingin fer af deginum, ekkert er skráð í dagbók
     if (!d) return; const n = d.media?.length || 0;
