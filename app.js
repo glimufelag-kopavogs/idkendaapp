@@ -2743,7 +2743,7 @@ window.addEventListener('pagehide', () => { if (ST.cloud && !ST.gate) sky.flush(
 // Ný útgáfa (23.12.2026): appið sækir nýjar skrár aðeins við ræsingu, svo sími með appið opið í bakgrunni sat eftir á gamalli útgáfu.
 // Þegar appið kemur aftur á skjáinn er athugað hvort skrárnar á þjóninum hafi breyst; þá birtist hnappur. Appið endurræsir sig aldrei sjálft.
 { const F = ['index.html', 'app.js', 'sky.js', 'data.js', 'stillingar.js', 'styles.css']; let base = null, last = 0;
-  const sig = async () => (await Promise.all(F.map(async f => { const r = await fetch(f, { method: 'HEAD', cache: 'no-store' }); if (!r.ok) throw 0; return r.headers.get('etag') || r.headers.get('last-modified') || ''; }))).join('|');
+  const sig = async () => (await Promise.all(F.map(async f => { const r = await fetch(f, { method: 'HEAD', cache: 'no-store' }); if (!r.ok) throw 0; const e = r.headers.get('etag'); return e ? e.replace(/"/g, '').split('-').pop() : r.headers.get('last-modified') || ''; }))).join('|');   // aðeins stærðarhluti merkisins: tímahlutinn er ólíkur milli þjóna GitHub og kallaði annars fram hnappinn að óþörfu
   const chk = async force => { if (document.getElementById('nyutg') || (!force && Date.now() - last < 60000)) return; last = Date.now();
     try { const s = await sig(); if (base == null) { base = s; return; } if (s === base) return; } catch (e) { return; }
     const el = document.createElement('button'); el.id = 'nyutg'; el.type = 'button'; el.innerHTML = '<span>Ný útgáfa af appinu</span><b>Uppfæra</b>';
