@@ -714,3 +714,9 @@ button, summary, a[href], [data-act] { -webkit-tap-highlight-color: transparent;
 button:not(:disabled):active, summary:active, a[href]:active, [data-act]:not(button):active { opacity: .6; }
 [data-act]:not(button):has(button:active, a:active, summary:active) { opacity: 1; }
 @media (prefers-reduced-motion: no-preference) { button, summary, a[href], [data-act] { transition: opacity .12s ease; } }
+
+/* Flipavísir (24.12.2026): valdi flöturinn rennur á milli flipa í öllum .seg */
+.seg { position: relative; }
+.seg button { position: relative; z-index: 1; }
+.segind { position: absolute; z-index: 0; pointer-events: none; }
+.seg.segmv button[aria-pressed="true"] { background: none !important; }

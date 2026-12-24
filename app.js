@@ -2639,7 +2639,35 @@ const TABS_COACH = [
 const TABS_ACT = [...TABS, ['haetta', 'Hætta', '<path d="M15 6l-6 6 6 6"/>']];
 const VIEWS = { program: viewProgram, dagbok: viewLog, eg: viewMe, hopur: viewTeam, innsent: viewFeed };
 
+// Flipavísir (24.12.2026): valdi flöturinn í .seg rennur á nýja flipann í stað þess að hoppa. Gildir um alla .seg í appinu.
+const segKey = (s, n) => (s.getAttribute('aria-label') || s.querySelector('button')?.dataset.act || '') + '#' + n;
+function segSnap() {
+  const M = new Map(), N = {};
+  document.querySelectorAll('.seg').forEach(s => { const b = s.querySelector('button[aria-pressed="true"]'); if (!b) return;
+    const k0 = segKey(s, 0), k = segKey(s, N[k0] = (N[k0] || 0) + 1), R = s.getBoundingClientRect(), r = b.getBoundingClientRect();
+    M.set(k, { v: b.dataset.v, x: r.left - R.left, y: r.top - R.top, w: r.width, h: r.height, col: getComputedStyle(b).color }); });
+  return M;
+}
+function segFlip(M) {
+  if (!M.size || !document.body.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const N = {};
+  document.querySelectorAll('.seg').forEach(s => { const b = s.querySelector('button[aria-pressed="true"]'); if (!b) return;
+    const k0 = segKey(s, 0), o = M.get(segKey(s, N[k0] = (N[k0] || 0) + 1)); if (!o || o.v === b.dataset.v) return;
+    const R = s.getBoundingClientRect(), r = b.getBoundingClientRect(), cs = getComputedStyle(b), bw = parseFloat(getComputedStyle(s).borderLeftWidth) || 0;
+    const x = r.left - R.left - bw, y = r.top - R.top - bw, ox = o.x - bw, oy = o.y - bw; if (!r.width || !o.w) return;
+    const i = document.createElement('i'); i.className = 'segind'; i.style.cssText = `left:${x}px;top:${y}px;width:${r.width}px;height:${r.height}px;background:${cs.backgroundColor};border-radius:${cs.borderRadius}`;
+    const T = { duration: 200, easing: 'cubic-bezier(.3,.7,.2,1)' }, was = [...s.querySelectorAll('button')].find(q => q.dataset.v === o.v);
+    s.classList.add('segmv'); s.prepend(i);
+    const end = () => { i.remove(); s.classList.remove('segmv'); };   // tímavörður: vísirinn hverfur líka þótt vafrinn hægi á hreyfingunni (flipi í bakgrunni)
+    i.animate([{ transform: `translate(${ox - x}px,${oy - y}px)`, width: o.w + 'px', height: o.h + 'px' }, { transform: 'none', width: r.width + 'px', height: r.height + 'px' }], T)
+      .finished.catch(() => {}).then(end); setTimeout(end, 320);
+    b.animate([{ color: getComputedStyle(was || s).color }, { color: cs.color }], T);
+    if (was) was.animate([{ color: o.col }, { color: getComputedStyle(was).color }], T);
+  });
+}
+
 function render() {
+  const segM = segSnap(); queueMicrotask(() => segFlip(segM));
   drRestore();
   if (!ui.booted) { ui.booted = true; const f = new URLSearchParams(location.search).get('fjarvera');   // opnað úr áminningu: fjarveruformið með óskráðu æfingarnar valdar
     if (f != null && !ST.gate) { ui.miss = true; ui.missPre = f; tab = 'dagbok'; history.replaceState(null, '', location.pathname + '#dagbok'); }
