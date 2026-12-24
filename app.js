@@ -2658,13 +2658,61 @@ function segFlip(M) {
     const i = document.createElement('i'); i.className = 'segind'; i.style.cssText = `left:${x}px;top:${y}px;width:${r.width}px;height:${r.height}px;background:${cs.backgroundColor};border-radius:${cs.borderRadius}`;
     const T = { duration: 200, easing: 'cubic-bezier(.3,.7,.2,1)' }, was = [...s.querySelectorAll('button')].find(q => q.dataset.v === o.v);
     s.classList.add('segmv'); s.prepend(i);
-    const end = () => { i.remove(); s.classList.remove('segmv'); };   // tímavörður: vísirinn hverfur líka þótt vafrinn hægi á hreyfingunni (flipi í bakgrunni)
+    const A = [], end = () => { i.remove(); s.classList.remove('segmv'); A.forEach(q => { try { q.cancel(); } catch {} }); };   // tímavörður: vísirinn hverfur líka þótt vafrinn hægi á hreyfingunni (flipi í bakgrunni)
     i.animate([{ transform: `translate(${ox - x}px,${oy - y}px)`, width: o.w + 'px', height: o.h + 'px' }, { transform: 'none', width: r.width + 'px', height: r.height + 'px' }], T)
       .finished.catch(() => {}).then(end); setTimeout(end, 320);
-    b.animate([{ color: getComputedStyle(was || s).color }, { color: cs.color }], T);
-    if (was) was.animate([{ color: o.col }, { color: getComputedStyle(was).color }], T);
+    A.push(b.animate([{ color: getComputedStyle(was || s).color }, { color: cs.color }], T));
+    if (was) A.push(was.animate([{ color: o.col }, { color: getComputedStyle(was).color }], T));
   });
 }
+
+// Spjöld opnast og lokast mjúklega (24.12.2026): hæðin vex eða minnkar á 0,2 sek. í stað þess að hoppa. Gildir um alla fellihluta (<details>),
+// æfingaspjöld í skráningu og spjöld með aria-expanded hnappi. Aðeins rétt eftir að notandi ýtir sjálfur; virðir „minnka hreyfingu“.
+const hCalm = () => !document.body.animate || matchMedia('(prefers-reduced-motion: reduce)').matches;
+let hT = 0, hPre = null;
+const hDKey = (d, n) => { const s = d.dataset, k = ['ses', 'gr', 'rec', 'lm', 'pw', 'step'].find(q => s[q] != null); return k ? 'd:' + k + s[k] : 'd#' + n; };
+function hList() {
+  const v = $('#view'), L = []; if (!v) return L;
+  v.querySelectorAll('details').forEach((d, n) => L.push([hDKey(d, n), d, 'd']));
+  v.querySelectorAll('.ex[data-exi]').forEach(x => L.push(['x:' + x.dataset.exi, x, 'x']));
+  v.querySelectorAll('.card').forEach((c, n) => L.push(['c#' + n, c, 'c']));
+  return L;
+}
+function hSnap() {
+  const M = new Map(), N = { d: 0, x: 0, c: 0 };
+  for (const [k, el, t] of hList()) { N[t]++; M.set(k, el.offsetHeight); }
+  if (hPre && performance.now() - hPre.t < 400 && M.has(hPre.k)) M.set(hPre.k, hPre.h);   // fellihluti sem vafrinn opnaði rétt áður en síðan var endurteiknuð
+  return { M, N };
+}
+function hAnim(el, from, to) {
+  if (Math.abs(from - to) < 3 || el.dataset.hmv) return;
+  const o = el.style.overflow; el.dataset.hmv = 1; el.style.overflow = 'hidden';
+  const an = el.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: 200, easing: 'cubic-bezier(.3,.7,.2,1)' });
+  const end = () => { if (!el.dataset.hmv) return; delete el.dataset.hmv; el.style.overflow = o; try { an.cancel(); } catch {} };   // cancel: spjaldið situr aldrei fast í upphafshæð þótt vafrinn frysti hreyfinguna
+  an.finished.catch(() => {}).then(end); setTimeout(end, 320);
+}
+function hFlip(S) {
+  if (hCalm()) return; hT = 0;
+  const L = hList(), N = { d: 0, x: 0, c: 0 }, C = []; for (const q of L) N[q[2]]++;
+  for (const [k, el, t] of L) { if ((k[1] === '#' && N[t] !== S.N[t]) || !S.M.has(k)) continue; const h = el.offsetHeight, o = S.M.get(k); if (Math.abs(h - o) >= 3 && !C.some(c => c[0] === el)) C.push([el, o, h]); }
+  for (const [el, o, h] of C) if (!C.some(c => c[0] !== el && el.contains(c[0]))) hAnim(el, o, h);   // aðeins innsta spjaldið; ytri spjöld fylgja sjálfkrafa
+}
+document.addEventListener('click', ev => {
+  if (hCalm() || !ev.target.closest) return;
+  const sm = ev.target.closest('summary'), d = sm?.parentElement;
+  if (sm && d?.tagName === 'DETAILS' && $('#view')?.contains(d)) {
+    if (d.dataset.hmv) return ev.preventDefault();
+    hT = performance.now();
+    if (!d.open) { hPre = { k: hDKey(d, [...$('#view').querySelectorAll('details')].indexOf(d)), h: d.offsetHeight, t: hT, d }; return; }
+    if (ev.target.closest('button, a, input, label, select, textarea')) return;
+    ev.preventDefault();                    // lokun: hæðin minnkar fyrst, svo lokast fellihlutinn
+    const cs = getComputedStyle(d), to = sm.offsetHeight + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
+    hAnim(d, d.offsetHeight, to); setTimeout(() => { d.open = false; }, 190);
+    return;
+  }
+  if (ev.target.closest('[data-act][aria-expanded]')) hT = performance.now();
+}, true);
+document.addEventListener('toggle', ev => { const d = ev.target; if (hCalm() || !hPre || hPre.d !== d || !d.open || performance.now() - hPre.t > 400) return; hAnim(d, hPre.h, d.offsetHeight); }, true);
 
 // Lína í neðri flipastiku (24.12.2026): mjó lína ofan á valda flipanum sem rennur á milli. Teiknuð með nav#tabs::before, svo hún lifir af endurteikningu.
 function tabInd() {
@@ -2676,7 +2724,7 @@ function tabInd() {
 addEventListener('resize', tabInd);
 
 function render() {
-  const segM = segSnap(); queueMicrotask(() => { segFlip(segM); tabInd(); });
+  const segM = segSnap(), hS = performance.now() - hT < 400 ? hSnap() : null; queueMicrotask(() => { segFlip(segM); tabInd(); if (hS) hFlip(hS); });
   drRestore();
   if (!ui.booted) { ui.booted = true; const f = new URLSearchParams(location.search).get('fjarvera');   // opnað úr áminningu: fjarveruformið með óskráðu æfingarnar valdar
     if (f != null && !ST.gate) { ui.miss = true; ui.missPre = f; tab = 'dagbok'; history.replaceState(null, '', location.pathname + '#dagbok'); }
