@@ -209,7 +209,7 @@ async function uploadMedia(c, s, owner, quiet) {
     try {
       const blob = await mediaGet(m.id); if (!blob) { upTot--; continue; }
       upI++;
-      const paths = pathsOf(owner, m), type = blob.type || undefined;
+      const paths = pathsOf(owner, m), type = blob.type || (m.kind === 'video' ? 'video/mp4' : 'image/jpeg');   // geymslan tekur aðeins við myndum og myndböndum (24.12.2026): skrá sem tækið gefur enga tegund fær tegund eftir því hvað hún er í appinu
       for (const [i, path] of paths.entries()) {
         const k = m.bitar ? path.split('/')[1] : m.id; if (done.has(k)) continue;   // bútur sem er kominn upp er ekki sendur aftur
         prog(m, i / paths.length * 100);

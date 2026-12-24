@@ -487,7 +487,7 @@ table.use td:not(:first-child), table.use th:not(:first-child) { text-align: rig
 .grvid { display: block; height: min(58vh, 460px); aspect-ratio: 9 / 16; max-width: 100%; margin: 0 auto; border: 0; border-radius: 12px; background: #000; }
 
 /* Aukaprógram: fjórði (eða fimmti) flipi í prógrammavali */
-.progseg.n4, .progseg.n5, .progseg.n6 { grid-auto-flow: row; border-radius: 26px; } .progseg.n4 { grid-template-columns: repeat(2, 1fr); } .progseg.n5, .progseg.n6 { grid-template-columns: repeat(3, 1fr); }
+.progseg.n4, .progseg.n5, .progseg.n6 { grid-auto-flow: row; border-radius: 25px; } .progseg.n4 { grid-template-columns: repeat(2, 1fr); } .progseg.n5, .progseg.n6 { grid-template-columns: repeat(3, 1fr); }
 .progseg button[data-v="teygjur"][aria-pressed="true"], .progseg button[data-v^="auka:"][aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 
 /* RPE 1–10 þegar æfing er vistuð */
@@ -669,7 +669,9 @@ html.ctfull, html.ctfull body { overflow: hidden; }
 .ctbox.tg.full .ctphase { font-size: min(1.6rem, 6.4vw); }
 
 /* Prógramasafn (23.12.2026) */
-.progseg.n7, .progseg.n8, .progseg.n9 { grid-auto-flow: row; border-radius: 26px; grid-template-columns: repeat(3, 1fr); }
+.progseg.n7, .progseg.n8, .progseg.n9 { grid-auto-flow: row; border-radius: 25px; grid-template-columns: repeat(3, 1fr); }
+/* Horn stikunnar = hálf hæð flipa + bilið (rammi 2 + fylling 3), svo hornin séu sammiðja: 20 + 5, eða 17 + 5 í þéttu útliti. */
+body.tett .progseg[class*=" n"] { border-radius: 22px; }
 .progseg button[data-v="safn"][aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 .safnl { padding-top: 4px; padding-bottom: 4px; }
 .safnrow { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 0; border: 0; border-top: 1px solid var(--hair); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
