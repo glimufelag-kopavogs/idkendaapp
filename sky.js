@@ -31,8 +31,17 @@ export async function signIn(email, password) { ok(await (await client()).auth.s
 // Fyrsta skipti: stofnar innskráningu með lykilorði sem iðkandinn velur og tengir hana við röðina hans með kóða frá þjálfara.
 export async function register(email, password, code) {
   const c = await client();
-  let r = await c.auth.signUp({ email, password });
-  if (r.error && /already|registered|exists/i.test(r.error.message)) r = await c.auth.signInWithPassword({ email, password });
+  // Aðgangurinn er stofnaður í þjónsfalli sem krefst þess að netfang og kóði passi (24.12.2026), svo ókunnugir geti ekki stofnað aðgang.
+  const f = await c.functions.invoke('nyskraning', { body: { email, password, kodi: code } }), st = f.error?.context?.status;
+  let r;
+  if (f.error && st === 404) {   // fallið er ekki komið upp: eldri leiðin
+    r = await c.auth.signUp({ email, password });
+    if (r.error && /already|registered|exists/i.test(r.error.message)) r = await c.auth.signInWithPassword({ email, password });
+  } else if (f.error && st !== 403 && st !== 400) throw new Error('Ekki náðist samband við skráninguna. Reyndu aftur eftir smástund.');
+  else {   // stofnað, til fyrir, eða hafnað: sá sem er þegar tengdur kemst inn með lykilorðinu sínu, aðrir fá „passar ekki“
+    r = await c.auth.signInWithPassword({ email, password });
+    if (r.error && f.error) return null;
+  }
   ok(r);
   if (!r.data.session) throw new Error('Ekki tókst að skrá þig inn. Ef þú átt þegar aðgang skaltu velja „Skrá inn“ og nota lykilorðið þitt. Annars gæti þurft að staðfesta netfangið: athugaðu tölvupóstinn og reyndu svo aftur.');
   return link(code);

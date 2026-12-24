@@ -2725,7 +2725,7 @@ async function gateClick(ev) {
       if (val('pw') !== val('pw2')) { msg.textContent = 'Lykilorðin eru ekki eins.'; return; }
       msg.textContent = 'Bý til innskráningu…';
       if (await sky.register(val('email').trim(), val('pw'), val('code'))) return location.reload();
-      msg.textContent = BAD + ' Innskráningin þín er til; reyndu aftur með réttum kóða.'; return;
+      msg.textContent = BAD + ' Athugaðu netfangið og kóðann. Ef þú átt þegar aðgang skaltu velja „Skrá inn“.'; return;
     }
     if (act === 'link') {
       msg.textContent = 'Tengi…';
