@@ -18,7 +18,7 @@ export const setRemoteHandler = fn => { onRemote = fn; };   // dálkar sem voru 
 
 async function client() {
   if (!sb) {
-    const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/+esm')   // föst útgáfa (22.12.2026): ný útgáfa af safninu kemst ekki í appið óprófuð;
+    const { createClient } = await import('./sb-supabase-supabase-js-2.121.0.js')   // föst útgáfa (22.12.2026): ný útgáfa af safninu kemst ekki í appið óprófuð;
     sb = createClient(SUPABASE_URL, SUPABASE_KEY);
   }
   return sb;
