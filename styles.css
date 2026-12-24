@@ -720,3 +720,9 @@ button:not(:disabled):active, summary:active, a[href]:active, [data-act]:not(but
 .seg button { position: relative; z-index: 1; }
 .segind { position: absolute; z-index: 0; pointer-events: none; }
 .seg.segmv button[aria-pressed="true"] { background: none !important; }
+
+/* Lína í neðri flipastiku (24.12.2026): rennur á valda flipann */
+nav#tabs::before { content: ''; position: absolute; top: -2px; left: 0; height: 3px; width: var(--tw, 0); transform: translateX(var(--tx, 0)); background: var(--accent); pointer-events: none; }
+nav#tabs.indon::before { transition: transform .2s cubic-bezier(.3,.7,.2,1), width .2s cubic-bezier(.3,.7,.2,1); }
+nav#tabs:empty::before { display: none; }
+@media (prefers-reduced-motion: reduce) { nav#tabs.indon::before { transition: none; } }

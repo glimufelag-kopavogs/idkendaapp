@@ -2666,8 +2666,17 @@ function segFlip(M) {
   });
 }
 
+// Lína í neðri flipastiku (24.12.2026): mjó lína ofan á valda flipanum sem rennur á milli. Teiknuð með nav#tabs::before, svo hún lifir af endurteikningu.
+function tabInd() {
+  const n = $('#tabs'), b = n?.querySelector('[aria-current="page"]'); if (!n) return;
+  n.style.setProperty('--tx', (b ? b.offsetLeft : 0) + 'px'); n.style.setProperty('--tw', (b ? b.offsetWidth : 0) + 'px');
+  if (b && !n.classList.contains('indon')) requestAnimationFrame(() => n.classList.add('indon'));   // fyrsta staðsetning án hreyfingar
+  if (!b) n.classList.remove('indon');
+}
+addEventListener('resize', tabInd);
+
 function render() {
-  const segM = segSnap(); queueMicrotask(() => segFlip(segM));
+  const segM = segSnap(); queueMicrotask(() => { segFlip(segM); tabInd(); });
   drRestore();
   if (!ui.booted) { ui.booted = true; const f = new URLSearchParams(location.search).get('fjarvera');   // opnað úr áminningu: fjarveruformið með óskráðu æfingarnar valdar
     if (f != null && !ST.gate) { ui.miss = true; ui.missPre = f; tab = 'dagbok'; history.replaceState(null, '', location.pathname + '#dagbok'); }
