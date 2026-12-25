@@ -1351,7 +1351,7 @@ function exBlock(e, i) {
     </div>
     <div class="row between"><button class="linkbtn" data-act="perset" data-e="${i}">Settin voru ólík</button><button class="linkbtn" data-act="delex" data-e="${i}">Fjarlægja æfingu</button></div>`;
   const upt = e.target?.upptaka && typeof e.target.upptaka === 'object' ? e.target.upptaka : null, vids = mine.filter(m => m.kind === 'video').length;
-  return `<div class="ex${all ? ' exdone' : ''}${ss ? ' ss ss' + ss : ''}" data-exi="${i}">
+  return `<div class="ex${all ? ' exdone' : ''}${ss ? ' ss ss' + ss : ''}" data-exi="${i}" data-fk="${esc(e.name)}">
     <div class="exrow g3${upt || mine.length ? '' : ' nocam'}">
       <span class="exgrip" data-grip="${i}" role="button" aria-label="Færa ${esc(e.name)}: haltu og dragðu upp eða niður" title="Haltu og dragðu til að færa">${lab}</span>
       <button class="exhead" data-act="exopen" data-e="${i}" aria-expanded="${open}">
@@ -2715,6 +2715,27 @@ document.addEventListener('click', ev => {
 document.addEventListener('toggle', ev => { const d = ev.target; if (hCalm() || !hPre || hPre.d !== d || !d.open || performance.now() - hPre.t > 400) return; hAnim(d, hPre.h, d.offsetHeight); }, true);
 
 // Lína í neðri flipastiku (24.12.2026): mjó lína ofan á valda flipanum sem rennur á milli. Teiknuð með nav#tabs::before, svo hún lifir af endurteikningu.
+// Hreyfð röðun (25.12.2026): þegar röð breytist renna línurnar á nýjan stað í stað þess að hoppa. Nær til æfinga í æfingu dagsins og raða í stigatöflunni.
+let fT = 0;
+function fSnap() {
+  const M = new Map(), Q = {}, G = new Map(), C = {}; if (hCalm()) return null;
+  document.querySelectorAll('#view .ex[data-fk], #view .sblist > li[data-v]').forEach(el => {
+    const p = el.parentElement; if (!G.has(p)) G.set(p, G.size);
+    const g = G.get(p), b = g + '|' + (el.dataset.fk ?? el.dataset.v), k = b + '#' + (C[b] = (C[b] || 0) + 1);
+    M.set(k, { el, y: el.getBoundingClientRect().top + scrollY }); Q[g] = (Q[g] || '') + k + '\n';
+  });
+  return { M, Q };
+}
+function fFlip(S) {
+  const N = fSnap(); if (!S || !N) return;
+  N.M.forEach((v, k) => {
+    const o = S.M.get(k), g = k.slice(0, k.indexOf('|')); if (!o || S.Q[g] === N.Q[g]) return;
+    const dy = o.y - v.y; if (Math.abs(dy) < 3) return;
+    const an = v.el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.3,.7,.2,1)' });
+    const end = () => { try { an.cancel(); } catch {} }; an.onfinish = end; setTimeout(end, 320);
+  });
+}
+document.addEventListener('click', ev => { if (ev.target.closest?.('#view [data-act]')) fT = performance.now(); }, true);
 function tabInd() {
   const n = $('#tabs'), b = n?.querySelector('[aria-current="page"]'); if (!n) return;
   n.style.setProperty('--tx', (b ? b.offsetLeft : 0) + 'px'); n.style.setProperty('--tw', (b ? b.offsetWidth : 0) + 'px');
@@ -2724,7 +2745,7 @@ function tabInd() {
 addEventListener('resize', tabInd);
 
 function render() {
-  const segM = segSnap(), hS = performance.now() - hT < 400 ? hSnap() : null; queueMicrotask(() => { segFlip(segM); tabInd(); if (hS) hFlip(hS); });
+  const segM = segSnap(), hS = performance.now() - hT < 400 ? hSnap() : null, fS = performance.now() - fT < 400 ? fSnap() : null; queueMicrotask(() => { segFlip(segM); tabInd(); if (hS) hFlip(hS); if (fS) fFlip(fS); });
   drRestore();
   if (!ui.booted) { ui.booted = true; const f = new URLSearchParams(location.search).get('fjarvera');   // opnað úr áminningu: fjarveruformið með óskráðu æfingarnar valdar
     if (f != null && !ST.gate) { ui.miss = true; ui.missPre = f; tab = 'dagbok'; history.replaceState(null, '', location.pathname + '#dagbok'); }
@@ -3564,7 +3585,7 @@ document.addEventListener('pointermove', ev => {
   if (ev.clientY < 90) scrollBy(0, -14); else if (ev.clientY > innerHeight - 130) scrollBy(0, 14);
 });
 const dragEnd = ev => {
-  const D = drag; if (!D || ev.pointerId !== D.id) return; drag = null;
+  const D = drag; if (!D || ev.pointerId !== D.id) return; drag = null; fT = performance.now();
   const E = S.draft?.entries || [], open = E[ui.openEx];
   if (D.to !== D.from && ev.type === 'pointerup' && E.length === D.items.length) { const [m] = E.splice(D.from, 1); E.splice(D.to, 0, m);
     const a = E[D.to - 1], b = E[D.to + 1]; if (a?.ss && a.ss === b?.ss) m.ss = a.ss; else delete m.ss;   // sleppt inni í supersetti: æfingin verður hluti af því
