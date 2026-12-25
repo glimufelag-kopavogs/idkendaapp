@@ -2753,6 +2753,7 @@ document.addEventListener('click', ev => { if (ev.target.closest?.('#view [data-
 function tabInd() {
   const n = $('#tabs'), b = n?.querySelector('[aria-current="page"]'); if (!n) return;
   n.style.setProperty('--tx', (b ? b.offsetLeft : 0) + 'px'); n.style.setProperty('--tw', (b ? b.offsetWidth : 0) + 'px');
+  n.style.setProperty('--ty', (b ? b.offsetTop : 0) + 'px'); n.style.setProperty('--th', (b ? b.offsetHeight : 0) + 'px');   // tölvuútlit: stikan er lóðrétt
   if (b && !n.classList.contains('indon')) requestAnimationFrame(() => n.classList.add('indon'));   // fyrsta staðsetning án hreyfingar
   if (!b) n.classList.remove('indon');
 }
