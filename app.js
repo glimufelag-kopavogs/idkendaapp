@@ -2441,13 +2441,16 @@ function noticeAdmin() {               // þjálfari: senda á hóp og sjá hver
         <button class="linkbtn" data-act="ntdel" data-id="${esc(n.id)}">Fjarlægja</button></details>`; }).join('')}</div>`;
 }
 
+// Tölvuútlit (25.12.2026): á breiðum skjá (1280 punktar eða meira) sést iðkendalistinn vinstra megin við valinn iðkanda. Falið með CSS á mjórri skjám.
+const teamSide = (list, a, g) => `<aside class="dlist" aria-label="Iðkendur"><div class="eyebrow">${esc(g || 'Allir')}</div><ul>${list.filter(x => !x.coach).sort((p, q) => abc(p.name, q.name)).map(x => { const n = athleteSummary(x).unseen;
+  return `<li><button data-act="ath" data-id="${esc(x.id)}" ${x.id === a.id ? 'aria-current="true"' : ''}><span class="grow">${esc(x.name)}</span>${n ? `<span class="tag pr">${n}</span>` : ''}</button></li>`; }).join('')}</ul></aside>`;
 // Forsíða þjálfarans (17.12.2026): Afrekshópurinn fyrst og iðkendurnir efst. Tilkynningar og umsýsla koma á eftir og opnast með hnappi.
 function viewTeam() {
   const everyone = athletes(), a = everyone.find(x => x.id === ui.athlete);
-  if (a) return viewAthlete(a);
-  if (ui.batch) return viewBatch(everyone);
   const groups = GROUPS(), extra = AUKAH(), EL = 'Afrekshópur', hasEl = ST.cloud && everyone.some(x => x.elite), want = ui.group === undefined && hasEl ? EL : ui.group;
   const g = groups.includes(want) || extra.includes(want) || (hasEl && want === EL) ? want : null, list = extra.includes(g) ? athletes(true).filter(x => x.extra.includes(g)) : g === EL ? everyone.filter(x => x.elite) : g ? everyone.filter(x => x.group === g) : everyone;
+  if (a) return teamSide(list.some(x => x.id === a.id) ? list : everyone, a, list.some(x => x.id === a.id) ? g : null) + viewAthlete(a);
+  if (ui.batch) return viewBatch(everyone);
   const sums = list.map(x => [x, athleteSummary(x)]).sort((p, q) => abc(p[0].name, q[0].name));
   const off = ([x]) => ST.cloud && !x.email, on = sums.filter(r => !off(r)), no = sums.filter(off);
   const chip = (v, l, n) => `<button class="chip" data-act="group" data-v="${esc(v)}" aria-pressed="${v === (g || '')}">${esc(l)} · ${n}</button>`;
@@ -2760,6 +2763,7 @@ function tabInd() {
 addEventListener('resize', tabInd);
 
 function render() {
+  const dl0 = $('.dlist')?.scrollTop; if (dl0) queueMicrotask(() => { const d = $('.dlist'); if (d) d.scrollTop = dl0; });   // tölvuútlit: iðkendalistinn heldur skrunstöðu
   const segM = segSnap(), hS = performance.now() - hT < 400 ? hSnap() : null, fS = performance.now() - fT < 400 ? fSnap() : null; queueMicrotask(() => { segFlip(segM); tabInd(); if (hS) hFlip(hS); if (fS) fFlip(fS); });
   drRestore();
   if (!ui.booted) { ui.booted = true; const f = new URLSearchParams(location.search).get('fjarvera');   // opnað úr áminningu: fjarveruformið með óskráðu æfingarnar valdar

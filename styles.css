@@ -768,3 +768,14 @@ nav#tabs:empty::before { display: none; }
   nav#tabs button:hover { opacity: 1; color: var(--ink); }
   nav#tabs button[aria-current="page"]:hover { color: var(--accent); }
 }
+
+/* Tölvuútlit, þjálfarasýn (25.12.2026): frá 1280 punktum sést iðkendalistinn fastur vinstra megin við valinn iðkanda. Á mjórri skjám er hann falinn og allt eins og áður. */
+.dlist { display: none; }
+@media (min-width: 1280px) {
+  body:has(.dlist) { --dx: calc(50% - 618px); --dcx: calc(50% - 102px); width: 1236px; padding-left: 516px; }
+  .dlist { display: block; position: fixed; top: 0; bottom: 0; left: calc(var(--dx) + 232px); width: 260px; padding: 36px 0 24px; overflow-y: auto; overscroll-behavior: contain; }
+  .dlist .eyebrow { padding: 0 14px 12px; }
+  .dlist ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  .dlist button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 14px; background: none; border: 0; border-radius: 12px; color: var(--ink-2); font: inherit; font-size: .95rem; font-weight: 600; text-align: left; cursor: pointer; }
+  .dlist button[aria-current="true"] { background: var(--paper-2); color: var(--ink); font-weight: 800; }
+}
