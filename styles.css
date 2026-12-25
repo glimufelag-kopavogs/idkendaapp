@@ -726,3 +726,6 @@ nav#tabs::before { content: ''; position: absolute; top: -2px; left: 0; height: 
 nav#tabs.indon::before { transition: transform .2s cubic-bezier(.3,.7,.2,1), width .2s cubic-bezier(.3,.7,.2,1); }
 nav#tabs:empty::before { display: none; }
 @media (prefers-reduced-motion: reduce) { nav#tabs.indon::before { transition: none; } }
+/* Afturköllun (25.12.2026) */
+#toast.undo { pointer-events: auto; display: flex; align-items: center; gap: 4px; padding: 5px 6px 5px 18px; }
+#toast #undo { background: none; border: 0; color: inherit; font: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; padding: 8px 12px; border-radius: 999px; cursor: pointer; }

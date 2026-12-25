@@ -35,7 +35,8 @@ const persist = () => {
   if (d) { const { at, ...rest } = d, g = JSON.stringify(rest); if ((k in dsigs && g !== dsigs[k]) || (!d.at && !acting())) d.at = Date.now(); dsigs[k] = g; } else dsigs[k] = '';
   drStore(d); save(ST);
 };
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 1800); }
+let UD = null;   // afturköllun sem bíður, sjá toastUndo
+function toast(msg) { udEnd(); const t = $('#toast'); t.classList.remove('undo'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 1800); }
 
 const TABS = [
   ['program', 'Prógröm', '<path d="M4 12h16M7 8v8M4 10v4M17 8v8M20 10v4"/>'],
@@ -2715,6 +2716,19 @@ document.addEventListener('click', ev => {
 document.addEventListener('toggle', ev => { const d = ev.target; if (hCalm() || !hPre || hPre.d !== d || !d.open || performance.now() - hPre.t > 400) return; hAnim(d, hPre.h, d.offsetHeight); }, true);
 
 // Lína í neðri flipastiku (24.12.2026): mjó lína ofan á valda flipanum sem rennur á milli. Teiknuð með nav#tabs::before, svo hún lifir af endurteikningu.
+// Afturköllun (25.12.2026): litlar aðgerðir spyrja ekki „ertu viss?“ heldur bjóða „Afturkalla“ í sex sekúndur. undo skilar false ef ekki er lengur hægt að afturkalla; commit lýkur aðgerðinni (t.d. eyðir skránni) þegar fresturinn er liðinn.
+function udEnd() { const u = UD; if (!u) return; UD = null; clearTimeout(u.t); try { u.commit?.(); } catch (e) { console.error(e); } }
+function toastUndo(msg, undo, commit, hvad) {
+  udEnd(); const t = $('#toast'); clearTimeout(toast.t); t.innerHTML = `<span>${esc(msg)}</span><button type="button" id="undo">Afturkalla</button>`; t.classList.add('show', 'undo');
+  UD = { undo, commit, hvad, t: setTimeout(() => { udEnd(); t.classList.remove('show', 'undo'); }, 6000) };
+}
+document.addEventListener('click', ev => {
+  if (ev.target.id !== 'undo') return; ev.stopPropagation(); const u = UD; if (!u) return; UD = null; clearTimeout(u.t);
+  let ok = false; try { ok = u.undo() !== false; } catch (e) { console.error(e); }
+  if (!ok) { try { u.commit?.(); } catch (e) { console.error(e); } }
+  track('afturkallad', u.hvad || ''); toast(ok ? 'Afturkallað' : 'Ekki hægt að afturkalla lengur'); render();
+}, true);
+addEventListener('pagehide', udEnd); document.addEventListener('visibilitychange', () => { if (document.hidden) udEnd(); });
 // Hreyfð röðun (25.12.2026): þegar röð breytist renna línurnar á nýjan stað í stað þess að hoppa. Nær til æfinga í æfingu dagsins og raða í stigatöflunni.
 let fT = 0;
 function fSnap() {
@@ -2925,8 +2939,12 @@ document.addEventListener('click', async ev => {
   if (act === 'sslink') {              // plúsinn milli æfinga: tengir þær í superset, eða tekur í sundur ef þær eru tengdar
     if (!ssToggle(d.entries, +t.dataset.e)) return; }
   if (act === 'delex') { const kept = (d.media || []).filter(m => m.ex === e.name);   // myndir og myndbönd æfingarinnar eyðast ekki, þau færast í almenna kortið
-    kept.forEach(m => { if (!m.text) m.text = e.name; delete m.ex; }); if (kept.length) toast('Myndir og myndbönd æfingarinnar eru nú í kortinu „Mynd eða myndband“');
-    d.entries.splice(+t.dataset.e, 1); ssTidy(d.entries); ui.openEx = null; ui.perSet = false; }
+    const ix = +t.dataset.e, ssB = d.entries.map(x => [x, x.ss]), kB = kept.map(m => [m, m.text]);
+    kept.forEach(m => { if (!m.text) m.text = e.name; delete m.ex; });
+    d.entries.splice(ix, 1); ssTidy(d.entries); ui.openEx = null; ui.perSet = false;
+    toastUndo(kept.length ? 'Æfing fjarlægð · myndirnar eru áfram í æfingunni' : 'Æfing fjarlægð', () => { if (S.draft !== d || d.entries.includes(e)) return false;
+      d.entries.splice(Math.min(ix, d.entries.length), 0, e); ssB.forEach(([x, v]) => { if (v) x.ss = v; else delete x.ss; });
+      kB.forEach(([m, tx]) => { if (!d.media?.includes(m)) return; m.ex = e.name; if (tx === undefined) delete m.text; else m.text = tx; }); persist(); }, null, 'delex'); }
   if (act === 'addset') { const l = e.sets[e.sets.length - 1]; e.sets.push({ kg: l?.kg ?? null, reps: l?.reps ?? null, ...(l?.sek != null ? { sek: l.sek } : {}), done: true }); }
   if (act === 'addex') { const name = $('#newex').value.trim(); if (!name) return toast('Skrifaðu nafn æfingar');
     const l = lastFor(name)?.sets[0]; d.entries.push({ name, target: null, sets: [{ kg: l?.kg ?? null, reps: l?.reps ?? null, ...(l?.sek != null ? { sek: l.sek } : {}), done: true }] }); ui.openEx = d.entries.length - 1; ui.perSet = false; }
@@ -2999,9 +3017,10 @@ document.addEventListener('click', async ev => {
   if (act === 'allwk') { ui.allWk = !ui.allWk; return render(); }
   if (act === 'liftback') { ui.liftDay = null; ui.lift = null; window.scrollTo(0, 0); }
   if (act === 'liftdrop') {            // x á „Í dag“: æfingin fer af deginum, ekkert er skráð í dagbók
-    if (!d) return; const n = d.media?.length || 0;
-    if (!confirm(`Taka „${d.title}“ af deginum í dag?\n\nÞað sem þú hefur slegið inn${n ? ' og myndir sem þú settir inn' : ''} hverfur. Æfingin er áfram í prógramminu.`)) return;
-    (d.media || []).forEach(m => mediaDel(m.id)); S.draft = null; ui.pickDay = null; ui.lift = null; ui.openEx = null; persist(); toast('Æfingin er farin af deginum');
+    if (!d) return;
+    const me = cur(), med = d.media || [], pk = ui.pickDay, lf = ui.lift;   // engin spurning: æfingin kemur aftur með „Afturkalla“, myndirnar eyðast ekki fyrr en fresturinn er liðinn
+    S.draft = null; ui.pickDay = null; ui.lift = null; ui.openEx = null; persist();
+    toastUndo('Æfingin er farin af deginum', () => { if (cur() !== me || me.draft) return false; me.draft = d; ui.pickDay = pk; ui.lift = lf; persist(); }, () => med.forEach(m => mediaDel(m.id)), 'liftdrop');
   }
   if (act === 'liftgo') { ui.pickDay = S.draft?.key || null; ui.lift = 'skra'; window.scrollTo(0, 0); }
   // Prógramasafn (23.12.2026)
@@ -3035,9 +3054,13 @@ document.addEventListener('click', async ev => {
     if (!K.some(q => q.id === dagur.id)) { if (K.length >= 10) return toast('Þú ert með 10 staka daga. Taktu einn út fyrst.'); K.push(dagur); }
     S.safn = { ...(S.safn || {}), stakir: K }; ui.safnOpen = null; ui.safnDay = null; persist(); track('safn_dagur', P.id);
     if (!safnByrja(dagur.id)) { ui.liftDay = dagur.id; window.scrollTo(0, 0); } return render(); }
-  if (act === 'safndel') { const id = t.dataset.id, x = safnSD().find(q => q.id === id); if (!x || !confirm(`Taka „${safnHeiti(x.title)}“ út?`)) return;
-    if (d?.key === id) { (d.media || []).forEach(m => mediaDel(m.id)); S.draft = null; ui.pickDay = null; ui.lift = null; }
-    S.safn = { ...S.safn, stakir: safnSD().filter(q => q.id !== id) }; if (ui.liftDay === id) ui.liftDay = null; persist(); return render(); }
+  if (act === 'safndel') { const id = t.dataset.id, x = safnSD().find(q => q.id === id); if (!x) return;
+    const me = cur(), ix = safnSD().indexOf(x), dr = d?.key === id ? d : null, med = dr?.media || [], pk = ui.pickDay, lf = ui.lift;
+    if (dr) { S.draft = null; ui.pickDay = null; ui.lift = null; }
+    S.safn = { ...S.safn, stakir: safnSD().filter(q => q.id !== id) }; if (ui.liftDay === id) ui.liftDay = null; persist();
+    toastUndo(`„${safnHeiti(x.title)}“ tekin út`, () => { if (cur() !== me || !me.safn || safnSD().some(q => q.id === id) || (dr && me.draft)) return false;
+      const L = [...safnSD()]; L.splice(Math.min(ix, L.length), 0, x); me.safn = { ...me.safn, stakir: L }; if (dr) { me.draft = dr; ui.pickDay = pk; ui.lift = lf; } persist(); }, () => med.forEach(m => mediaDel(m.id)), 'safndel');
+    return render(); }
   if (act === 'safnhaetta') { const old = S.safn?.prog; if (!old) return; const iGamla = !!d && safnPD().some(x => x.id === d.key);
     if (iGamla && draftLive(d)) return toast('Ljúktu fyrst æfingunni sem er í gangi');
     if (!confirm(`Taka „${old.nafn}“ út?\n\nÆfingar sem þú hefur skráð haldast í dagbókinni.`)) return;
@@ -3237,9 +3260,9 @@ document.addEventListener('click', async ev => {
   }
   if (act === 'sesedit') { const x = S.sessions.find(q => q.id === t.dataset.id); ui.editSes = JSON.parse(JSON.stringify(x.skipped ? { id: x.id, date: x.date, reason: x.reason || '' } : x.cond ? { id: x.id, date: x.date, note: x.note || '', res: x.res || {} } : { id: x.id, date: x.date, note: x.note || '', entries: x.entries, ...(x.bw != null ? { bw: x.bw } : {}) })); }
   if (act === 'bjjuntick') {        // glímuæfing úr dagbókinni: hakið tekið af í glímuprógramminu
-    if (!confirm('Taka hakið af þessari glímuæfingu?')) return;
-    const own = cur().bjjOwn, B = [own, own?.only ? null : S.bjj][+t.dataset.b]; if (!B) return;
-    const set = ticks(B); set.delete(t.dataset.code); saveTicks(B, set); toast('Hakið tekið af'); return render(); }
+    const me = cur(), own = me.bjjOwn, B = [own, own?.only ? null : S.bjj][+t.dataset.b], code = t.dataset.code; if (!B) return;
+    const set = ticks(B); set.delete(code); saveTicks(B, set);
+    toastUndo('Hakið tekið af', () => { if (cur() !== me) return false; const s2 = ticks(B); s2.add(code); saveTicks(B, s2); }, null, 'bjjuntick'); return render(); }
   if (act === 'sescancel') ui.editSes = null;
   if (act === 'sesrm') { ui.editSes.entries.splice(+t.dataset.i, 1); }
   if (act === 'sessave') {
@@ -3267,8 +3290,13 @@ document.addEventListener('click', async ev => {
   if (act === 'grtoggle') { ui.grOpen = ui.grOpen === t.dataset.id ? null : t.dataset.id; return render(); }
   if (act === 'auxopen') { ui.auxOpen = t.dataset.id || null; render(); return window.scrollTo(0, 0); }
   if (act === 'auxsave') { const p = auxOf().find(x => x.id === t.dataset.id); return p ? auxSave(p) : null; }
-  if (act === 'delauxmedia') { if (!confirm('Eyða þessari skrá úr æfingunni?')) return; if (ui.aux) { ui.aux.media = ui.aux.media.filter(m => m.id !== t.dataset.id); auxStore(); mediaDel(t.dataset.id); } return render(); }
-  if (act === 'delmedia') { if (!confirm('Eyða þessari skrá úr æfingunni?')) return; d.media = d.media.filter(m => m.id !== t.dataset.id); mediaDel(t.dataset.id); }
+  if (act === 'delauxmedia') { const A = ui.aux, id = t.dataset.id, ix = A ? A.media.findIndex(m => m.id === id) : -1, m = A?.media[ix];
+    if (m) { A.media = A.media.filter(q => q !== m); auxStore();
+      toastUndo('Skrá eytt', () => { if (ui.aux !== A || A.media.includes(m)) return false; A.media.splice(Math.min(ix, A.media.length), 0, m); auxStore(); }, () => mediaDel(id), 'delauxmedia'); }
+    return render(); }
+  if (act === 'delmedia') { const id = t.dataset.id, ix = d.media.findIndex(m => m.id === id), m = d.media[ix]; if (!m) return;
+    d.media = d.media.filter(q => q !== m);
+    toastUndo('Skrá eytt', () => { if (S.draft !== d || d.media?.includes(m)) return false; (d.media ||= []).splice(Math.min(ix, d.media.length), 0, m); persist(); }, () => mediaDel(id), 'delmedia'); }
   if (act === 'export') {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify({ profile: S.profile, sessions: S.sessions }, null, 2)], { type: 'application/json' }));
