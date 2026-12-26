@@ -707,6 +707,13 @@ body:has(#nyutg) #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
 /* Snertifletir (23.12.2026): litlir hnappar og tenglar fá ósýnilegan 44 punkta snertiflöt. Útlitið breytist ekki. */
 .linkbtn, .help summary, .grsee > summary, .rowbtn, a.sub, [data-act="prog"] { position: relative; }
 .linkbtn::after, .help summary::after, .grsee > summary::after, .rowbtn::after, a.sub::after, [data-act="prog"]::after { content: ''; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }
+/* Snertifletir, viðbót (26.12.2026): litlir hnappar, flísar, flipar, tenglar í texta og fellilínur fá sama ósýnilega 44 punkta flöt. Útlitið breytist ekki. */
+.btn.small, .chip, #view a[href]:not(.btn), #view summary { position: relative; }
+.btn.small::after, .chip::after, #view a[href]:not(.btn):not(.sub)::after { content: ''; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }
+.seg button::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+#view summary::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+/* Óvirkur hnappur sést sem óvirkur alls staðar. */
+.btn:disabled, .chip:disabled { opacity: .45; cursor: default; }
 html.navsm nav#tabs button { padding: 12px 0 12px; }
 
 /* Þrýstiviðbragð (24.12.2026): allt sem hægt er að ýta á dofnar aðeins meðan fingurinn er á því. Gildir í öllu appinu. */
