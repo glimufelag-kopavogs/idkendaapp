@@ -3452,6 +3452,38 @@ document.addEventListener('input', ev => {
   else if (t.dataset.mtext) { const m = ((t.dataset.sid ? S.sessions.find(x => x.id === t.dataset.sid) : S.draft)?.media || []).find(x => x.id === t.dataset.mtext) || ui.condMedia?.list.find(x => x.id === t.dataset.mtext); if (m) { m.text = t.value; persist(); } }
   else if (t.dataset.max) { const v = num(t.value); if (v) { S.profile.maxes[t.dataset.max] = v; freshDraft(); persist(); } }
 });
+// Varnir á upphleðslu (26.12.2026). Skráin er dæmd af fyrstu bætunum, ekki af nafni eða tegund sem tækið gefur upp:
+// skrá sem heitir mynd.jpg getur verið SVG eða HTML með kóða. Aðeins myndir og myndbönd sem appið þekkir fara áfram.
+async function skraTegund(f) {
+  const b = new Uint8Array(await f.slice(0, 16).arrayBuffer()), s = (i, n) => String.fromCharCode(...b.slice(i, i + n));
+  if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return { kind: 'image', type: 'image/jpeg' };
+  if (b[0] === 0x89 && s(1, 3) === 'PNG') return { kind: 'image', type: 'image/png' };
+  if (s(0, 4) === 'RIFF' && s(8, 4) === 'WEBP') return { kind: 'image', type: 'image/webp' };
+  if (b[0] === 0x1A && b[1] === 0x45 && b[2] === 0xDF && b[3] === 0xA3) return { kind: 'video', type: 'video/webm' };
+  if (s(4, 4) === 'ftyp') { const m = s(8, 4).toLowerCase();
+    if (/^(heic|heix|hevc|hevx|heim|heis|mif1|msf1|avif|avis)$/.test(m)) return { kind: 'image', type: m.startsWith('avi') ? 'image/avif' : 'image/heic' };
+    return { kind: 'video', type: m.startsWith('qt') ? 'video/quicktime' : 'video/mp4' }; }
+  return null;
+}
+// Mynd er teiknuð upp á nýtt og vistuð sem ný JPEG-skrá: þá fylgir hvorki staðsetning né annað sem tækið skrifaði í skrána,
+// og skrá sem er ekki raunveruleg mynd kemst ekki í gegn. Myndbönd fara óbreytt (vafrinn getur ekki endurskrifað þau).
+async function nyMynd(f, max = 3200) {
+  const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' });
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close?.();
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9)); if (!blob) throw new Error('tóm mynd');
+  return new File([blob], (f.name || 'mynd').replace(/\.[^.]*$/, '') + '.jpg', { type: 'image/jpeg' });
+}
+// Skilar skránni sem má vista (og hvað hún er), eða null með skýringu til notandans. `adeins` = 'video' eða 'image' þegar reiturinn tekur aðeins annað.
+async function orugg(f, adeins) {
+  let t = null; try { t = await skraTegund(f); } catch (e) {}
+  if (!t) { toast('Þessi skrá er hvorki mynd né myndband sem appið tekur við'); return null; }
+  if (adeins && t.kind !== adeins) { toast(adeins === 'video' ? 'Veldu myndband' : 'Veldu mynd'); return null; }
+  if (t.kind === 'video') return { kind: 'video', file: f.type.startsWith('video') ? f : new File([f], f.name, { type: t.type }) };
+  try { return { kind: 'image', file: await nyMynd(f) }; } catch (e) { toast('Gat ekki lesið myndina. Prófaðu JPG eða PNG.'); return null; }
+}
+const midId = e => `m-${Date.now()}-${[...crypto.getRandomValues(new Uint8Array(6))].map(x => x.toString(16).padStart(2, '0')).join('')}-${e}`;   // auðkennið er líka skráarnafnið í geymslunni: handahófshluti svo ekki sé hægt að giska á það
 async function shrink(file, max = 1568) {   // smækkar mynd og skilar base64 JPEG
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
@@ -3533,8 +3565,8 @@ async function scanPhoto(file) {
       if (e) { e.sets = sets; if (txt && !e.note) e.note = txt; } else d.entries.push({ name: x.name.trim(), target: null, sets, ...(txt ? { note: txt } : {}) });
     }
     if (found.length) {   // myndin fylgir æfingunni svo þjálfari sjái frumritið
-      const id = `m-${Date.now()}-s`; d.media ||= [];
-      try { await mediaPut(id, file); d.media.push({ id, kind: 'image', name: file.name }); } catch (e) {}
+      const id = midId('s'), o = await orugg(file, 'image'); d.media ||= [];
+      if (o) try { await mediaPut(id, o.file); d.media.push({ id, kind: 'image', name: o.file.name }); } catch (e) {}
     }
     ui.scanNote = r.note || ''; persist();
     toast(found.length ? `Las ${found.length} ${found.length === 1 ? 'æfingu' : 'æfingar'} · farðu yfir tölurnar` : 'Fann enga æfingu á myndinni');
@@ -3557,10 +3589,11 @@ document.addEventListener('change', async ev => {
     const L = condMedia(t.dataset.condmedia);
     let n = 0;
     const added = [];
-    for (const f of t.files) {
-      const max = maxMb(f); if (f.size > max * 1024 * 1024) { toast(`Skráin er of stór (hámark ${max} MB)`); continue; }
-      const id = `m-${Date.now()}-c${n++}`;
-      try { await mediaPut(id, f); const m = { id, kind: f.type.startsWith('video') ? 'video' : 'image', name: f.name, ...big(f) }; L.push(m); added.push({ m, file: f }); }
+    for (const f0 of t.files) {
+      const max0 = maxMb(f0); if (f0.size > max0 * 1024 * 1024) { toast(`Skráin er of stór (hámark ${max0} MB)`); continue; }
+      const o = await orugg(f0); if (!o) continue; const f = o.file;
+      const id = midId('c' + n++);
+      try { await mediaPut(id, f); const m = { id, kind: o.kind, name: f.name, ...big(f) }; L.push(m); added.push({ m, file: f }); }
       catch (e) { toast('Tókst ekki að vista skrána'); }
     }
     t.value = '';
@@ -3572,10 +3605,10 @@ document.addEventListener('change', async ev => {
   if ('uppvid' in t.dataset) {         // myndband á lyftu í æfingu sem er þegar skráð
     const x = S.sessions.find(q => q.id === t.dataset.uppvid), name = t.dataset.ex; if (!x || !t.files.length) return;
     let k = 0;
-    for (const f of t.files) {
-      if (!f.type.startsWith('video')) { toast('Veldu myndband'); continue; }
+    for (const f0 of t.files) {
+      const o = await orugg(f0, 'video'); if (!o) continue; const f = o.file;
       const max = maxMb(f); if (f.size > max * 1024 * 1024) { toast(`Myndbandið er of stórt (hámark ${max} MB). Klipptu það styttra og reyndu aftur.`); continue; }
-      const id = `m-${Date.now()}-u${k++}`;
+      const id = midId('u' + k++);
       try { await mediaPut(id, f); (x.media ||= []).push({ id, kind: 'video', name: f.name, ex: name, ...big(f) }); if (x.upp?.[name]) delete x.upp[name].g; }
       catch (e) { toast('Tókst ekki að vista myndbandið. Reyndu aftur.'); }
     }
@@ -3588,10 +3621,12 @@ document.addEventListener('change', async ev => {
   const d = axp ? auxDraft(axp) : S.draft; d.media ||= [];
   const exName = axp ? axp.items[+t.dataset.axi]?.name : t.dataset.ex != null ? d.entries[+t.dataset.ex]?.name : null;
   let i = 0;
-  for (const f of t.files) {
-    const max = maxMb(f); if (f.size > max * 1024 * 1024) { toast(`Skráin er of stór (hámark ${max} MB)`); continue; }
-    const id = `m-${Date.now()}-${i++}`;
-    try { await mediaPut(id, f); d.media.push({ id, kind: f.type.startsWith('video') ? 'video' : 'image', name: f.name, ...(exName ? { ex: exName } : {}), ...big(f) }); }
+  const adeins = t.accept === 'video/*' ? 'video' : null;
+  for (const f0 of t.files) {
+    const max0 = maxMb(f0); if (f0.size > max0 * 1024 * 1024) { toast(`Skráin er of stór (hámark ${max0} MB)`); continue; }
+    const o = await orugg(f0, adeins); if (!o) continue; const f = o.file;
+    const id = midId(i++);
+    try { await mediaPut(id, f); d.media.push({ id, kind: o.kind, name: f.name, ...(exName ? { ex: exName } : {}), ...big(f) }); }
     catch (e) { toast('Tókst ekki að vista skrána'); }
   }
   if (axp) auxStore();
@@ -3675,4 +3710,4 @@ document.addEventListener('visibilitychange', autoTick); setInterval(autoTick, 3
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__uppf = { ny: () => { ny = true; }, reyna, upptekid, kyrrt: () => { snert = 0; }, ui: () => ui };
 })();
 
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__hle = { follow, hleSpans, iHlei, hleLok, dayItems }; window.__sky = sky; window.__safn = { SAFN, safnBuild, safnItem, safnVantar, safnOk, ui: () => ui }; window.__gt = { maxVant, mxSvarad, ntFresh, hrSes, hrKind, hmBest, cur: () => S }; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft, autoDlg, persist, condF, condFill, condRes, condMark }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__st = () => ST; window.__skra = { orugg, skraTegund, midId }; window.__hle = { follow, hleSpans, iHlei, hleLok, dayItems }; window.__sky = sky; window.__safn = { SAFN, safnBuild, safnItem, safnVantar, safnOk, ui: () => ui }; window.__gt = { maxVant, mxSvarad, ntFresh, hrSes, hrKind, hmBest, cur: () => S }; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft, autoDlg, persist, condF, condFill, condRes, condMark }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
