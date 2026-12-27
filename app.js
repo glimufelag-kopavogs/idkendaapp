@@ -242,7 +242,7 @@ function uppGate(x) {                // strax eftir að æfing er skráð: myndb
     <h2>${ui.uppRe ? esc(x.title || 'Æfing') : 'Æfingin er skráð 💪'}</h2>
     <div class="sub">Þú átt eftir að setja inn myndband á: <b>${esc(miss.join(', '))}</b>.</div>
     ${miss.map(n => { const t = uppTxt(uppItem(x, n)); return `<div class="ex"><h3>${CAM} ${esc(n)}</h3>${t ? `<div class="sub">${esc(t)}</div>` : ''}
-      <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><label class="btn small primary" style="min-height:44px;font-size:.92rem">Setja inn myndband${uppInput(x.id, n)}</label>
+      <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><label class="btn small primary" style="min-height:44px;font-size:var(--f5)">Setja inn myndband${uppInput(x.id, n)}</label>
       <button class="btn small ghost" data-act="uppgl" data-id="${esc(x.id)}" data-ex="${esc(n)}">Ég gleymdi að taka upp</button></div></div>`; }).join('')}
     ${rest.length ? `<div class="sub" style="margin-top:12px">${rest.map(n => `${esc(n)}: ${uppVid(x, n).length ? 'myndband komið ✓' : 'gleymdi að taka upp'}`).join('<br>')}</div>` : ''}
     ${miss.length > 1 ? `<button class="btn block" style="margin-top:14px" data-act="uppglall" data-id="${esc(x.id)}">Ég gleymdi að taka upp, allar ${miss.length}</button>` : ''}
@@ -608,7 +608,7 @@ function viewAux(p) {
       <button class="btn primary block" style="margin-top:10px" data-act="auxopen" data-id="${esc(p.id)}">Opna æfinguna</button>
       ${p.note ? `<div class="note" style="white-space:pre-line">${esc(p.note)}</div>` : ''}</div>
     <h2 class="h">Æfingarnar <span class="hn">${p.items.length}</span></h2>
-    <div class="card">${p.items.map(it => { const last = auxLast(p, it.name); return `<div class="ex"><div class="row between"><h3 class="grow">${nm(it)}</h3>${it.sr ? `<b style="flex:none;font-size:.95rem">${esc(it.sr)}</b>` : ''}</div>
+    <div class="card">${p.items.map(it => { const last = auxLast(p, it.name); return `<div class="ex"><div class="row between"><h3 class="grow">${nm(it)}</h3>${it.sr ? `<b style="flex:none;font-size:var(--f5)">${esc(it.sr)}</b>` : ''}</div>
       <div class="sub">${it.type === 'timi' ? `Mark: ${esc(fmt(auxGoal(p, it)))} mín${last ? ` · síðast ${esc(fmt(auxMin(last)))} mín` : ''}` : last?.sets?.length ? `Síðast: ${esc(summ(last.sets))}` : 'Ekkert skráð enn'}</div></div>`; }).join('')}</div>
     <h2 class="h">Fyrri skipti <span class="hn">${L.length}</span></h2>
     <div class="card">${L.length ? L.slice(0, 12).map(x => `<div class="ex"><button class="linkbtn row between" style="width:100%" data-act="fbopen" data-id="${esc(x.id)}"><b>${ds(x)}</b><span class="sub">${x.entries.length} ${x.entries.length === 1 ? 'æfing' : 'æfingar'}${x.rpe != null ? ' · RPE ' + esc(fmt(x.rpe)) : ''} ›</span></button></div>`).join('') + (L.length > 12 ? '<div class="sub" style="margin-top:8px">Eldri skipti eru í dagbókinni.</div>' : '') : '<div class="sub">Ekkert skráð enn. Fyrsta skiptið birtist hér.</div>'}</div>`; }
@@ -624,7 +624,7 @@ function viewAux(p) {
       ${T ? `<div class="row between" style="margin-bottom:10px"><span class="sub">Hakaðu við það sem þú tókst.</span><button class="linkbtn" data-act="tgall" data-id="${esc(p.id)}" style="flex:none">${p.items.every(it => tgOk(d, it)) ? 'Taka hök af' : 'Haka við allar'}</button></div>` : ''}
       ${p.items.map((it, i) => { const v = d.v[it.name] || {}, last = auxLast(p, it.name), mine = d.media.filter(m => m.ex === it.name), goal = it.type === 'timi' ? auxGoal(p, it) : null, up = hasUpp(it) ? it.upptaka : null, vids = mine.some(m => m.kind === 'video');
         return `<div class="ex"><div class="exrow g3" style="grid-template-columns:1fr auto"><div><h3>${nm(it)}</h3>
-          ${it.sr ? `<b style="font-size:.95rem">${esc(it.sr)}</b> ` : ''}<span class="sub">${it.type === 'timi' ? `Mark í dag: <b>${esc(fmt(goal))} mín</b>${last ? ` · síðast ${esc(fmt(auxMin(last)))} mín` : ''}` : last?.sets?.length ? `${it.sr ? '<br>' : ''}Síðast: ${esc(summ(last.sets))}` : it.sr ? '' : 'Þú hefur ekki skráð þessa æfingu áður'}</span></div>
+          ${it.sr ? `<b style="font-size:var(--f5)">${esc(it.sr)}</b> ` : ''}<span class="sub">${it.type === 'timi' ? `Mark í dag: <b>${esc(fmt(goal))} mín</b>${last ? ` · síðast ${esc(fmt(auxMin(last)))} mín` : ''}` : last?.sets?.length ? `${it.sr ? '<br>' : ''}Síðast: ${esc(summ(last.sets))}` : it.sr ? '' : 'Þú hefur ekki skráð þessa æfingu áður'}</span></div>
           <label class="excam${mine.length ? ' has' : ''}" aria-label="Mynd eða myndband af ${esc(it.name)}" title="Mynd eða myndband"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>${mine.length ? `<b>${mine.length}</b>` : ''}
             <input type="file" accept="${up ? 'video/*' : 'image/*,video/*'}" multiple data-media data-aux="${esc(p.id)}" data-axi="${i}" hidden></label></div>
           ${(t => t ? `<div class="sub" style="margin-top:4px">${esc(t)}</div>` : '')(T ? tgNote(it) : it.note)}
@@ -1249,7 +1249,7 @@ const grLink = v => /^https:\/\/(drive|docs)\.google\.com\/\S+$/.test(v || '') ?
 function grBlock(m, gr) {
   const g = gr?.map?.[m.id] || {};
   if (gr?.edit) return `<textarea class="mtext" data-grt="${esc(m.id)}" rows="2" placeholder="Stutt athugasemd (má sleppa)" aria-label="Greining${m.ex ? ' á ' + esc(m.ex) : ''}">${esc(g.text || '')}</textarea>
-    <input class="text" data-grl="${esc(m.id)}" inputmode="url" autocomplete="off" placeholder="Drive-hlekkur á greiningarmyndband" aria-label="Drive-hlekkur á greiningarmyndband${m.ex ? ', ' + esc(m.ex) : ''}" value="${esc(g.link || '')}" style="margin-top:6px;font-size:1rem">`;
+    <input class="text" data-grl="${esc(m.id)}" inputmode="url" autocomplete="off" placeholder="Drive-hlekkur á greiningarmyndband" aria-label="Drive-hlekkur á greiningarmyndband${m.ex ? ', ' + esc(m.ex) : ''}" value="${esc(g.link || '')}" style="margin-top:6px;font-size:var(--f6)">`;
   if (!g.text && !g.link) return '';
   return `<div class="note coach" style="margin-top:6px"><b>Greining þjálfara</b>${g.text ? '<br>' + esc(g.text) : ''}${grLink(g.link) ? `<br><a href="${esc(g.link)}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Horfa á greiningu ›</a>` : ''}</div>`;
 }
@@ -2377,7 +2377,7 @@ const loadNT = () => { if (NT === undefined) NT = null; sky.notices().then(x => 
 const ntHit = (n, id, group, elite, extra = []) => n.idkandi_id ? n.idkandi_id === id : n.hopur === 'Allir' || (n.hopur === 'Afrekshópur' && elite) || n.hopur === group || extra.includes(n.hopur);   // idkandi_id: persónuleg fyrirmæli á einn iðkanda
 const ntRead = (n, id) => NT.read.some(r => r.tilkynning_id === n.id && r.idkandi_id === id);
 const ntDate = t => dstr(iso(new Date(t)));
-const ntBody = n => n.texti ? `<p style="white-space:pre-line;margin:8px 0 0;font-size:.92rem">${esc(n.texti)}</p>` : '';
+const ntBody = n => n.texti ? `<p style="white-space:pre-line;margin:8px 0 0;font-size:var(--f5)">${esc(n.texti)}</p>` : '';
 // Fókus vikunnar: tilkynning með fyrirsögn sem byrjar á „Fókus vikunnar“. Sú nýjasta (innan 8 daga) er sýnd sem sérstakt spjald
 // með tölusettum línum og helst uppi alla vikuna, líka eftir að hún er lesin. Eldri fókus fer í listann með öðrum tilkynningum.
 const FOKUS = 'Fókus vikunnar', isFocus = n => (n.titill || '').trim().toLowerCase().startsWith(FOKUS.toLowerCase());
@@ -2581,7 +2581,7 @@ function coachSession(a, x, feed) {
     ${x.skipped ? `<div class="note"><b>${esc(a.name)} komst ekki á æfingu${x.kind ? ' (' + esc(kindTxt(x.kind).toLowerCase()) + ')' : ''}.</b> Ástæða: ${esc(x.reason)}</div>` : ''}
     ${hrSes(ST.athletes.find(q => q.id === a.id), x)}
     ${x.note ? `<div class="note"><b>${esc(a.name)}:</b> ${esc(x.note)}</div>` : ''}
-    ${x.coach ? `<div class="note coach"><b>Þú:</b> ${esc(x.coach.text)}${ST.cloud ? `<div style="opacity:.75;font-size:.78rem;margin-top:4px">${x.coach.read ? 'Lesið ✓ ' + dstr(x.coach.read.slice(0, 10)) : 'Ólesið'}</div>` : ''}</div>` : ''}
+    ${x.coach ? `<div class="note coach"><b>Þú:</b> ${esc(x.coach.text)}${ST.cloud ? `<div style="opacity:.75;font-size:var(--f3);margin-top:4px">${x.coach.read ? 'Lesið ✓ ' + dstr(x.coach.read.slice(0, 10)) : 'Ólesið'}</div>` : ''}</div>` : ''}
     <div class="row reply"><input class="text grow" data-reply placeholder="Athugasemd til iðkanda" aria-label="Athugasemd til ${esc(a.name)}">
       <button class="btn small" data-act="comment" data-aid="${esc(a.id)}" data-sid="${esc(x.id)}">Senda</button></div>
     ${isNew ? `<button class="linkbtn" data-act="seen" data-aid="${esc(a.id)}" data-sid="${esc(x.id)}">Merkja skoðað</button>` : ''}
@@ -2866,7 +2866,7 @@ document.addEventListener('submit', ev => { if (ev.target.id === 'gateform') ev.
 sky.setErrorHandler(() => toast('Tókst ekki að vista á netið'));
 // Vistun sem bregst: merki sem stendur þar til allt er komið á netið (21.12.2026), svo enginn haldi að æfingin sé vistuð þegar hún er það ekki.
 sky.setStateHandler(on => { let el = $('#ovist'); if (!el) { el = document.createElement('div'); el.id = 'ovist'; el.setAttribute('role', 'status'); el.textContent = 'Óvistað · reyni aftur';
-  el.style.cssText = 'position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 8px);transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:6px 14px;border-radius:999px;font-weight:700;font-size:.8rem;z-index:6;white-space:nowrap'; document.body.append(el); }
+  el.style.cssText = 'position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 8px);transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:6px 14px;border-radius:999px;font-weight:700;font-size:var(--f3);z-index:6;white-space:nowrap'; document.body.append(el); }
   el.hidden = !on; if (!on) toast('Vistað á netið'); });
 // Gögn sem breyttust á netinu á meðan appið var opið (þjálfari setti nýtt prógram, max-tala skráð í öðru tæki) eru tekin inn í stað þess að skrifa yfir þau.
 sky.setRemoteHandler(keys => { if (keys.includes('lotur')) toast('Æfingar úr öðru tæki sóttar'); if (keys.includes('plan') || keys.includes('maxes')) { freshDraft(); toast(keys.includes('plan') ? 'Prógrammið var uppfært' : 'Max-tölur uppfærðar'); } if (!writing()) render(); });
