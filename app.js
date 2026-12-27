@@ -1249,7 +1249,7 @@ const grLink = v => /^https:\/\/(drive|docs)\.google\.com\/\S+$/.test(v || '') ?
 function grBlock(m, gr) {
   const g = gr?.map?.[m.id] || {};
   if (gr?.edit) return `<textarea class="mtext" data-grt="${esc(m.id)}" rows="2" placeholder="Stutt athugasemd (má sleppa)" aria-label="Greining${m.ex ? ' á ' + esc(m.ex) : ''}">${esc(g.text || '')}</textarea>
-    <input class="text" data-grl="${esc(m.id)}" inputmode="url" autocomplete="off" placeholder="Drive-hlekkur á greiningarmyndband" aria-label="Drive-hlekkur á greiningarmyndband${m.ex ? ', ' + esc(m.ex) : ''}" value="${esc(g.link || '')}" style="margin-top:6px;font-size:.85rem">`;
+    <input class="text" data-grl="${esc(m.id)}" inputmode="url" autocomplete="off" placeholder="Drive-hlekkur á greiningarmyndband" aria-label="Drive-hlekkur á greiningarmyndband${m.ex ? ', ' + esc(m.ex) : ''}" value="${esc(g.link || '')}" style="margin-top:6px;font-size:1rem">`;
   if (!g.text && !g.link) return '';
   return `<div class="note coach" style="margin-top:6px"><b>Greining þjálfara</b>${g.text ? '<br>' + esc(g.text) : ''}${grLink(g.link) ? `<br><a href="${esc(g.link)}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Horfa á greiningu ›</a>` : ''}</div>`;
 }

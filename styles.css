@@ -115,8 +115,10 @@ table.plan tr.ss td:first-child { border-left: 3px solid var(--accent); padding-
   color: transparent; font-size: 20px; font-weight: 800; cursor: pointer; }
 .check[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); color: #fff; }
 .set.done input { color: var(--ink-2); background: var(--paper-2); border-color: var(--hair); }
+/* iPhone þysjar inn á reiti undir 16 px: allir innsláttarreitir eru minnst 16 px */
+input, textarea, select { font-size: max(16px, 1em); }
 textarea, select, input.text { width: 100%; border-radius: 12px; border: 1.5px solid var(--ink); background: var(--paper);
-  color: var(--ink); font: inherit; padding: 11px 12px; }
+  color: var(--ink); font: inherit; font-size: max(16px, 1em); padding: 11px 12px; }
 select { height: 46px; font-weight: 700; }
 textarea { min-height: 72px; resize: vertical; margin-top: 6px; }
 
@@ -161,7 +163,7 @@ table.plan td:last-child { text-align: right; color: var(--ink-2); padding-left:
   background: var(--ink); color: var(--paper); font-size: 20px; line-height: 1; cursor: pointer; z-index: 1; }
 
 .mitem { min-width: 0; }
-.mitem .mtext { min-height: 66px; margin-top: 6px; padding: 8px 10px; font-size: .9rem; resize: none; }
+.mitem .mtext { min-height: 66px; margin-top: 6px; padding: 8px 10px; font-size: 1rem; resize: none; }
 .mcap { font-size: .85rem; margin-top: 4px; color: var(--ink-2); overflow-wrap: anywhere; }
 .mcap b { color: var(--ink); }
 
@@ -192,7 +194,7 @@ table.plan td:last-child { text-align: right; color: var(--ink-2); padding-left:
 .pe-day { margin: 16px 0 6px; font-size: .82rem; font-weight: 800; }
 .pe { margin: 8px 0 12px; }
 .pe input.text { height: 44px; font-weight: 700; }
-.ltrow { margin-top: 8px; min-height: 44px; } .ltrow input[type=time] { height: 40px; padding: 0 10px; border: 1.5px solid var(--hair); border-radius: 10px; background: var(--card); color: inherit; font: inherit; font-weight: 700; }
+.ltrow { margin-top: 8px; min-height: 44px; } .ltrow input[type=time] { height: 40px; padding: 0 10px; border: 1.5px solid var(--hair); border-radius: 10px; background: var(--card); color: inherit; font: inherit; font-size: max(16px, 1em); font-weight: 700; }
 .pe-link { margin: -6px auto -6px; } .pe-ss { padding-left: 10px; border-left: 3px solid var(--accent); }
 .pe-row { display: grid; grid-template-columns: 1fr 1fr 1.3fr 44px; gap: 6px; margin-top: 6px; }
 .pe-row .field input { height: 44px; font-size: 1rem; }
