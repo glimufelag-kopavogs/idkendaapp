@@ -794,3 +794,26 @@ nav#tabs:empty::before { display: none; }
   .dlist button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 14px; background: none; border: 0; border-radius: 12px; color: var(--ink-2); font: inherit; font-size: var(--f5); font-weight: 600; text-align: left; cursor: pointer; }
   .dlist button[aria-current="true"] { background: var(--paper-2); color: var(--ink); font-weight: 800; }
 }
+
+/* Fljótandi flipastika (27.12.2026): í síma er stikan hylki sem flýtur yfir efninu, aðeins tákn, valinn flipi er svart hylki sem rennur á milli.
+   Á leið niður minnkar allt hylkið, á leið upp stækkar það. Tölvuútlitið (1000 punktar og breiðara) er óbreytt. Gildir í öllu appinu. */
+@media (max-width: 999.98px) {
+  nav#tabs { left: 50%; right: auto; bottom: max(8px, calc(env(safe-area-inset-bottom) - 10px)); width: max-content; max-width: calc(100% - 24px);
+    padding: 4px; gap: 2px; border: 2px solid var(--ink); border-radius: 999px; background: color-mix(in srgb, var(--paper) 82%, transparent);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); transform: translateX(-50%); transform-origin: 50% 100%; transition: transform .2s ease; }
+  nav#tabs:empty { display: none; }
+  nav#tabs button, html.navsm nav#tabs button { flex: none; width: 60px; max-width: none; height: 52px; padding: 0; gap: 0; font-size: 0; z-index: 1; color: var(--ink); justify-content: center; border-radius: 999px; }
+  nav#tabs button svg, html.navsm nav#tabs button svg { width: 24px; height: 24px; }
+  nav#tabs button[aria-current="page"], html.navsm nav#tabs button[aria-current="page"], nav#tabs button[aria-current="page"]:hover { color: var(--paper); }
+  nav#tabs::before { top: 0; left: 0; width: var(--tw, 0); height: var(--th, 0); transform: translate(var(--tx, 0), var(--ty, 0)); background: var(--ink); border-radius: 999px; }
+  nav#tabs.indon::before { transition: transform .22s cubic-bezier(.3,.7,.2,1), width .22s cubic-bezier(.3,.7,.2,1); }
+  html.navsm nav#tabs { transform: translateX(-50%) scale(.86); }   /* 52 × 0,86 = 44,7: hnapparnir eru áfram yfir 44 punktum */
+  nav#tabs .badge { top: 5px; left: calc(50% + 4px); }
+  /* Það sem situr rétt ofan við stikuna færist upp um 8 punkta, því hylkið er hærra en gamla stikan. */
+  .savebar { bottom: calc(82px + env(safe-area-inset-bottom)); }
+  .openbar { bottom: calc(80px + env(safe-area-inset-bottom)); }
+  #upbar, #nyutg { bottom: calc(84px + env(safe-area-inset-bottom)); }
+  #toast { bottom: calc(104px + env(safe-area-inset-bottom)); }
+  body:has(#upbar) #toast, body:has(#nyutg) #toast { bottom: calc(158px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 999.98px) and (prefers-reduced-motion: reduce) { nav#tabs, nav#tabs.indon::before { transition: none; } }
