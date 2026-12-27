@@ -2,6 +2,8 @@
 <html lang="is">
 <head>
 <meta charset="utf-8">
+<!-- Öryggisregla (CSP, 27.12.2026): appið má aðeins keyra eigin skriftur og tala við eigin þjón, Supabase-verkefnið, myndbandageymsluna og Drive-spilarann. Ef ný ytri þjónusta bætist við þarf að bæta henni hér. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://knpikouintjgbwafruld.supabase.co; media-src 'self' blob: https://knpikouintjgbwafruld.supabase.co https://*.r2.cloudflarestorage.com; connect-src 'self' https://knpikouintjgbwafruld.supabase.co wss://knpikouintjgbwafruld.supabase.co; frame-src https://drive.google.com; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f4f1ea">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -30,18 +32,6 @@
 <main id="view"></main>
 <nav id="tabs" aria-label="Aðalvalmynd"></nav>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module">
-// Sækir nýjustu útgáfu í hvert sinn sem appið er opnað: vafrinn spyr þjóninn hvort skrárnar hafi breyst
-// í stað þess að nota allt að 10 mínútna gamalt afrit. Án nets er afritið í vafranum notað.
-const skrar = ['app.js', 'sky.js', 'data.js', 'stillingar.js', 'styles.css'];
-await Promise.all(skrar.map(f => fetch(f, { cache: 'no-cache' }).catch(() => null)));
-await new Promise(buid => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'styles.css'; l.onload = l.onerror = buid; document.head.append(l); });
-// Varaskjár (21.12.2026): ef appið opnast ekki (villa í ræsingu eða ekkert net) sést það, með hnappi til að reyna aftur, í stað auðs blaðs.
-const vara = () => { const v = document.querySelector('#view'); if (v.childElementCount || document.querySelector('#top').childElementCount) return;
-  v.innerHTML = '<div style="padding:56px 24px;text-align:center;font-family:Archivo,system-ui,sans-serif"><p style="font-weight:800;font-size:1.15rem;margin:0 0 8px">Appið náði ekki að opnast</p><p style="margin:0 0 20px">Athugaðu netið og reyndu aftur.</p><button type="button" id="varareyna" style="font:inherit;font-weight:700;padding:12px 22px;border-radius:999px;border:0;background:#1d1d1b;color:#f4f1ea">Reyna aftur</button></div>';
-  document.querySelector('#varareyna').addEventListener('click', () => location.reload()); };
-setTimeout(vara, 20000);
-try { await import('./app.js'); } catch (e) { console.error(e); vara(); }
-</script>
+<script type="module" src="raesing.js"></script>
 </body>
 </html>
