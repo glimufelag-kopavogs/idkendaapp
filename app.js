@@ -379,15 +379,20 @@ const progIc = id => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 const popOn = () => window.matchMedia('(max-width: 999.98px)').matches;
 const POPS = { program: ['prog', 'Velja prógram'], dagbok: ['logtab', 'Velja sýn'] };
 const popHas = (id = tab) => popOn() && !!POPS[id] && (ui.pops?.[id]?.L.length || 0) > 1;
-function progPopClose() { document.getElementById('progpop')?.remove(); document.querySelectorAll('#tabs [aria-expanded]').forEach(b => b.setAttribute('aria-expanded', 'false')); }
+function progPopClose() { document.getElementById('progpop')?.remove(); document.getElementById('tabs')?.classList.remove('popopen'); document.querySelectorAll('#tabs [aria-expanded]').forEach(b => b.setAttribute('aria-expanded', 'false')); }
 function progPop() {
   if (document.getElementById('progpop')) return progPopClose();
   if (!popHas()) return;
   const { L, p } = ui.pops[tab], [act, lbl] = POPS[tab];
   const el = document.createElement('div'); el.id = 'progpop'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', lbl);
   el.innerHTML = L.map(([id, l]) => `<button data-act="${act}" data-v="${esc(id)}" aria-pressed="${id === p}">${tab === 'program' ? progIc(id) : ''}<span>${esc(l)}</span></button>`).join('');
-  document.body.appendChild(el); document.querySelector('#tabs [aria-current=page]')?.setAttribute('aria-expanded', 'true');
+  const nav = document.getElementById('tabs'), r = nav.getBoundingClientRect();   // listinn situr beint ofan á flipastikunni, jafn breiður og hún
+  el.style.left = r.left + 'px'; el.style.width = r.width + 'px'; el.style.bottom = (window.innerHeight - r.top - 1) + 'px';
+  document.body.appendChild(el); nav.classList.add('popopen'); popY = window.scrollY; document.querySelector('#tabs [aria-current=page]')?.setAttribute('aria-expanded', 'true');
 }
+let popY = 0;
+window.addEventListener('scroll', () => { if (document.getElementById('progpop') && Math.abs(window.scrollY - popY) > 24) progPopClose(); }, { passive: true });
+window.addEventListener('resize', progPopClose);
 document.addEventListener('click', ev => { if (!ev.target.closest?.('#progpop, #tabs [aria-current=page]')) progPopClose(); }, true);
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') progPopClose(); });
 function viewProgram() {
