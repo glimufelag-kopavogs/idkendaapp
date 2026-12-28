@@ -368,12 +368,29 @@ function hleDlg() {                  // staðfesting inni í appinu áður en i�
 const longDate = d => { const x = new Date(d + 'T12:00'); return `${x.getDate()}. ${LMON[x.getMonth()].toLowerCase()} ${x.getFullYear()}`; };
 // Prógröm: lyftingar, þolæfingar og glíma undir einum flipa.
 const PROGS = [['lyftingar', 'Lyftingar'], ['conditioning', 'Þolæfingar'], ['glima', 'Glíma']];
+// Tákn flokkanna (28.12.2026): sami teiknistíll og í flipastikunni neðst. Notuð í flokkaglugganum.
+const PROGIC = { lyftingar: '<path d="M8.5 9.5V7a3.5 3.5 0 0 1 7 0v2.5"/><circle cx="12" cy="14.5" r="6"/>', conditioning: '<path d="M3 12h4l2.5-6 4 12 2.5-6h5"/>', glima: '<path d="M3 9.5h18v4H3zM10 9.5v4M14 9.5v4M10.5 13.5 8 20M13.5 13.5 16 20"/>', teygjur: '<circle cx="12" cy="5" r="2"/><path d="M12 7v7M5 4l7 5 7-5M12 14l-4 7M12 14l4 7"/>', auka: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>', safn: '<rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/>' };
+const progIc = id => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PROGIC[id.startsWith('auka:') ? 'auka' : id] || PROGIC.auka}</svg>`;
+// Flokkagluggi (28.12.2026, tilraun): hjá prufuiðkandanum í símaútliti er flokkaröðin falin og flokkarnir opnast í litlum glugga ofan við flipastikuna.
+// Glugginn opnast þegar ýtt er á Prógröm niðri (þegar maður er þar þegar) eða á flokkaheitið efst. Röðin er áfram í síðunni, falin, svo allt annað virki eins.
+const popOn = () => !!cur()?.prufa && window.matchMedia('(max-width: 999.98px)').matches;
+function progPopClose() { document.getElementById('progpop')?.remove(); document.querySelectorAll('[data-act=progpop]').forEach(b => b.setAttribute('aria-expanded', 'false')); }
+function progPop() {
+  if (document.getElementById('progpop')) return progPopClose();
+  const L = ui.progL || [], p = ui.progP; if (L.length < 2) return;
+  const el = document.createElement('div'); el.id = 'progpop'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Velja prógram');
+  el.innerHTML = L.map(([id, l]) => `<button data-act="prog" data-v="${esc(id)}" aria-pressed="${id === p}">${progIc(id)}<span>${esc(l)}</span></button>`).join('');
+  document.body.appendChild(el); document.querySelectorAll('[data-act=progpop]').forEach(b => b.setAttribute('aria-expanded', 'true'));
+}
+document.addEventListener('click', ev => { if (!ev.target.closest?.('#progpop, [data-act=progpop], [data-tab=program]')) progPopClose(); }, true);
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') progPopClose(); });
 function viewProgram() {
   const ALL = auxOf(), TG = ALL.filter(isTeygj), AX = ALL.filter(x => !isTeygj(x)), PK = { lyftingar: 'lyftingar', conditioning: 'thol', glima: 'glima' }, L = [...PROGS.filter(([id]) => fid(PK[id])), ...(TG.length && fid('teygjur') ? [['teygjur', 'Teygjur']] : []), ...AX.map(x => ['auka:' + x.id, x.title]), ...(safnOk(cur()) ? [['safn', 'Safn']] : [])];
   const p = L.some(x => x[0] === ui.prog) ? ui.prog : L[0]?.[0], ax = AX.find(x => 'auka:' + x.id === p);
   const body = !p ? '<div class="card"><h2>Ekkert prógram í gangi</h2><div class="sub">Þjálfarinn hefur ekki kveikt á prógrömmum fyrir hópinn þinn.</div></div>' : ax ? viewAux(ax) : p === 'safn' ? viewSafn() : p === 'teygjur' ? viewTeygjur(TG) : p === 'glima' ? viewBjj() : p === 'conditioning' ? viewCond() + hrCard(cur()) : viewToday();
   const PH = fid('lyftingar') && S.plan?.weeks?.length ? pauseOf(S.plan) : null;   // hlé á lyftingum sést líka þegar annað prógram er valið (ósk Eiðs 18.12.2026)
-  return `<div class="seg progseg${L.length > 3 ? ' n' + L.length : ''}" role="group" aria-label="Velja prógram">${L.map(([id, l]) => `<button data-act="prog" data-v="${esc(id)}" aria-pressed="${id === p}">${esc(l)}</button>`).join('')}</div>` + (PH && p !== 'lyftingar' ? `<div class="note" style="margin:0 0 14px">${PH.opid ? `<b>${hleTxt(PH)}</b>` : `<b>Lyftingar í hléi</b> til og með ${longDate(PH.until)}.${PH.note ? ' ' + esc(PH.note) : ''}`}</div>` : '') + body;
+  const pop = popOn() && L.length > 1; ui.progL = L; ui.progP = p;
+  return (pop ? `<button class="progcur" data-act="progpop" data-v="${esc(p)}" aria-haspopup="true" aria-expanded="false">${progIc(p)}<span>${esc(L.find(x => x[0] === p)[1])}</span><i aria-hidden="true"></i></button>` : '') + `<div class="seg progseg${L.length > 3 ? ' n' + L.length : ''}" role="group" aria-label="Velja prógram"${pop ? ' hidden' : ''}>${L.map(([id, l]) => `<button data-act="prog" data-v="${esc(id)}" aria-pressed="${id === p}">${esc(l)}</button>`).join('')}</div>` + (PH && p !== 'lyftingar' ? `<div class="note" style="margin:0 0 14px">${PH.opid ? `<b>${hleTxt(PH)}</b>` : `<b>Lyftingar í hléi</b> til og með ${longDate(PH.until)}.${PH.note ? ' ' + esc(PH.note) : ''}`}</div>` : '') + body;
 }
 // ---------- Prógramasafn (23.12.2026): Sika- og David Grey-prógrömm sem iðkendur í almennum hópum hlaða sjálfir inn ----------
 // Aðgangur: þjálfari, prufuiðkandi og aðalhópurinn „Aðrir“ utan Afrekshóps (ákvörðun Eiðs 23.12.2026). Þjónninn afhendir safnið aðeins þeim (safn_adgangur).
@@ -2907,6 +2924,8 @@ document.addEventListener('click', async ev => {
   if (ST.gate) return gateClick(ev);
   if (ev.target.closest('a.vid')) return;   // myndbandshlekkur á heiti lyftu: opnast í nýjum flipa, opnar ekki lyftuna
   const t = ev.target.closest('[data-tab],[data-act]'); if (!t) return;
+  if (t.dataset.tab === 'program' && tab === 'program' && popOn() && (ui.progL || []).length > 1) return progPop();
+  if (t.dataset.act === 'progpop') return progPop();
   if (t.dataset.tab) { tab = t.dataset.tab; ui.athlete = null;
     if (tab === 'innsent' && ST.cloud && ui.changes) sky.changes().then(x => { ui.changes = x; render(); }).catch(() => {});   // sækja nýjustu breytingar iðkenda
     history.replaceState(null, '', '#' + tab); window.scrollTo(0, 0); return render(); }
@@ -3355,7 +3374,7 @@ document.addEventListener('click', async ev => {
   if (act === 'tgtick' || act === 'tgall') { const p = auxOf().find(x => x.id === t.dataset.id); if (!p) return; const d = auxDraft(p), all = act === 'tgall', L = all ? p.items : [p.items[+t.dataset.i]], on = all ? !p.items.every(it => tgOk(d, it)) : !tgOk(d, L[0]);
     L.forEach(it => { (d.v[it.name] ||= {}).ok = on; }); auxStore(); if (all) return render(); t.setAttribute('aria-pressed', on); return; }
   if (act === 'teygj') { ui.teygj = t.dataset.id; return render(); }
-  if (act === 'prog') { if (ui.prog === 'glima' && t.dataset.v !== 'glima') glSave({ on: 0 }); ui.prog = t.dataset.v; window.scrollTo(0, 0); render(); glSave(); return; }
+  if (act === 'prog') { progPopClose(); if (ui.prog === 'glima' && t.dataset.v !== 'glima') glSave({ on: 0 }); ui.prog = t.dataset.v; window.scrollTo(0, 0); render(); glSave(); return; }
   if (act === 'setownbjj' || act === 'delownbjj') {
     const id = t.dataset.id, who = ST.athletes.find(x => x.id === id), src = act === 'setownbjj' ? LOCAL.bjjExtra.find(x => x.id === document.querySelector(`[data-impbjj="${id}"]`).value) : null;
     if (act === 'setownbjj' && !src) return toast('Veldu prógram fyrst');

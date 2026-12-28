@@ -817,3 +817,18 @@ nav#tabs:empty::before { display: none; }
   body:has(#upbar) #toast, body:has(#nyutg) #toast { bottom: calc(158px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 999.98px) and (prefers-reduced-motion: reduce) { nav#tabs, nav#tabs.indon::before { transition: none; } }
+
+/* Flokkagluggi (28.12.2026, tilraun hjá prufuiðkandanum): flokkaröðin falin, flokkaheiti efst og gluggi ofan við flipastikuna. */
+.progseg[hidden] { display: none; }
+.progcur { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 0 14px; padding: 0 16px 0 14px; border: 2px solid var(--ink); border-radius: 999px; background: none; color: var(--ink); font: inherit; font-size: var(--f6); font-weight: 800; cursor: pointer; }
+.progcur svg, #progpop svg { flex: none; width: 20px; height: 20px; }
+.progcur i { width: 7px; height: 7px; margin: 0 0 3px 2px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.progcur[aria-expanded="true"] i { margin-bottom: -3px; transform: rotate(225deg); }
+.progcur[data-v="conditioning"], #progpop button[data-v="conditioning"] { color: var(--cond); } .progcur[data-v="glima"], #progpop button[data-v="glima"] { color: var(--bjj); }
+#progpop { position: fixed; left: 50%; bottom: calc(80px + max(8px, calc(env(safe-area-inset-bottom) - 10px))); z-index: 70; width: min(calc(100% - 24px), 280px); display: grid; gap: 2px; padding: 6px;
+  border: 2px solid var(--ink); border-radius: 24px; background: var(--paper); transform: translateX(-50%); transform-origin: 50% 100%; animation: progpop .16s cubic-bezier(.3,.7,.2,1); }
+#progpop button { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border: 0; border-radius: 18px; background: none; color: var(--ink); font: inherit; font-size: var(--f6); font-weight: 700; text-align: left; cursor: pointer; }
+#progpop button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+#progpop button[data-v="conditioning"][aria-pressed="true"] { background: var(--cond); color: #fff; } #progpop button[data-v="glima"][aria-pressed="true"] { background: var(--bjj); color: #fff; }
+@keyframes progpop { from { opacity: 0; transform: translateX(-50%) scale(.92); } }
+@media (prefers-reduced-motion: reduce) { #progpop { animation: none; } }
