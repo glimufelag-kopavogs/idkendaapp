@@ -375,7 +375,7 @@ const PROGIC = { lyftingar: '<path d="M8.5 9.5V7a3.5 3.5 0 0 1 7 0v2.5"/><circle
 const progIc = id => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PROGIC[id.startsWith('auka:') ? 'auka' : id] || PROGIC.auka}</svg>`;
 // Flokkagluggi (28.12.2026, tilraun): hjá prufuiðkandanum í símaútliti er flokkaröðin falin og flokkarnir opnast í litlum glugga ofan við flipastikuna.
 // Glugginn opnast þegar ýtt er á Prógröm niðri (þegar maður er þar þegar) eða á flokkaheitið efst. Röðin er áfram í síðunni, falin, svo allt annað virki eins.
-const popOn = () => !!cur()?.prufa && window.matchMedia('(max-width: 999.98px)').matches;
+const popOn = () => window.matchMedia('(max-width: 999.98px)').matches;
 function progPopClose() { document.getElementById('progpop')?.remove(); document.querySelectorAll('[data-act=progpop]').forEach(b => b.setAttribute('aria-expanded', 'false')); }
 function progPop() {
   if (document.getElementById('progpop')) return progPopClose();
