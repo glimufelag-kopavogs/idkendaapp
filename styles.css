@@ -821,12 +821,17 @@ nav#tabs:empty::before { display: none; }
 }
 @media (max-width: 999.98px) and (prefers-reduced-motion: reduce) { nav#tabs, nav#tabs.indon::before { transition: none; } }
 
-/* Flokkagluggi (28.12.2026, tilraun hjá prufuiðkandanum): flokkaröðin falin, flokkaheiti efst og gluggi ofan við flipastikuna. */
+/* Listi upp úr flipastikunni (28.12.2026): í síma er röðin efst falin, efst stendur heiti þess sem er valið og listinn opnast ofan við flipastikuna
+   þegar ýtt er á flipann sem maður er á. Lítil ör á flipanum sýnir að þar er listi. */
 .progseg[hidden] { display: none; }
-.progcur { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 0 14px; padding: 0 16px 0 14px; border: 2px solid var(--ink); border-radius: 999px; background: none; color: var(--ink); font: inherit; font-size: var(--f6); font-weight: 800; cursor: pointer; }
+.progcur { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 0; color: var(--ink); font-size: var(--f6); font-weight: 800; }
 .progcur svg, #progpop svg { flex: none; width: 20px; height: 20px; }
-.progcur i { width: 7px; height: 7px; margin: 0 0 3px 2px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
-.progcur[aria-expanded="true"] i { margin-bottom: -3px; transform: rotate(225deg); }
+nav#tabs button, #progpop button { touch-action: manipulation; }
+@media (max-width: 999.98px) {
+  nav#tabs button[aria-haspopup]::after { content: ''; position: absolute; top: 7px; left: 50%; width: 6px; height: 6px; margin-left: -4px; border: solid currentColor; border-width: 2px 0 0 2px; transform: rotate(45deg); transition: transform .16s ease, top .16s ease; }
+  nav#tabs button[aria-haspopup][aria-expanded="true"]::after { top: 5px; transform: rotate(225deg); }
+  nav#tabs button[aria-haspopup] svg { transform: translateY(4px); }
+}
 .progcur[data-v="conditioning"], #progpop button[data-v="conditioning"] { color: var(--cond); } .progcur[data-v="glima"], #progpop button[data-v="glima"] { color: var(--bjj); }
 #progpop { position: fixed; left: 50%; bottom: calc(80px + max(8px, calc(env(safe-area-inset-bottom) - 10px))); z-index: 70; width: min(calc(100% - 24px), 280px); display: grid; gap: 2px; padding: 6px;
   border: 2px solid var(--ink); border-radius: 24px; background: var(--paper); transform: translateX(-50%); transform-origin: 50% 100%; animation: progpop .16s cubic-bezier(.3,.7,.2,1); }

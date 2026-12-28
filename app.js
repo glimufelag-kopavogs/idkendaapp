@@ -373,26 +373,30 @@ const PROGS = [['lyftingar', 'Lyftingar'], ['conditioning', 'Þolæfingar'], ['g
 // Tákn flokkanna (28.12.2026): sami teiknistíll og í flipastikunni neðst. Notuð í flokkaglugganum.
 const PROGIC = { lyftingar: '<path d="M8.5 9.5V7a3.5 3.5 0 0 1 7 0v2.5"/><circle cx="12" cy="14.5" r="6"/>', conditioning: '<path d="M3 12h4l2.5-6 4 12 2.5-6h5"/>', glima: '<path d="M3 9.5h18v4H3zM10 9.5v4M14 9.5v4M10.5 13.5 8 20M13.5 13.5 16 20"/>', teygjur: '<circle cx="12" cy="5" r="2"/><path d="M12 7v7M5 4l7 5 7-5M12 14l-4 7M12 14l4 7"/>', auka: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>', safn: '<rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/>' };
 const progIc = id => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PROGIC[id.startsWith('auka:') ? 'auka' : id] || PROGIC.auka}</svg>`;
-// Flokkagluggi (28.12.2026, tilraun): hjá prufuiðkandanum í símaútliti er flokkaröðin falin og flokkarnir opnast í litlum glugga ofan við flipastikuna.
-// Glugginn opnast þegar ýtt er á Prógröm niðri (þegar maður er þar þegar) eða á flokkaheitið efst. Röðin er áfram í síðunni, falin, svo allt annað virki eins.
+// Listi upp úr flipastikunni (28.12.2026): í símaútliti opnast undirsíður flipans í litlum glugga ofan við flipastikuna þegar ýtt er á flipann sem maður er á.
+// Prógröm: flokkarnir (Lyftingar, Þolæfingar, Glíma…). Dagbók: Æfingar, Framfarir, Endurgjöf, Stigatafla, Record. Allt flakk er þá niðri við þumalinn.
+// Röðin efst er áfram í síðunni, falin, svo allt annað virki eins; efst stendur bara heiti þess sem er valið. Tölvuútlitið er óbreytt.
 const popOn = () => window.matchMedia('(max-width: 999.98px)').matches;
-function progPopClose() { document.getElementById('progpop')?.remove(); document.querySelectorAll('[data-act=progpop]').forEach(b => b.setAttribute('aria-expanded', 'false')); }
+const POPS = { program: ['prog', 'Velja prógram'], dagbok: ['logtab', 'Velja sýn'] };
+const popHas = (id = tab) => popOn() && !!POPS[id] && (ui.pops?.[id]?.L.length || 0) > 1;
+function progPopClose() { document.getElementById('progpop')?.remove(); document.querySelectorAll('#tabs [aria-expanded]').forEach(b => b.setAttribute('aria-expanded', 'false')); }
 function progPop() {
   if (document.getElementById('progpop')) return progPopClose();
-  const L = ui.progL || [], p = ui.progP; if (L.length < 2) return;
-  const el = document.createElement('div'); el.id = 'progpop'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Velja prógram');
-  el.innerHTML = L.map(([id, l]) => `<button data-act="prog" data-v="${esc(id)}" aria-pressed="${id === p}">${progIc(id)}<span>${esc(l)}</span></button>`).join('');
-  document.body.appendChild(el); document.querySelectorAll('[data-act=progpop]').forEach(b => b.setAttribute('aria-expanded', 'true'));
+  if (!popHas()) return;
+  const { L, p } = ui.pops[tab], [act, lbl] = POPS[tab];
+  const el = document.createElement('div'); el.id = 'progpop'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', lbl);
+  el.innerHTML = L.map(([id, l]) => `<button data-act="${act}" data-v="${esc(id)}" aria-pressed="${id === p}">${tab === 'program' ? progIc(id) : ''}<span>${esc(l)}</span></button>`).join('');
+  document.body.appendChild(el); document.querySelector('#tabs [aria-current=page]')?.setAttribute('aria-expanded', 'true');
 }
-document.addEventListener('click', ev => { if (!ev.target.closest?.('#progpop, [data-act=progpop], [data-tab=program]')) progPopClose(); }, true);
+document.addEventListener('click', ev => { if (!ev.target.closest?.('#progpop, #tabs [aria-current=page]')) progPopClose(); }, true);
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') progPopClose(); });
 function viewProgram() {
   const ALL = auxOf(), TG = ALL.filter(isTeygj), AX = ALL.filter(x => !isTeygj(x)), PK = { lyftingar: 'lyftingar', conditioning: 'thol', glima: 'glima' }, L = [...PROGS.filter(([id]) => fid(PK[id])), ...(TG.length && fid('teygjur') ? [['teygjur', 'Teygjur']] : []), ...AX.map(x => ['auka:' + x.id, x.title]), ...(safnOk(cur()) ? [['safn', 'Safn']] : [])];
   const p = L.some(x => x[0] === ui.prog) ? ui.prog : L[0]?.[0], ax = AX.find(x => 'auka:' + x.id === p);
   const body = !p ? '<div class="card"><h2>Ekkert prógram í gangi</h2><div class="sub">Þjálfarinn hefur ekki kveikt á prógrömmum fyrir hópinn þinn.</div></div>' : ax ? viewAux(ax) : p === 'safn' ? viewSafn() : p === 'teygjur' ? viewTeygjur(TG) : p === 'glima' ? viewBjj() : p === 'conditioning' ? viewCond() + hrCard(cur()) : viewToday();
   const PH = fid('lyftingar') && S.plan?.weeks?.length ? pauseOf(S.plan) : null;   // hlé á lyftingum sést líka þegar annað prógram er valið (ósk Eiðs 18.12.2026)
-  const pop = popOn() && L.length > 1; ui.progL = L; ui.progP = p;
-  return (pop ? `<button class="progcur" data-act="progpop" data-v="${esc(p)}" aria-haspopup="true" aria-expanded="false">${progIc(p)}<span>${esc(L.find(x => x[0] === p)[1])}</span><i aria-hidden="true"></i></button>` : '') + `<div class="seg progseg${L.length > 3 ? ' n' + L.length : ''}" role="group" aria-label="Velja prógram"${pop ? ' hidden' : ''}>${L.map(([id, l]) => `<button data-act="prog" data-v="${esc(id)}" aria-pressed="${id === p}">${esc(l)}</button>`).join('')}</div>` + (PH && p !== 'lyftingar' ? `<div class="note" style="margin:0 0 14px">${PH.opid ? `<b>${hleTxt(PH)}</b>` : `<b>Lyftingar í hléi</b> til og með ${longDate(PH.until)}.${PH.note ? ' ' + esc(PH.note) : ''}`}</div>` : '') + body;
+  const pop = popOn() && L.length > 1; (ui.pops ||= {}).program = { L, p };
+  return (pop ? `<h2 class="progcur" data-v="${esc(p)}">${progIc(p)}<span>${esc(L.find(x => x[0] === p)[1])}</span></h2>` : '') + `<div class="seg progseg${L.length > 3 ? ' n' + L.length : ''}" role="group" aria-label="Velja prógram"${pop ? ' hidden' : ''}>${L.map(([id, l]) => `<button data-act="prog" data-v="${esc(id)}" aria-pressed="${id === p}">${esc(l)}</button>`).join('')}</div>` + (PH && p !== 'lyftingar' ? `<div class="note" style="margin:0 0 14px">${PH.opid ? `<b>${hleTxt(PH)}</b>` : `<b>Lyftingar í hléi</b> til og með ${longDate(PH.until)}.${PH.note ? ' ' + esc(PH.note) : ''}`}</div>` : '') + body;
 }
 // ---------- Prógramasafn (23.12.2026): Sika- og David Grey-prógrömm sem iðkendur í almennum hópum hlaða sjálfir inn ----------
 // Aðgangur: þjálfari, prufuiðkandi og aðalhópurinn „Aðrir“ utan Afrekshóps (ákvörðun Eiðs 23.12.2026). Þjónninn afhendir safnið aðeins þeim (safn_adgangur).
@@ -1975,8 +1979,9 @@ function viewLog() {
       return `<details class="lgmon" data-lm="${g.k}" ${op ? 'open' : ''}><summary><h2 class="h">${LMON[+g.k.slice(5) - 1]} ${g.k.slice(0, 4)} <span class="hn">${g.items.length}</span></h2></summary>
       ${op ? `<div class="card"><ul class="list">${g.items.map(logRow).join('')}</ul></div>` : ''}</details>`; }).join('');
   }
-  const n = true, tb = (v, t, on) => `<button data-act="logtab" data-v="${v}" aria-pressed="${!!on}">${t}</button>`;
-  return head('Dagbók', esc(compNext())) + (n ? `<div class="seg logseg" role="group" aria-label="Velja sýn">${tb('aefingar', 'Æfingar', !prog && !grTab && !sbTab && !recTab)}${hasProg && fid('framfarir') ? tb('framfarir', 'Framfarir', prog && !sbTab && !recTab) : ''}${tb('endurgjof', 'Endurgjöf', grTab && !sbTab)}${sbOn ? tb('stig', 'Stigatafla', sbTab) : ''}${recOn() ? tb('record', 'Record', recTab) : ''}</div>` : '') +
+  const LL = [['aefingar', 'Æfingar', !prog && !grTab && !sbTab && !recTab], ...(hasProg && fid('framfarir') ? [['framfarir', 'Framfarir', prog && !sbTab && !recTab]] : []), ['endurgjof', 'Endurgjöf', grTab && !sbTab], ...(sbOn ? [['stig', 'Stigatafla', sbTab]] : []), ...(recOn() ? [['record', 'Record', recTab]] : [])];
+  const lp = LL.find(x => x[2]) || LL[0], pop = popOn(); (ui.pops ||= {}).dagbok = { L: LL, p: lp[0] };
+  return head('Dagbók', esc(compNext())) + (pop ? `<h2 class="progcur">${lp[1]}</h2>` : '') + `<div class="seg logseg" role="group" aria-label="Velja sýn"${pop ? ' hidden' : ''}>${LL.map(([v, t, on]) => `<button data-act="logtab" data-v="${v}" aria-pressed="${!!on}">${t}</button>`).join('')}</div>` +
     (upFail ? `<div class="card"><h3>${upFail === 1 ? 'Eitt myndband fór ekki upp' : upFail + ' skrár fóru ekki upp'}</h3><div class="sub">Æfingin er skráð. Skráin er enn í þessu tæki.</div><button class="btn block" style="margin-top:10px" data-act="upretry">Reyna aftur</button></div>` : '') + body;
 }
 const repV = (x, cx) => cx && x.sek == null && x.reps === parseInt(cx) ? cx : setV(x);
@@ -2852,7 +2857,7 @@ function render() {
   if (coach && ST.cloud && ui.changes === undefined) { ui.changes = null; sky.changes().then(x => { ui.changes = x; if (S.mode === 'coach') render(); }).catch(() => { ui.changes = []; }); }
   const badge = coach ? unseenCount() + (ui.changes || []).filter(c => c.nytt).length + hleNy().length : 0;
   $('#tabs').innerHTML = tabs.map(([id, label, icon]) =>
-    `<button ${id === 'skipta' ? 'data-act="mode"' : id === 'haetta' ? 'data-act="actstop"' : `data-tab="${id}"`} ${id === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>${label}${id === 'innsent' && badge ? `<i class="badge">${badge}</i>` : ''}</button>`).join('');
+    `<button ${id === 'skipta' ? 'data-act="mode"' : id === 'haetta' ? 'data-act="actstop"' : `data-tab="${id}"`} ${id === tab ? 'aria-current="page"' + (popHas(id) ? ' aria-haspopup="true" aria-expanded="false"' : '') : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>${label}${id === 'innsent' && badge ? `<i class="badge">${badge}</i>` : ''}</button>`).join('');
   glRestore(); hydrateMedia(); hydrateGr(); mxTick(); if (coach) loadGvs(); loadGmr(); document.querySelectorAll('[data-gms]').forEach(el => loadGms(el.dataset.gms));
 }
 
@@ -2962,8 +2967,7 @@ document.addEventListener('click', async ev => {
   if (ST.gate) return gateClick(ev);
   if (ev.target.closest('a.vid')) return;   // myndbandshlekkur á heiti lyftu: opnast í nýjum flipa, opnar ekki lyftuna
   const t = ev.target.closest('[data-tab],[data-act]'); if (!t) return;
-  if (t.dataset.tab === 'program' && tab === 'program' && popOn() && (ui.progL || []).length > 1) return progPop();
-  if (t.dataset.act === 'progpop') return progPop();
+  if (t.dataset.tab && t.dataset.tab === tab && popHas()) return progPop();
   if (t.dataset.tab) { tab = t.dataset.tab; ui.athlete = null;
     if (tab === 'innsent' && ST.cloud && ui.changes) sky.changes().then(x => { ui.changes = x; render(); }).catch(() => {});   // sækja nýjustu breytingar iðkenda
     history.replaceState(null, '', '#' + tab); window.scrollTo(0, 0); return render(); }
@@ -3180,7 +3184,7 @@ document.addEventListener('click', async ev => {
   if (act === 'pesave') { const me = cur(); me.planOrig ||= me.plan; me.plan = normPlan(ui.planEdit); me.plan.edited = iso(new Date()); ui.planEdit = null; freshDraft(); toast('Prógrammið vistað'); }
   if (act === 'perestore') { if (!confirm('Sækja upprunalega prógrammið frá þjálfaranum? Breytingarnar þínar hverfa.')) return; const me = cur(), { pause: p0, opnad: o0, ...orig } = me.planOrig, { pause, opnad, hleSaga } = me.plan; me.plan = { ...orig, ...(pause ? { pause } : {}), ...(opnad ? { opnad } : {}), ...(hleSaga ? { hleSaga } : {}) }; delete me.planOrig; freshDraft(); toast('Upprunalegt prógram sótt'); }
   if (act === 'ex') { ui.exercise = t.dataset.name; if (t.classList.contains('lift')) window.scrollTo(0, 0); }
-  if (act === 'logtab') { ui.logTab = t.dataset.v; ui.fbOpen = null; if (ui.logTab === 'stig') for (const k in SB) if (SB[k] === false) delete SB[k]; if (ui.logTab === 'record') for (const k in REC) if (REC[k] === false) delete REC[k]; window.scrollTo(0, 0); }
+  if (act === 'logtab') { progPopClose(); ui.logTab = t.dataset.v; ui.fbOpen = null; if (ui.logTab === 'stig') for (const k in SB) if (SB[k] === false) delete SB[k]; if (ui.logTab === 'record') for (const k in REC) if (REC[k] === false) delete REC[k]; window.scrollTo(0, 0); }
   if (act === 'sbper') ui.sbPer = t.dataset.v;
   if (act === 'sbview') ui.sbView = t.dataset.v;
   if (act === 'sbwho') { ui.sbWho = t.dataset.v || null; render(); document.getElementById('sbwho')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
