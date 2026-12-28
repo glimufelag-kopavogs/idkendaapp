@@ -252,6 +252,8 @@ function uppGate(x) {                // strax eftir að æfing er skráð: myndb
 const maxMb = f => ST.cloud && !f.type.startsWith('video') ? 50 : 300;   // stór myndbönd fara upp í bútum
 const big = f => ST.cloud ? sky.partsFor(f) : {};
 const draftEntries = d => d.entries.map(x => ({ name: x.name, sets: x.sets.filter(s => s.done).map(s => ({ kg: s.kg, reps: s.reps, ...(s.sek != null ? { sek: s.sek } : {}), done: true })), ...(x.ss ? { ss: x.ss } : {}), ...(cplx(x.target) ? { cx: cplx(x.target).t } : {}), ...(x.target && (changed(x) || x.sets.some(s => !s.done)) ? { orig: targetText(x.target) } : {}), ...(x.note?.trim() ? { note: x.note.trim() } : {}) })).filter(x => x.sets.length);
+// Vinnudrög (28.12.2026): æfingablokkin (exBlock) vinnur á drögum dagsins, eða á afriti skráðrar æfingar þegar henni er breytt í dagbókinni.
+const edOn = () => tab === 'dagbok' && !!ui.editSes?.entries, vDrog = () => edOn() ? ui.editSes : S.draft;
 const draftLive = d => !!d && !!(d.edited || d.note || d.rpe != null || d.media?.length || d.bw != null || d.entries?.some(e => e.note?.trim()) || (d.added && d.entries?.length));   // iðkandinn hefur byrjað á æfingunni
 const AUTO_MS = 3 * 36e5;            // gleymd æfing: skráð sjálfkrafa þremur tímum eftir síðustu snertingu
 function autoLog() {                 // aðeins í eigin iðkendasýn; þjálfari sem skoðar sem iðkandi skráir ekkert sjálfkrafa
@@ -1335,7 +1337,7 @@ const planRows = (items0, hints, cell) => { const items = items0.map(x => afb(x)
 const lastBw = () => [...S.sessions].sort((a, b) => b.date.localeCompare(a.date)).find(x => x.bw != null)?.bw ?? null;   // síðasta skráða líkamsþyngd
 const bwRow = s => (s.bw != null ? `<tr><td>Líkamsþyngd</td><td>${fmt(s.bw)} kg</td></tr>` : '') + (s.taeki in TAEKI ? `<tr><td>Sprettir</td><td>${TAEKI[s.taeki]}</td></tr>` : '');
 function chgMark(i) {                // uppfærir rauða litinn á reitum lyftu um leið og slegið er inn
-  const e = S.draft?.entries[i]; if (!e?.target) return; const b = baseE(e), d = diffs(e);
+  const e = vDrog()?.entries[i]; if (!e?.target) return; const b = baseE(e), d = diffs(e);
   document.querySelectorAll(`[data-q][data-e="${i}"]`).forEach(el => el.classList.toggle('chg', !!d[el.dataset.q === 'sek' ? 'reps' : el.dataset.q]));
   document.querySelectorAll(`[data-f][data-e="${i}"]`).forEach(el => el.classList.toggle('chg', !sameV(e.sets[+el.dataset.s]?.[el.dataset.f], b[el.dataset.f])));
 }
@@ -1349,12 +1351,12 @@ function tgtX(e) {
   return t ? ` · ${esc(t)}` : '';
 }
 function exBlock(e, i) {
-  const E = S.draft?.entries || [], ss = ssRole(E, i), lab = exLabels(E)[i], linked = ss === 'f' || ss === 'm';
+  const E = vDrog()?.entries || [], ss = ssRole(E, i), lab = exLabels(E)[i], linked = ss === 'f' || ss === 'm';
   const last = lastFor(e.name), open = ui.openEx === i, all = e.sets.length > 0 && e.sets.every(x => x.done), some = e.sets.filter(x => x.done).length;
   const lastTxt = last ? `Síðast: ${last.sets[0].reps == null && last.sets[0].sek == null ? last.sets.length + ' sett' : last.sets.length + '×' + setV(last.sets[0])}` + (last.sets[0].kg != null ? ` · ${fmt(Math.max(...last.sets.map(s => s.kg || 0)))} kg` : '') : 'Þú hefur ekki skráð þessa æfingu áður';
   const perSet = open && (ui.perSet || !uniform(e.sets));
   const D = diffs(e) || {}, B = e.target ? baseE(e) : null, off = (s, f) => B && !sameV(s[f], B[f]) ? ' class="chg"' : '';   // reitur sem víkur frá prógramminu er rauður
-  const mine = (S.draft?.media || []).filter(m => m.ex === e.name);
+  const mine = edOn() ? [] : (S.draft?.media || []).filter(m => m.ex === e.name);   // myndbönd skráðrar æfingar eru í dagbókarfærslunni sjálfri
   const T = timedEx(e), rf = T ? 'sek' : 'reps', rl = T ? 'sekúndur' : 'endurtekningar';
   const rows = () => e.sets.map((s, j) => `<div class="set${s.done ? ' done' : ''}">
       <span class="n">${j + 1}</span>
@@ -1368,12 +1370,12 @@ function exBlock(e, i) {
       <label><span class="sub">Kíló</span><input class="text${D.kg ? ' chg' : ''}" inputmode="decimal" data-q="kg" data-e="${i}" value="${fmt(e.sets[0]?.kg)}" aria-label="${esc(e.name)}, kíló"></label>
     </div>
     <div class="row between"><button class="linkbtn" data-act="perset" data-e="${i}">Settin voru ólík</button><button class="linkbtn" data-act="delex" data-e="${i}">Fjarlægja æfingu</button></div>`;
-  const upt = e.target?.upptaka && typeof e.target.upptaka === 'object' ? e.target.upptaka : null, vids = mine.filter(m => m.kind === 'video').length;
+  const upt = !edOn() && e.target?.upptaka && typeof e.target.upptaka === 'object' ? e.target.upptaka : null, vids = mine.filter(m => m.kind === 'video').length;
   return `<div class="ex${all ? ' exdone' : ''}${ss ? ' ss ss' + ss : ''}" data-exi="${i}" data-fk="${esc(e.name)}">
     <div class="exrow g3${upt || mine.length ? '' : ' nocam'}">
       <span class="exgrip" data-grip="${i}" role="button" aria-label="Færa ${esc(e.name)}: haltu og dragðu upp eða niður" title="Haltu og dragðu til að færa">${lab}</span>
       <button class="exhead" data-act="exopen" data-e="${i}" aria-expanded="${open}">
-        <h3>${nm(e.target, e.name)} <span class="tag warn" id="chg-${i}" ${e.target && changed(e) ? '' : 'hidden'}>Breytt</span>${!e.target && S.draft?.dayId ? ' <span class="tag">Aukaæfing</span>' : ''}</h3>
+        <h3>${nm(e.target, e.name)} <span class="tag warn" id="chg-${i}" ${e.target && changed(e) ? '' : 'hidden'}>Breytt</span>${!e.target && vDrog()?.dayId ? ' <span class="tag">Aukaæfing</span>' : ''}</h3>
         <span class="exsum"><b id="sum-${i}">${setsHtml(e)}</b>${tgtX(e)}${some && !all ? ` · ${some}/${e.sets.length} búin` : ''}${e.note ? ' · athugasemd' : ''}</span>
       </button>
       ${upt || mine.length ? `<label class="excam${mine.length ? ' has' : ''}" aria-label="Myndband af ${esc(e.name)}" title="Taka upp eða velja myndband"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>${mine.length ? `<b>${mine.length}</b>` : ''}
@@ -1510,6 +1512,22 @@ function bjjLog() {                 // glímuæfingar sem iðkandinn hefur merkt
 }
 // Breyta æfingu í dagbók: breytingarnar eru geymdar í ui.editSes þar til ýtt er á „Vista breytingar“.
 const edT = (E, e) => timedEx({ sets: e.sets, target: pDays().find(d => d.id === S.sessions.find(x => x.id === E.id)?.dayId)?.items.find(it => it.name === e.name) });   // eldri færsla á tíma fær líka sekúndureit
+// Lyftingaæfing í dagbók notar sömu æfingablokk og lyftingaflipinn (ósk Eiðs 28.12.2026). Markmið prógrammsins er sótt úr deginum ef hann er enn til.
+// Lyfta sem vék ekki frá prógramminu við skráningu (ekkert e.orig) hefur skráðu tölurnar sem viðmið, svo ný max-tala liti hana ekki rauða.
+function edEntry(x, e) {
+  if (e.txt || !e.sets?.length) return e;
+  const it0 = x.dayId ? dayAny(x.dayId)?.items.find(q => q.name === e.name) : null, it = it0 ? afb(it0, x.taeki || 'uti') : null, f = e.sets[0];
+  const base = !it ? null : e.orig || !uniform(e.sets) ? baseOf(it) : { n: e.sets.length, reps: f.reps ?? null, sek: f.sek ?? null, kg: f.kg ?? null };
+  return { ...e, target: it, ...(base ? { base } : {}), sets: e.sets.map(s => ({ kg: s.kg ?? null, reps: s.reps ?? null, ...(s.sek != null ? { sek: s.sek } : {}), done: true })) };
+}
+const edNorm = L => (L || []).map(e => [e.name, e.txt || '', (e.sets || []).map(s => [s.kg ?? null, s.reps ?? null, s.sek ?? null]), e.ss || '', e.note || '']);
+function edSave(x, E) {              // afritið aftur í skráða æfingu: sett sem hakið var tekið af falla út, eins og þegar æfingu er lokið
+  return E.entries.map(e => {
+    if (e.txt || !e.sets.length) { const { target, base, ...r } = e; return r.name.trim() ? { ...r, name: r.name.trim() } : null; }
+    const n = draftEntries({ entries: [e] })[0], o = x.entries.find(q => q.name === e.name); if (!n) return null;
+    return { ...n, ...(o?.orig ? { orig: o.orig } : {}), ...(o?.cx && !n.cx ? { cx: o.cx } : {}) };
+  }).filter(Boolean);
+}
 function sesEditForm(E) {
   const f = (attr, v, unit, mode) => `<label class="field"><input inputmode="${mode || 'decimal'}" ${attr} value="${esc(fmt(v))}" aria-label="${unit}"><span>${unit}</span></label>`;
   return `<div class="sesedit">
@@ -1518,12 +1536,13 @@ function sesEditForm(E) {
     ${'bw' in E ? `<label class="row bwrow"><span class="sub">Líkamsþyngd</span><span class="field"><input inputmode="decimal" data-ed="bw" value="${fmt(E.bw)}" aria-label="Líkamsþyngd, kíló"><span>kg</span></span></label>` : ''}
     ${E.res ? `<div class="edrow" style="grid-template-columns:repeat(2,1fr)">${sesF(S.sessions.find(q => q.id === E.id)).map(f => { const [k, l, u, m] = f; return `<label class="field"><input inputmode="${cfTm(f) ? 'text' : m}" data-ed="res" data-rk="${esc(k)}" ${cfTm(f) ? 'data-tm' : ''} value="${esc(cfTm(f) ? E.res[k] || '' : fmt(E.res[k]))}" aria-label="${esc(l)}"><span>${esc(l)}</span></label>`; }).join('')}</div>` : ''}
     ${E.reason != null ? `<label class="sub" for="edreason" style="display:block;margin-top:12px">Ástæða</label><textarea id="edreason" data-ed="reason">${esc(E.reason)}</textarea>` : ''}
-    ${(E.entries || []).map((e, i) => `<div class="ex">
+    ${E.entries?.length ? '<details class="help"><summary>Hvernig breyti ég?</summary>Ýttu á æfingu til að breyta henni eða skrifa athugasemd. Taktu hakið af þeirri sem þú kláraðir ekki. Dragðu stafinn til að færa hana. Ýttu á + milli æfinga til að gera superset.</details>' : ''}
+    ${(E.entries || []).map((e, i) => e.txt || !e.sets.length ? `<div class="ex">
       <input class="text" data-ed="name" data-i="${i}" value="${esc(e.name)}" aria-label="Heiti lyftu" style="width:100%;height:44px">
-      ${e.txt || !e.sets.length ? `<input class="text" data-ed="txt" data-i="${i}" value="${esc(e.txt || '')}" aria-label="Það sem var gert" style="width:100%;height:44px;margin-top:6px">`
-      : uniform(e.sets) ? `<div class="edrow">${f(`data-ed="n" data-i="${i}"`, e.sets.length, 'sett', 'numeric')}${(edT(E, e) ? f(`data-ed="sek" data-i="${i}"`, e.sets[0].sek, 'sek', 'numeric') : f(`data-ed="reps" data-i="${i}"`, e.sets[0].reps, 'endurt.', 'numeric'))}${f(`data-ed="kg" data-i="${i}"`, e.sets[0].kg, 'kg')}</div>`
-      : e.sets.map((x, k) => `<div class="edrow"><span class="sub">Sett ${k + 1}</span>${(edT(E, e) ? f(`data-ed="sek" data-i="${i}" data-k="${k}"`, x.sek, 'sek', 'numeric') : f(`data-ed="reps" data-i="${i}" data-k="${k}"`, x.reps, 'endurt.', 'numeric'))}${f(`data-ed="kg" data-i="${i}" data-k="${k}"`, x.kg, 'kg')}</div>`).join('')}
-      <button class="linkbtn" data-act="sesrm" data-i="${i}" style="font-weight:600">Fjarlægja lyftuna</button></div>`).join('')}
+      <input class="text" data-ed="txt" data-i="${i}" value="${esc(e.txt || '')}" aria-label="Það sem var gert" style="width:100%;height:44px;margin-top:6px">
+      <button class="linkbtn" data-act="sesrm" data-i="${i}">Fjarlægja æfingu</button></div>` : exBlock(e, i)).join('')}
+    ${E.entries ? `<div class="ex"><div class="row"><input class="text grow" id="newex" placeholder="Bæta við æfingu, t.d. Dýfur" aria-label="Nafn æfingar">
+      <button class="btn small" data-act="addex">Bæta við</button></div></div>` : ''}
     ${E.reason != null ? '' : `<label class="sub" for="ednote" style="display:block;margin-top:12px">Athugasemd til þjálfara</label>
     <textarea id="ednote" data-ed="note">${esc(E.note || '')}</textarea>`}
     <div class="sub" style="margin-top:8px">Þjálfarinn fær að vita að æfingunni var breytt eftir á.</div>
@@ -2929,7 +2948,7 @@ document.addEventListener('click', async ev => {
   if (t.dataset.tab) { tab = t.dataset.tab; ui.athlete = null;
     if (tab === 'innsent' && ST.cloud && ui.changes) sky.changes().then(x => { ui.changes = x; render(); }).catch(() => {});   // sækja nýjustu breytingar iðkenda
     history.replaceState(null, '', '#' + tab); window.scrollTo(0, 0); return render(); }
-  const d = S.draft, e = d?.entries[+t.dataset.e], act = t.dataset.act;
+  const d = vDrog(), e = d?.entries[+t.dataset.e], act = t.dataset.act;
   if (act === 'calopen') {             // dagsetningarreitur: opna eða loka dagatalinu undir reitnum (án endurteikningar svo innsláttur haldist)
     ev.preventDefault();
     const row = t.closest('label') || t.parentElement, inp = t.previousElementSibling, open = row.nextElementSibling;
@@ -2966,7 +2985,7 @@ document.addEventListener('click', async ev => {
     const ix = +t.dataset.e, ssB = d.entries.map(x => [x, x.ss]), kB = kept.map(m => [m, m.text]);
     kept.forEach(m => { if (!m.text) m.text = e.name; delete m.ex; });
     d.entries.splice(ix, 1); ssTidy(d.entries); ui.openEx = null; ui.perSet = false;
-    toastUndo(kept.length ? 'Æfing fjarlægð · myndirnar eru áfram í æfingunni' : 'Æfing fjarlægð', () => { if (S.draft !== d || d.entries.includes(e)) return false;
+    toastUndo(kept.length ? 'Æfing fjarlægð · myndirnar eru áfram í æfingunni' : 'Æfing fjarlægð', () => { if (vDrog() !== d || d.entries.includes(e)) return false;
       d.entries.splice(Math.min(ix, d.entries.length), 0, e); ssB.forEach(([x, v]) => { if (v) x.ss = v; else delete x.ss; });
       kB.forEach(([m, tx]) => { if (!d.media?.includes(m)) return; m.ex = e.name; if (tx === undefined) delete m.text; else m.text = tx; }); persist(); }, null, 'delex'); }
   if (act === 'addset') { const l = e.sets[e.sets.length - 1]; e.sets.push({ kg: l?.kg ?? null, reps: l?.reps ?? null, ...(l?.sek != null ? { sek: l.sek } : {}), done: true }); }
@@ -3282,12 +3301,13 @@ document.addEventListener('click', async ev => {
       x.coach = { text, date: iso(new Date()) }; toast('Athugasemd send'); }
     x.seen = true;
   }
-  if (act === 'sesedit') { const x = S.sessions.find(q => q.id === t.dataset.id); ui.editSes = JSON.parse(JSON.stringify(x.skipped ? { id: x.id, date: x.date, reason: x.reason || '' } : x.cond ? { id: x.id, date: x.date, note: x.note || '', res: x.res || {} } : { id: x.id, date: x.date, note: x.note || '', entries: x.entries, ...(x.bw != null ? { bw: x.bw } : {}) })); }
+  if (act === 'sesedit') { const x = S.sessions.find(q => q.id === t.dataset.id); ui.editSes = JSON.parse(JSON.stringify(x.skipped ? { id: x.id, date: x.date, reason: x.reason || '' } : x.cond ? { id: x.id, date: x.date, note: x.note || '', res: x.res || {} } : { id: x.id, date: x.date, note: x.note || '', entries: x.entries, ...(x.bw != null ? { bw: x.bw } : {}) }));
+    if (ui.editSes.entries) { ui.editSes.dayId = x.dayId && dayAny(x.dayId) ? x.dayId : null; ui.editSes.entries = ui.editSes.entries.map(e => edEntry(x, e)); ui.openEx = null; ui.perSet = false; } }
   if (act === 'bjjuntick') {        // glímuæfing úr dagbókinni: hakið tekið af í glímuprógramminu
     const me = cur(), own = me.bjjOwn, B = [own, own?.only ? null : S.bjj][+t.dataset.b], code = t.dataset.code; if (!B) return;
     const set = ticks(B); set.delete(code); saveTicks(B, set);
     toastUndo('Hakið tekið af', () => { if (cur() !== me) return false; const s2 = ticks(B); s2.add(code); saveTicks(B, s2); }, null, 'bjjuntick'); return render(); }
-  if (act === 'sescancel') ui.editSes = null;
+  if (act === 'sescancel') { ui.editSes = null; ui.openEx = null; ui.perSet = false; }
   if (act === 'sesrm') { ui.editSes.entries.splice(+t.dataset.i, 1); }
   if (act === 'sessave') {
     const E = ui.editSes, x = S.sessions.find(q => q.id === E.id);
@@ -3299,12 +3319,14 @@ document.addEventListener('click', async ev => {
       if (was !== now) { x.date = E.date; if (E.reason != null) x.reason = E.reason.trim(); else { x.note = E.note; x.res = res; } x.edited = new Date().toISOString(); delete x.auto; toast('Breytingar vistaðar'); }
       ui.editSes = null; persist(); return render();
     }
-    const entries = E.entries.filter(e => e.name.trim()).map(e => ({ ...e, name: e.name.trim() }));
+    const entries = edSave(x, E);
     if (!entries.length && !x.media?.length) return toast('Æfingin þarf að hafa minnst eina lyftu');
     if ('bw' in E && !bwOk(E.bw)) return toast('Skrifaðu þyngdina í kílóum, t.d. 62,5');
-    const was = JSON.stringify([x.date, x.note || '', x.entries, x.bw ?? null]), now = JSON.stringify([E.date, E.note, entries, E.bw ?? x.bw ?? null]);
-    if (was !== now) { x.date = E.date; x.note = E.note; x.entries = entries; if ('bw' in E) x.bw = E.bw; x.edited = new Date().toISOString(); delete x.auto; maxFromSession(x); toast('Breytingar vistaðar'); }
-    ui.editSes = null;
+    const was = JSON.stringify([x.date, x.note || '', edNorm(x.entries), x.bw ?? null]), now = JSON.stringify([E.date, E.note, edNorm(entries), E.bw ?? x.bw ?? null]);
+    if (was !== now) { x.date = E.date; x.note = E.note; x.entries = entries;
+      (x.media || []).forEach(m => { if (m.ex && !entries.some(e => e.name === m.ex)) { if (!m.text) m.text = m.ex; delete m.ex; } });   // myndbönd lyftu sem var fjarlægð haldast í æfingunni
+      if ('bw' in E) x.bw = E.bw; x.edited = new Date().toISOString(); delete x.auto; maxFromSession(x); toast('Breytingar vistaðar'); }
+    ui.editSes = null; ui.openEx = null; ui.perSet = false;
   }
   if (act === 'del') { if (!confirm('Eyða þessari æfingu úr dagbókinni?\n\nEkki er hægt að taka það til baka. Þjálfarinn fær að vita að æfingunni var eytt.')) return; if (ui.editSes?.id === t.dataset.id) ui.editSes = null; S.sessions.find(s => s.id === t.dataset.id)?.media?.forEach(m => mediaDel(m.id));
     S.sessions = S.sessions.filter(s => s.id !== t.dataset.id); }
@@ -3456,16 +3478,16 @@ document.addEventListener('input', ev => {
     else it._w = t.value;
     return;
   }
-  if (t.dataset.f) { S.draft.edited = true; S.draft.entries[+t.dataset.e].sets[+t.dataset.s][t.dataset.f] = num(t.value); persist(); const el = $('#sum-' + t.dataset.e); if (el) el.innerHTML = setsHtml(S.draft.entries[+t.dataset.e]);
-    const e = S.draft.entries[+t.dataset.e], ch = !!e.target && changed(e); $('#chg-' + t.dataset.e)?.toggleAttribute('hidden', !ch); $('#rst-' + t.dataset.e)?.toggleAttribute('hidden', !ch); chgMark(+t.dataset.e); }
+  if (t.dataset.f) { const W = vDrog(); W.edited = true; W.entries[+t.dataset.e].sets[+t.dataset.s][t.dataset.f] = num(t.value); persist(); const el = $('#sum-' + t.dataset.e); if (el) el.innerHTML = setsHtml(W.entries[+t.dataset.e]);
+    const e = W.entries[+t.dataset.e], ch = !!e.target && changed(e); $('#chg-' + t.dataset.e)?.toggleAttribute('hidden', !ch); $('#rst-' + t.dataset.e)?.toggleAttribute('hidden', !ch); chgMark(+t.dataset.e); }
   else if (t.dataset.q) {             // ein lína á æfingu: breytingin gildir um öll settin
-    const e = S.draft.entries[+t.dataset.e], q = t.dataset.q, v = num(t.value);
+    const e = vDrog().entries[+t.dataset.e], q = t.dataset.q, v = num(t.value);
     if (q === 'n') { const n = Math.round(v || 0); if (n >= 1 && n <= 30) { const l = e.sets[0] || { kg: null, reps: null, done: false }; e.sets = Array.from({ length: n }, (_, k) => e.sets[k] || { kg: l.kg, reps: l.reps, ...(l.sek != null ? { sek: l.sek } : {}), done: l.done }); } }
     else e.sets.forEach(x => x[q] = v);
     persist(); const el = $('#sum-' + t.dataset.e); if (el) el.innerHTML = setsHtml(e);
     const ch = !!e.target && changed(e); $('#chg-' + t.dataset.e)?.toggleAttribute('hidden', !ch); $('#rst-' + t.dataset.e)?.toggleAttribute('hidden', !ch); chgMark(+t.dataset.e);
   }
-  else if ('exnote' in t.dataset) { const e = S.draft?.entries[+t.dataset.exnote]; if (e) { e.note = t.value; persist(); } }
+  else if ('exnote' in t.dataset) { const e = vDrog()?.entries[+t.dataset.exnote]; if (e) { e.note = t.value; persist(); } }
   else if ('note' in t.dataset) { S.draft.note = t.value; persist(); }
   else if ('bw' in t.dataset) { S.draft.bw = num(t.value); S.draft.edited = true; persist(); }   // líkamsþyngd dagsins, fylgir æfingunni
   else if (t.dataset.mtext) { const m = ((t.dataset.sid ? S.sessions.find(x => x.id === t.dataset.sid) : S.draft)?.media || []).find(x => x.id === t.dataset.mtext) || ui.condMedia?.list.find(x => x.id === t.dataset.mtext); if (m) { m.text = t.value; persist(); } }
@@ -3654,7 +3676,7 @@ document.addEventListener('change', async ev => {
 // Draga æfingu upp eða niður í æfingu dagsins: haldið í stafinn vinstra megin við nafnið.
 let drag = null;
 document.addEventListener('pointerdown', ev => {
-  const g = ev.target.closest?.('[data-grip]'); if (!g || !S.draft || drag) return;
+  const g = ev.target.closest?.('[data-grip]'); if (!g || !vDrog() || drag) return;
   const el = g.closest('.ex'), box = el.parentElement, items = [...box.children].filter(x => x.matches('.ex[data-exi]')), from = items.indexOf(el);
   if (items.length < 2) return;
   const top0 = el.getBoundingClientRect().top; box.classList.add('exdrag');   // opnar æfingar og plúsar fela sig á meðan
@@ -3673,10 +3695,10 @@ document.addEventListener('pointermove', ev => {
 });
 const dragEnd = ev => {
   const D = drag; if (!D || ev.pointerId !== D.id) return; drag = null; fT = performance.now();
-  const E = S.draft?.entries || [], open = E[ui.openEx];
+  const E = vDrog()?.entries || [], open = E[ui.openEx];
   if (D.to !== D.from && ev.type === 'pointerup' && E.length === D.items.length) { const [m] = E.splice(D.from, 1); E.splice(D.to, 0, m);
     const a = E[D.to - 1], b = E[D.to + 1]; if (a?.ss && a.ss === b?.ss) m.ss = a.ss; else delete m.ss;   // sleppt inni í supersetti: æfingin verður hluti af því
-    ssTidy(E); S.draft.edited = true; persist(); }
+    ssTidy(E); vDrog().edited = true; persist(); }
   ui.openEx = open ? E.indexOf(open) : null; render();
 };
 document.addEventListener('pointerup', dragEnd); document.addEventListener('pointercancel', dragEnd);

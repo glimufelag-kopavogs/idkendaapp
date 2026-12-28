@@ -326,6 +326,9 @@ ul.watch li:first-child { border-top: 0; }
 .linkbtn.danger { color: var(--cond); }
 .xbtn { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 1.5px solid var(--hair); background: var(--paper); color: var(--ink-2); font: inherit; font-size: var(--f8); font-weight: 700; line-height: 1; cursor: pointer; }
 .sesedit .ex { padding: 12px 0; }
+/* Breyta lyftingaæfingu í dagbók (28.12.2026): sama æfingablokk og í lyftingaflipanum */
+.sesedit .ex[data-exi] { padding: 12px 0 6px; }
+details.lg .sesedit .help summary { display: inline-block; }
 .edrow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; align-items: center; }
 
 /* Dagbók: komst ekki á æfingu */
