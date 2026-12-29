@@ -104,6 +104,7 @@ export async function logEvents(rows) { if (!selfId || !rows.length) return; ok(
 // Greiningarmyndbönd: slóð á afritið í lokuðu geymslunni (gildir í 4 tíma) og áhorf iðkenda (aðeins þjálfari les).
 export async function grUrl(path) { return ok(await (await client()).storage.from(BUCKET).createSignedUrl(path, 4 * 3600)).signedUrl; }
 export async function grFetch() { const r = await (await client()).functions.invoke('saekja-greiningar', { body: {} }); if (r.error) throw r.error; return r.data; }   // þjónninn sækir afrit sem vantar af Drive (mest 2 í einu)
+export async function grStatus() { return ok(await (await client()).rpc('greining_afrit_stada')) || []; }   // þjálfari: staða afrita, án innihalds
 export async function grViews() { return ok(await (await client()).from('atburdir').select('idkandi_id,stadur,timi,gogn').eq('tegund', 'ahorf').order('timi', { ascending: false }).limit(1000)) || []; }
 export async function gmSlod(id) { const r = await (await client()).functions.invoke('glimu-slod', { body: id ? { id } : {} }); if (r.error) throw r.error; return r.data; }   // glímumyndbönd í lokuðu geymslunni: listi eða tímabundin slóð
 export async function gmViews(id) { return ok(await (await client()).from('atburdir').select('stadur,timi,gogn').eq('tegund', 'glimumynd').eq('idkandi_id', id).order('timi', { ascending: false }).limit(1000)) || []; }   // glímumyndbönd sem iðkandi opnaði

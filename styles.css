@@ -491,6 +491,7 @@ table.use td:not(:first-child), table.use th:not(:first-child) { text-align: rig
 .note.coach { white-space: pre-line; }
 
 /* Greiningarmyndband í Endurgjöf */
+div.grwait { display: grid; place-items: center; text-align: center; color: #fff; font-size: var(--f6); padding: 12px; }
 .grvid { display: block; height: min(58vh, 460px); aspect-ratio: 9 / 16; max-width: 100%; margin: 0 auto; border: 0; border-radius: 12px; background: #000; }
 
 /* Aukaprógram: fjórði (eða fimmti) flipi í prógrammavali */
