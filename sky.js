@@ -8,6 +8,7 @@ const BUCKET = 'midlar', MODE_KEY = 'gfk-sky-mode', UP_KEY = 'gfk-sky-midlar';
 const EMPTY_PLAN = { title: 'Ekkert prógram skráð', rules: [], weeks: [] };
 const EMPTY_BJJ = { title: 'Ekkert glímuprógram skráð', sub: '', periods: [], sessions: [] };
 
+const THJ = r => r === 'thjalfari' || r === 'thjalfari_b';   // þjálfaraaðgangur A eða B
 let sb = null, selfId = null, myId = null, role = null, synced = null, onError = () => {};
 let stada = new Map(), tidied = 0;   // staða miðla: á leið á Drive, komnir þangað eða eyddir úr geymslunni
 export const mediaInfo = id => stada.get(id) || null;
@@ -153,6 +154,8 @@ export async function pull() {
   const [rows, lotur, endurgjof, glima, ms, puls, pst, hms] = await Promise.all([all('idkendur'), all('lotur'), all('endurgjof'),
     c.from('glimuprogram').select('gogn').maybeSingle().then(ok), all('midlar_stada').catch(e => { console.error(e); return []; }),
     all('hjartslattur').catch(e => { console.error(e); return []; }), c.rpc('puls_stada').then(ok).catch(e => { console.error(e); return null; }), all('hamarkspuls_saga').catch(e => { console.error(e); return []; })]);   // púls úr Polar: iðkandi fær aðeins sínar línur og aðeins þegar þjálfari hefur kveikt á sýnileika
+  // 29.12.2026: þjálfaraaðgangur B les ekki töfluna idkendur (netföng og kóðar eru þar), aðeins sína eigin línu. Hina fær hann úr fallinu idkendur_b með völdum dálkum.
+  if (rows.find(r => r.id === myId)?.hlutverk === 'thjalfari_b') for (const b of ok(await c.rpc('idkendur_b')) || []) if (b.id !== myId) rows.push({ ...b, netfang: b.med_adgang ? '(falið)' : null, user_id: b.tengdur ? 'tengdur' : null });
   stada = new Map(ms.map(x => [x.midill, x]));
   const fb = new Map(endurgjof.map(x => [x.idkandi_id + '|' + x.lota_id, x]));
   const athletes = rows.sort((a, b) => a.nafn.localeCompare(b.nafn, 'is')).map(r => {
@@ -162,13 +165,13 @@ export async function pull() {
       plan, ...(_orig ? { planOrig: _orig } : {}), bjjOwn: r.glima || null, cond: r.threk || null, auka: r.auka || null, bjjDone: r.glimuhak || {}, draft: r.drog || null, checkins: r.stodutekk || [], weekPlan: r.vikuplan || null, condDraft: r.tholdrog || null, reminders: r.aminningar || null, liftTimes: r.lyftitimar || null, safn: r.safn || null, prufa: !!r.prufa, attendance: r.maeting || { synced: null, items: [] },
       sessions: lotur.filter(l => l.idkandi_id === r.id).map(l => {
         const s = { ...l.gogn, id: l.id, date: l.dags }, f = fb.get(r.id + '|' + l.id);
-        if (f) { s.seen = f.sed; if (f.greining && Object.keys(f.greining).length) s.gr = f.greining; if (f.texti) s.coach = { text: f.texti, date: f.uppfaert.slice(0, 10), read: f.lesid || null }; }
+        if (f) { s.seen = f.sed; if (f.greining && Object.keys(f.greining).length) s.gr = f.greining; if (f.texti) s.coach = { text: f.texti, date: f.uppfaert.slice(0, 10), read: f.lesid || null, by: f.hofundur_nafn || null }; }
         return s;
       }) };
   });
   role = athletes.find(a => a.id === myId).role;
   const st = { cloud: true, demo: false, role, me: myId, dataVersion: 'sky',
-    mode: role === 'thjalfari' ? (localStorage.getItem(MODE_KEY) || 'coach') : 'athlete',
+    mode: THJ(role) ? (localStorage.getItem(MODE_KEY) || 'coach') : 'athlete',
     bjj: glima?.gogn || EMPTY_BJJ, puls: pst || { synilegt: false }, athletes };
   synced = snapshot(st);
   // Myndband sem er komið á Drive: færslan geymir Drive-auðkennið. Sett eftir að staðan er tekin, svo færsla sem vantar það sendist upp með næstu breytingu.
@@ -282,7 +285,7 @@ async function reconcile(c, me, now) {
 async function sync(st) {
   const c = await client(), me = st.athletes.find(a => a.id === myId); let now = snapshot(st);
   const got = await reconcile(c, me, now); if (got.length) { try { onRemote(got); } catch (e) { console.error(e); } now = snapshot(st); }
-  if (role === 'thjalfari' && myId === selfId) localStorage.setItem(MODE_KEY, st.mode);
+  if (THJ(role) && myId === selfId) localStorage.setItem(MODE_KEY, st.mode);
   const diff = Object.keys(now.row).filter(k => now.row[k] !== synced.row[k]);
   if (diff.length) {
     ok(await c.from('idkendur').update({ ...Object.fromEntries(diff.map(k => [k, JSON.parse(now.row[k])])), uppfaert: new Date().toISOString() }).eq('id', myId));
@@ -301,7 +304,7 @@ async function sync(st) {
     if (files.length) await c.storage.from(BUCKET).remove(files);
     synced.lot.delete(id);
   }
-  if (role === 'thjalfari') for (const a of st.athletes) for (const s of a.sessions) {
+  if (THJ(role)) for (const a of st.athletes) for (const s of a.sessions) {
     const k = a.id + '|' + s.id, j = now.fb.get(k);
     if (synced.fb.get(k) === j || (!s.coach && s.seen !== true && !s.gr)) continue;
     const was = JSON.parse(synced.fb.get(k) || '[null]'), fresh = was[0] !== (s.coach?.text || null) || JSON.stringify(was[2] || null) !== JSON.stringify(s.gr || null);   // nýr eða breyttur texti: iðkandinn á eftir að lesa hann
@@ -332,7 +335,7 @@ async function nyjarLotur(c, me, now) {
   if (!nyt.length) return null;
   const fb = new Map(ok(await c.from('endurgjof').select('*').eq('idkandi_id', myId).in('lota_id', nyt.map(x => x[1].id))).map(f => [f.lota_id, f]));
   for (const [i, s] of nyt) {
-    const f = fb.get(s.id); if (f) { s.seen = f.sed; if (f.greining && Object.keys(f.greining).length) s.gr = f.greining; if (f.texti) s.coach = { text: f.texti, date: f.uppfaert.slice(0, 10), read: f.lesid || null }; }
+    const f = fb.get(s.id); if (f) { s.seen = f.sed; if (f.greining && Object.keys(f.greining).length) s.gr = f.greining; if (f.texti) s.coach = { text: f.texti, date: f.uppfaert.slice(0, 10), read: f.lesid || null, by: f.hofundur_nafn || null }; }
     if (i < 0) me.sessions.push(s); else me.sessions[i] = s;
     synced.lot.set(s.id, JSON.stringify(strip(s))); synced.fb.set(myId + '|' + s.id, fbOf(s));
   }
@@ -352,7 +355,7 @@ async function tidyMedia(st) {
   if (Date.now() - tidied < 6e5) return; tidied = Date.now();
   const c = await client(), ago = t => Date.now() - new Date(t).getTime();
   const cut = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
-  for (const a of role === 'thjalfari' ? st.athletes : st.athletes.filter(x => x.id === selfId)) for (const s of a.sessions) for (const m of s.media || []) {
+  for (const a of THJ(role) ? st.athletes : st.athletes.filter(x => x.id === selfId)) for (const s of a.sessions) for (const m of s.media || []) {
     try {
       const row = stada.get(m.id), vid = m.kind === 'video' && !/-s$/.test(m.id), text = !vid && (!!s.cond || /-s$/.test(m.id)), paths = pathsOf(a.id, m);
       if (row?.eytt && ago(row.eytt) > 2 * 864e5) continue;
