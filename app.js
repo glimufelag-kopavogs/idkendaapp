@@ -2461,13 +2461,32 @@ const ntFresh = () => { const a = cur(); return ntMine().filter(n => !isFocus(n)
 // Tilkynningin telst lesin þegar svarið er komið; „Lesið“ eitt dugar ekki. Finnist æfingin ekki lengur er tilkynningin venjuleg.
 const ntSes = (n, L = S.sessions) => n?.aefing?.sid ? (L || []).find(x => x.id === n.aefing.sid && !x.skipped) || null : null;
 const ntmSvar = (n, s) => !s ? null : (s.media || []).some(m => m.nt === n.id) ? 'mynd' : s.ntm?.nt === n.id && s.ntm.g ? 'ekki' : null;
+// 29.12.2026: tilkynning tengd lyftingaæfingu getur beðið um myndband af fleiri en einni lyftu (aefing.lyftur). Hver lyfta fær sína línu og myndbandið fer
+// sömu leið og önnur lyftumyndbönd (uppInput), svo það fær heiti lyftunnar. Svarið „Tók ekki upp“ geymist á æfingunni (upp[heiti].g) eins og í max-glugganum.
+const ntLyf = (n, s) => s && !s.cond && Array.isArray(n?.aefing?.lyftur) ? n.aefing.lyftur.filter(x => typeof x === 'string' && x) : [];
+const ntlSt = (s, name) => uppVid(s, name).length ? 'ok' : s.upp?.[name]?.g ? 'gl' : null;
+const ntlAllt = (n, s) => { const L = ntLyf(n, s); return L.length > 0 && L.every(x => ntlSt(s, x)); };
+function ntlCheck(x) {                 // eftir hvert svar: tilkynningin telst lesin þegar öllum lyftum hennar er svarað
+  let k = 0; for (const n of NT?.list || []) if (!n.fjarlaegd && n.aefing?.sid === x.id && !ntRead(n, cur().id) && ntlAllt(n, x)) { ntDone(n); k++; } return k; }
+function ntmTag(n, s) {                // staðan í lista þjálfara: [texti, vantar svar]
+  const L = ntLyf(n, s);
+  if (L.length) { const k = L.filter(x => ntlSt(s, x) === 'ok').length, g = L.filter(x => ntlSt(s, x) === 'gl').length;
+    return [k === L.length ? (k > 1 ? 'Öll komin' : 'Myndband komið') : k ? `${k} af ${L.length} komin` : g === L.length ? 'Tók ekki upp' : 'Ósvarað', k + g < L.length]; }
+  const sv = ntmSvar(n, s); return [sv === 'mynd' ? 'Mynd komin' : sv === 'ekki' ? 'Tók ekki mynd' : 'Ósvarað', !sv];
+}
+const ntlDef = xs => Object.keys(xs?.upp || {}).filter(n => { const V = uppVid(xs, n); return !V.length || V.every(m => mMiss.has(m.id)); });   // átti að taka upp og myndbandið vantar eða er ekki komið úr símanum
+const ntlNofn = xs => [...new Set((xs?.entries || []).map(e => e.name).filter(Boolean))];
 const ntmVott = (s, F = sesF(s)) => !s?.cond ? [] : F.filter(f => cfUr(f) === 'watts' || (cfUr(f) === 'maxw' && F !== COND_F));   // hámarksvött aðeins ef æfingin biður um þau
 const ntmHaus = n => `<div class="note" style="margin-top:12px"><b>${esc(n.aefing.titill || 'Æfing')}</b><br><span class="sub">${n.aefing.cond ? 'Þolæfing' : 'Lyftingaæfing'} · ${n.aefing.dags ? dstr(n.aefing.dags, true) : ''}</span></div>`;
 function ntmForm(n, s, ro) {          // svarhluti gluggans; sami í glugganum og á spjaldinu undir Prógröm. ro: þjálfari í iðkendasýn sér formið en getur ekki svarað
+  const L = ntLyf(n, s);
+  if (L.length) return ntmHaus(n) + `<div class="mxlist">${L.map(x => { const st = ntlSt(s, x);
+    return `<div class="mxrow gate"><span class="grow"><b>${esc(x)}</b></span>${st === 'ok' ? '<span class="mxok">✓ Komið</span>' : st === 'gl' ? '<span class="sub">Tók ekki upp</span>' : ro ? '<span class="sub chg">Ósvarað</span>'
+      : `<span class="mxval"><label class="btn small primary">Hlaða inn myndbandi${uppInput(s.id, x)}</label><button class="btn small" data-act="mxno" data-id="${esc(s.id)}" data-ex="${esc(x)}">Tók ekki upp</button></span>`}</div>`; }).join('')}</div>`;
   const V = ntmVott(s).filter(f => s.res?.[f[0]] == null || s.res[f[0]] === '' || ui.ntmW === n.id);
   return ntmHaus(n) + (V.length ? `<div class="quick" style="grid-template-columns:repeat(${V.length}, 1fr)">${V.map(f => `<label><span class="sub">${esc(f[1])}</span><input class="text" inputmode="decimal" data-ntw="${esc(f[0])}" data-sid="${esc(s.id)}" data-nt="${esc(n.id)}" value="${esc(fmt(s.res?.[f[0]]))}" placeholder="W" aria-label="${esc(f[1])}"${ro ? ' disabled' : ''}></label>`).join('')}</div>
       <div class="sub">Sláðu vöttin inn ef þú manst þau. Þau vistast strax.</div>` : '') + `
-    ${ro ? '<button class="btn primary block" style="margin-top:14px" disabled>Hlaða inn mynd</button>' : `<label class="btn primary block" style="margin-top:14px">Hlaða inn mynd<input type="file" accept="image/*,video/*" data-ntmedia="${esc(s.id)}" data-nt="${esc(n.id)}" hidden></label>`}
+    ${ro ? '<button class="btn primary block" style="margin-top:14px" disabled>Hlaða inn mynd</button>' : `<label class="btn primary block" style="margin-top:14px">Hlaða inn mynd<input type="file" accept="image/*,video/*" data-ntmedia="${esc(s.id)}" data-nt="${esc(n.id)}" multiple hidden></label>`}
     <button class="btn block" style="margin-top:8px" data-act="ntnomynd" data-id="${esc(n.id)}"${ro ? ' disabled' : ''}>Tók ekki mynd</button>`;
 }
 function ntDone(n) { if (!ntRead(n, cur().id)) NT.read.push({ tilkynning_id: n.id, idkandi_id: cur().id }); if (ui.ntmW === n.id) ui.ntmW = null; sky.readNotice(n.id).catch(() => toast('Náði ekki að vista. Reyndu aftur.')); }
@@ -2475,7 +2494,7 @@ function ntGate(n, k) {
   const s = ntSes(n);
   return head('Tilkynning', 'Frá þjálfaranum þínum') + (acting() ? `<div class="note coach" style="margin:0 0 12px">Svona birtist tilkynningin hjá <b>${esc(cur().profile.name)}</b> þegar appið er opnað.</div>` : '') + `<div class="card notice"><div class="row between"><h2>${esc(n.titill)}</h2><span class="sub">${n.idkandi_id ? 'Til þín · ' : ''}${ntDate(n.stofnad)}</span></div>${ntBody(n)}
     ${acting() ? (s ? ntmForm(n, s, true) : '') + '<button class="btn primary block" style="margin-top:16px" data-act="ntlater">Halda áfram</button>' : s ? ntmForm(n, s) : `<button class="btn primary block" style="margin-top:16px" data-act="ntread" data-id="${esc(n.id)}">Lesið</button>`}</div>
-    <div class="sub" style="text-align:center">${k > 1 ? `Tilkynning 1 af ${k}. ` : ''}${acting() ? (s ? 'Iðkandinn svarar sjálfur með mynd eða „Tók ekki mynd“.' : 'Iðkandinn merkir sjálfur „Lesið“.') : s ? 'Appið opnast þegar þú hefur svarað. Myndin fer í æfinguna í Dagbók.' : 'Appið opnast þegar þú hefur lesið. Geymist undir „Ég“.'}</div>`;
+    <div class="sub" style="text-align:center">${k > 1 ? `Tilkynning 1 af ${k}. ` : ''}${acting() ? (ntLyf(n, s).length ? 'Iðkandinn svarar sjálfur fyrir hverja lyftu.' : s ? 'Iðkandinn svarar sjálfur með mynd eða „Tók ekki mynd“.' : 'Iðkandinn merkir sjálfur „Lesið“.') : ntLyf(n, s).length ? `Appið opnast þegar þú hefur svarað${ntLyf(n, s).length > 1 ? ' öllum ' + ntLyf(n, s).length : ''}. Myndböndin fara í æfinguna í Dagbók.` : s ? 'Appið opnast þegar þú hefur svarað. Myndin fer í æfinguna í Dagbók.' : 'Appið opnast þegar þú hefur lesið. Geymist undir „Ég“.'}</div>`;
 }
 function noticeCard(part) {            // iðkandi: fókus vikunnar og ólesnar tilkynningar efst á Prógröm ('new'); eldri í lista undir „Ég“ ('old')
   const a = cur(), all = (NT?.list || []).filter(n => !n.fjarlaegd && ntHit(n, a.id, a.profile.group, a.profile.elite, a.profile.extra));
@@ -2484,7 +2503,7 @@ function noticeCard(part) {            // iðkandi: fókus vikunnar og ólesnar 
   const oldHtml = () => old.length ? `<details class="card notice"><summary class="row between"><h2>Tilkynningar</h2><span class="sub">${old.length}</span></summary>
       ${old.map(n => `<div class="note"><div class="row between"><b>${esc(n.titill)}</b><span class="sub">${n.idkandi_id ? 'Til þín · ' : ''}${ntDate(n.stofnad)}</span></div>${ntBody(n)}</div>`).join('')}</details>` : '';
   if (part === 'old') return oldHtml();
-  return (fk ? focusCard(fk, a) : '') + fresh.map(n => `<details class="card notice ntny"><summary><span class="grow"><b>${esc(n.titill)}</b><br><span class="sub">Tilkynning · ${n.idkandi_id ? 'til þín · ' : ''}${ntDate(n.stofnad)}</span></span><span class="tag pr">Nýtt</span></summary>${ntBody(n)}
+  return (fk ? focusCard(fk, a) : '') + fresh.map(n => `<details class="card notice ntny"${ntLyf(n, ntSes(n)).some(x => ntlSt(ntSes(n), x)) ? ' open' : ''}><summary><span class="grow"><b>${esc(n.titill)}</b><br><span class="sub">Tilkynning · ${n.idkandi_id ? 'til þín · ' : ''}${ntDate(n.stofnad)}</span></span><span class="tag pr">Nýtt</span></summary>${ntBody(n)}
       ${acting() ? '<div class="sub" style="margin-top:10px">Iðkandinn merkir sjálfur „Lesið“ og þá hverfur tilkynningin héðan.</div>' : ntSes(n) ? ntmForm(n, ntSes(n)) : `<button class="btn block" style="margin-top:10px" data-act="ntread" data-id="${esc(n.id)}">Lesið</button>`}</details>`).join('');
 }
 const ntGrp = () => ui.ntGroup || (ui.group === undefined ? 'Afrekshópur' : ui.group || 'Allir');   // sjálfgefið: hópurinn sem þjálfarinn er að skoða
@@ -2494,15 +2513,16 @@ function noticeAdmin() {               // þjálfari: senda á hóp og sjá hver
     ${!ui.ntOpen ? '' : `<div class="chips" role="group" aria-label="Hverjir fá tilkynninguna" style="margin-top:10px">${['Afrekshópur', ...AUKAH(), 'Allir', ...GROUPS()].map(x => `<button class="chip" data-act="ntgroup" data-v="${esc(x)}" aria-pressed="${!one && x === grp}">${esc(x)}</button>`).join('')}</div>
     <select data-ntone aria-label="Senda á einn iðkanda" style="margin-top:10px"><option value="">Eða einn iðkandi…</option>${ev.map(x => `<option value="${esc(x.id)}" ${x.id === one?.id ? 'selected' : ''}>${esc(x.name)}${x.elite ? ' · Afrekshópur' : ''}</option>`).join('')}</select>
     ${one ? (L => L.length ? `<select data-ntses aria-label="Tengja við æfingu" style="margin-top:10px"><option value="">Tengja við æfingu (valfrjálst)…</option>${L.map(x => `<option value="${esc(x.id)}" ${x.id === ui.ntSes ? 'selected' : ''}>${esc(dstr(x.date).replace(/\.$/, '') + ' · ' + (x.cond ? 'Þol' : 'Lyftingar') + ' · ' + (x.title || 'Æfing'))}</option>`).join('')}</select>
-      ${ui.ntSes ? '<div class="sub" style="margin-top:4px">Iðkandinn svarar með mynd eða „Tók ekki mynd“ beint í tilkynningunni.</div>' : ''}` : '')([...(one.sessions || [])].filter(x => !x.skipped).sort((p, q) => q.date.localeCompare(p.date) || String(q.id).localeCompare(String(p.id))).slice(0, 12)) : ''}
+      ${(xs => !xs ? '' : xs.cond || !ntlNofn(xs).length ? '<div class="sub" style="margin-top:4px">Iðkandinn svarar með mynd eða „Tók ekki mynd“ beint í tilkynningunni.</div>'
+        : `<div class="sub" style="margin-top:8px">Myndband af hvaða lyftum? Ein lína á hverja lyftu í tilkynningunni.</div><div class="chips" role="group" aria-label="Lyftur sem vantar myndband af" style="margin-top:8px;flex-wrap:wrap;overflow:visible">${ntlNofn(xs).map(x => `<button class="chip" style="min-height:44px" data-act="ntlyf" data-v="${esc(x)}" aria-pressed="${(ui.ntLyf || ntlDef(xs)).includes(x)}">${esc(x)}</button>`).join('')}</div>`)(L.find(x => x.id === ui.ntSes))}` : '')([...(one.sessions || [])].filter(x => !x.skipped).sort((p, q) => q.date.localeCompare(p.date) || String(q.id).localeCompare(String(p.id))).slice(0, 12)) : ''}
     <input class="text" id="nttitle" value="${esc(ui.ntTitle || '')}" placeholder="Fyrirsögn" aria-label="Fyrirsögn" maxlength="120" style="width:100%;height:44px;margin-top:10px">
     <button class="linkbtn" data-act="ntfocus" style="padding:6px 0 0">Fókus vikunnar: þrír punktar, einn í hverri línu</button>
     <textarea id="nttext" placeholder="${isFocus({ titill: ui.ntTitle }) ? 'Einn punktur í hverri línu, mest þrír' : 'Texti'}" aria-label="Texti tilkynningar" maxlength="4000">${esc(ui.ntText || '')}</textarea>
     <button class="btn primary block" style="margin-top:10px" data-act="ntsend">Senda á ${esc(grp)}</button>`}
     ${list.map(n => { const A = ev.filter(x => ntHit(n, x.id, x.group, x.elite, x.extra)), U = A.filter(x => !ntRead(n, x.id)).sort((p, q) => abc(p.name, q.name));
       const xs = n.aefing && n.idkandi_id ? ntSes(n, athletes(true).find(x => x.id === n.idkandi_id)?.sessions) : null, sv = xs ? ntmSvar(n, xs) : null, vt = xs?.cond ? condF(xs).filter(f => ['watts', 'maxw'].includes(cfUr(f))).filter(f => xs.res?.[f[0]] != null && xs.res[f[0]] !== '').map(f => `${f[1].toLowerCase()} ${fmt(xs.res[f[0]])} W`).join(' · ') : '';
-      return `<details class="note"><summary class="row between"><span class="grow"><b>${esc(n.titill)}</b><br><span class="sub">${esc(who(n))} · ${ntDate(n.stofnad)}</span></span><span class="tag${xs && !sv ? ' warn' : ''}">${xs ? (sv === 'mynd' ? 'Mynd komin' : sv === 'ekki' ? 'Tók ekki mynd' : 'Ósvarað') : n.idkandi_id ? (U.length ? 'Ólesið' : 'Lesið') : `${A.length - U.length}/${A.length} lesið`}</span></summary>
-        ${ntBody(n)}${n.aefing ? `<div class="sub" style="margin-top:8px">Æfing: ${esc(n.aefing.titill || '')}${n.aefing.dags ? ' · ' + dstr(n.aefing.dags).replace(/\.$/, '') : ''}${xs ? (vt ? ' · ' + esc(vt) : '') : ' · æfingin finnst ekki lengur'}</div>` : ''}${U.length && !n.idkandi_id ? `<div class="sub" style="margin-top:8px">Ekki lesið: ${esc(U.map(x => x.name.split(' ')[0]).join(', '))}</div>` : ''}
+      return `<details class="note"><summary class="row between"><span class="grow"><b>${esc(n.titill)}</b><br><span class="sub">${esc(who(n))} · ${ntDate(n.stofnad)}</span></span><span class="tag${xs && ntmTag(n, xs)[1] ? ' warn' : ''}">${xs ? ntmTag(n, xs)[0] : n.idkandi_id ? (U.length ? 'Ólesið' : 'Lesið') : `${A.length - U.length}/${A.length} lesið`}</span></summary>
+        ${ntBody(n)}${n.aefing ? `<div class="sub" style="margin-top:8px">Æfing: ${esc(n.aefing.titill || '')}${n.aefing.dags ? ' · ' + dstr(n.aefing.dags).replace(/\.$/, '') : ''}${xs ? (vt ? ' · ' + esc(vt) : '') : ' · æfingin finnst ekki lengur'}${xs && ntLyf(n, xs).length ? '<br>' + ntLyf(n, xs).map(x => esc(x) + ': ' + (ntlSt(xs, x) === 'ok' ? 'komið' : ntlSt(xs, x) === 'gl' ? 'tók ekki upp' : 'ósvarað')).join(' · ') : ''}</div>` : ''}${U.length && !n.idkandi_id ? `<div class="sub" style="margin-top:8px">Ekki lesið: ${esc(U.map(x => x.name.split(' ')[0]).join(', '))}</div>` : ''}
         <button class="linkbtn" data-act="ntdel" data-id="${esc(n.id)}">Fjarlægja</button></details>`; }).join('')}</div>`;
 }
 
@@ -3175,7 +3195,7 @@ document.addEventListener('click', async ev => {
     for (const n of act === 'uppgl' ? [t.dataset.ex] : uppMissing(x)) if (x.upp[n] && !uppVid(x, n).length) x.upp[n].g = true;
     if (!uppMissing(x).length && ui.uppAsk) { ui.uppAsk = null; toast('Skráð'); window.scrollTo(0, 0); } persist(); return render(); }
   if (act === 'mxno') { const x = S.sessions.find(q => q.id === t.dataset.id), n = t.dataset.ex; if (!x || acting() || uppVid(x, n).length) return render();   // „Tók ekki upp myndband“: geymt á æfingunni svo þjálfarinn sjái svarið
-    x.upp = { ...(x.upp || {}), [n]: { ...(x.upp?.[n] || { t: 'greining' }), g: true } }; persist(); if (!maxGate()) { toast('Skráð'); window.scrollTo(0, 0); } return render(); }
+    x.upp = { ...(x.upp || {}), [n]: { ...(x.upp?.[n] || { t: 'greining' }), g: true } }; x.seen = false; ntlCheck(x); persist(); if (!maxGate()) { toast('Skráð'); window.scrollTo(0, 0); } return render(); }
   if (act === 'mxlater') { ui.mxLater = true; window.scrollTo(0, 0); return render(); }
   if (act === 'ntlater') { ui.ntLater = true; window.scrollTo(0, 0); return render(); }
   if (act === 'upretry') { if (!ST.cloud) return; toast('Reyni aftur…'); sky.retryMedia(ST).then(n => { toast(n ? 'Myndbandið fór ekki upp. Athugaðu netið og reyndu aftur.' : 'Myndbandið er komið upp'); render(); }).catch(() => toast('Tókst ekki. Reyndu aftur.')); return; }
@@ -3277,7 +3297,8 @@ document.addEventListener('click', async ev => {
     if (!title) { toast('Skrifaðu fyrirsögn'); $('#nttitle').focus(); return; }
     if (!confirm(`Senda „${title}“ á ${grp}?`)) return;
     const xs = one && ui.ntSes ? one.sessions.find(x => x.id === ui.ntSes) : null, aef = xs ? { sid: xs.id, ...(xs.cond ? { condId: xs.condId || null, cond: true } : { dayId: xs.dayId || null }), titill: xs.title || 'Æfing', dags: xs.date } : null;
-    try { await sky.addNotice(one ? 'Einn' : grp, title, text, one?.id || null, aef); ui.ntTitle = ui.ntText = ''; ui.ntSes = null; NT = await sky.notices(); toast('Tilkynning send'); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
+    if (aef && !xs.cond) { const N = ntlNofn(xs), Lf = (ui.ntLyf || ntlDef(xs)).filter(x => N.includes(x)); if (Lf.length) aef.lyftur = N.filter(x => Lf.includes(x)); }   // í röð æfingarinnar
+    try { await sky.addNotice(one ? 'Einn' : grp, title, text, one?.id || null, aef); ui.ntTitle = ui.ntText = ''; ui.ntSes = null; ui.ntLyf = null; NT = await sky.notices(); toast('Tilkynning send'); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
     return render();
   }
   if (act === 'ntdel') {
@@ -3285,6 +3306,7 @@ document.addEventListener('click', async ev => {
     try { await sky.removeNotice(t.dataset.id); NT = await sky.notices(); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
     return render();
   }
+  if (act === 'ntlyf') { const on = t.getAttribute('aria-pressed') !== 'true'; t.setAttribute('aria-pressed', on); ui.ntLyf = [...document.querySelectorAll('[data-act=ntlyf][aria-pressed=true]')].map(b => b.dataset.v); return; }   // þjálfari hakar við lyftur; ekki teiknað upp á nýtt svo textinn haldist
   if (act === 'ntnomynd') {            // tilkynning með æfingu: iðkandinn tók ekki mynd. Geymist á æfingunni og þjálfari sér það.
     const n = (NT?.list || []).find(q => q.id === t.dataset.id), x = ntSes(n); if (!n || !x || acting()) return;
     x.ntm = { nt: n.id, g: true, at: new Date().toISOString() }; x.seen = false; ntDone(n); persist(); toast('Skráð: tók ekki mynd'); window.scrollTo(0, 0); return render(); }
@@ -3650,8 +3672,8 @@ async function scanPhoto(file) {
 }
 document.addEventListener('change', async ev => {
   const t = ev.target; if (ST.gate) return;
-  if ('ntone' in t.dataset) { ui.ntTitle = $('#nttitle')?.value || ''; ui.ntText = $('#nttext')?.value || ''; ui.ntOne = t.value || null; ui.ntSes = null; return render(); }   // tilkynning á einn iðkanda
-  if ('ntses' in t.dataset) { ui.ntTitle = $('#nttitle')?.value || ''; ui.ntText = $('#nttext')?.value || ''; ui.ntSes = t.value || null; return render(); }   // tilkynningin tengd skráðri æfingu hans
+  if ('ntone' in t.dataset) { ui.ntTitle = $('#nttitle')?.value || ''; ui.ntText = $('#nttext')?.value || ''; ui.ntOne = t.value || null; ui.ntSes = null; ui.ntLyf = null; return render(); }   // tilkynning á einn iðkanda
+  if ('ntses' in t.dataset) { ui.ntTitle = $('#nttitle')?.value || ''; ui.ntText = $('#nttext')?.value || ''; ui.ntSes = t.value || null; ui.ntLyf = null; return render(); }   // tilkynningin tengd skráðri æfingu hans
   if ('ntmedia' in t.dataset) {        // mynd sem svar við tilkynningu: fer í æfinguna eins og mynd sem er hlaðið inn í æfingunni sjálfri
     const x = S.sessions.find(q => q.id === t.dataset.ntmedia), n = (NT?.list || []).find(q => q.id === t.dataset.nt); if (!x || !n || !t.files.length || acting()) return;
     const added = []; let k = 0;
@@ -3704,6 +3726,7 @@ document.addEventListener('change', async ev => {
     }
     t.value = ''; if (k && document.getElementById('maxgate') && !maxGate()) { toast('Myndband komið 💪'); window.scrollTo(0, 0); }
     if (ui.uppAsk && !uppMissing(x).length) { ui.uppAsk = null; toast('Myndband komið 💪'); window.scrollTo(0, 0); }
+    if (k && ntlCheck(x)) { toast('Myndband komið 💪'); window.scrollTo(0, 0); }   // síðasta svarið við tilkynningu sem bað um myndbönd
     persist(); return render();
   }
   if (!('media' in t.dataset) || !t.files.length) return;
