@@ -377,13 +377,15 @@ const progIc = id => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 // Prógröm: flokkarnir (Lyftingar, Þolæfingar, Glíma…). Dagbók: Æfingar, Framfarir, Endurgjöf, Stigatafla, Record. Allt flakk er þá niðri við þumalinn.
 // Röðin efst er áfram í síðunni, falin, svo allt annað virki eins; efst stendur bara heiti þess sem er valið. Tölvuútlitið er óbreytt.
 const popOn = () => window.matchMedia('(max-width: 999.98px)').matches;
-const POPS = { program: ['prog', 'Velja prógram'], dagbok: ['logtab', 'Velja sýn'] };
-const popHas = (id = tab) => popOn() && !!POPS[id] && (ui.pops?.[id]?.L.length || 0) > 1;
+const POPS = { program: ['prog', 'Velja prógram'], dagbok: ['logtab', 'Velja sýn'], eg: ['megoto', 'Fara á'] };
+// 29.12.2026: „Ég“ fær líka lista. Hann er efnisyfirlit síðunnar (fyrirsagnir spjaldanna í sömu röð og á síðunni) og smellur skrunar þangað.
+const meSecs = () => [...document.querySelectorAll('#view h2')].filter(h => h.offsetParent).map((h, i) => [String(i), h.textContent.trim()]).filter(x => x[1]);
+const popHas = (id = tab) => popOn() && !!POPS[id] && (id === 'eg' ? id === tab && S.mode !== 'coach' && meSecs().length > 1 : (ui.pops?.[id]?.L.length || 0) > 1);
 function progPopClose() { document.getElementById('progpop')?.remove(); document.getElementById('tabs')?.classList.remove('popopen'); document.documentElement.style.removeProperty('--poph'); document.querySelectorAll('#tabs [aria-expanded]').forEach(b => b.setAttribute('aria-expanded', 'false')); }
 function progPop() {
   if (document.getElementById('progpop')) return progPopClose();
   if (!popHas()) return;
-  const { L, p } = ui.pops[tab], [act, lbl] = POPS[tab];
+  const { L, p } = tab === 'eg' ? { L: meSecs(), p: null } : ui.pops[tab], [act, lbl] = POPS[tab];
   const el = document.createElement('div'); el.id = 'progpop'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', lbl);
   el.innerHTML = L.map(([id, l]) => `<button data-act="${act}" data-v="${esc(id)}" aria-pressed="${id === p}">${tab === 'program' ? progIc(id) : ''}<span>${esc(l)}</span></button>`).join('');
   const nav = document.getElementById('tabs'), r = nav.getBoundingClientRect();   // listinn situr beint ofan á flipastikunni, jafn breiður og hún
@@ -3209,6 +3211,7 @@ document.addEventListener('click', async ev => {
   if (act === 'pesave') { const me = cur(); me.planOrig ||= me.plan; me.plan = normPlan(ui.planEdit); me.plan.edited = iso(new Date()); ui.planEdit = null; freshDraft(); toast('Prógrammið vistað'); }
   if (act === 'perestore') { if (!confirm('Sækja upprunalega prógrammið frá þjálfaranum? Breytingarnar þínar hverfa.')) return; const me = cur(), { pause: p0, opnad: o0, ...orig } = me.planOrig, { pause, opnad, hleSaga } = me.plan; me.plan = { ...orig, ...(pause ? { pause } : {}), ...(opnad ? { opnad } : {}), ...(hleSaga ? { hleSaga } : {}) }; delete me.planOrig; freshDraft(); toast('Upprunalegt prógram sótt'); }
   if (act === 'ex') { ui.exercise = t.dataset.name; if (t.classList.contains('lift')) window.scrollTo(0, 0); }
+  if (act === 'megoto') { progPopClose(); const h = [...document.querySelectorAll('#view h2')].filter(x => x.offsetParent)[+t.dataset.v], el = h?.closest('.card') || h; if (el) window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - 12), behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
   if (act === 'logtab') { progPopClose(); ui.logTab = t.dataset.v; ui.fbOpen = null; if (ui.logTab === 'stig') for (const k in SB) if (SB[k] === false) delete SB[k]; if (ui.logTab === 'record') for (const k in REC) if (REC[k] === false) delete REC[k]; window.scrollTo(0, 0); }
   if (act === 'sbper') ui.sbPer = t.dataset.v;
   if (act === 'sbview') ui.sbView = t.dataset.v;
