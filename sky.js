@@ -94,10 +94,14 @@ export async function readPhoto(image, mime, names, mode, images) {   // les æf
   return r.data;
 }
 // Tilkynningar þjálfara til hóps; iðkandi merkir lesið.
-export async function notices() { const c = await client(); const [list, read] = await Promise.all([c.from('tilkynningar').select('*').order('stofnad', { ascending: false }).limit(60).then(ok), c.from('tilkynning_lesin').select('tilkynning_id,idkandi_id').then(ok)]); return { list, read }; }
+export async function notices() { const c = await client(); const [list, read] = await Promise.all([c.from('tilkynningar').select('*').order('stofnad', { ascending: false }).limit(60).then(ok), c.from('tilkynning_lesin').select('tilkynning_id,idkandi_id').then(ok)]);
+  const svor = await c.from('tilkynning_svor').select('tilkynning_id,idkandi_id,reitur,gildi,fyrra,stofnad').then(r => r.error ? [] : r.data || [], () => []);   // 29.12.2026: svör í tilkynningu; taflan ekki til enn: engin svör
+  return { list, read, svor }; }
 export async function addNotice(group, title, text, athleteId, aefing) { ok(await (await client()).from('tilkynningar').insert({ hopur: group, titill: title, texti: text, idkandi_id: athleteId || null, ...(aefing ? { aefing } : {}) })); }   // athleteId: aðeins sá iðkandi sér hana
 export async function removeNotice(id) { ok(await (await client()).from('tilkynningar').update({ fjarlaegd: new Date().toISOString() }).eq('id', id)); }
 export async function readNotice(id) { ok(await (await client()).from('tilkynning_lesin').upsert({ tilkynning_id: id, idkandi_id: selfId }, { onConflict: 'tilkynning_id,idkandi_id', ignoreDuplicates: true })); }
+export async function answerNotice(id, athleteId, rows) { ok(await (await client()).from('tilkynning_svor').insert(rows.map(r => ({ tilkynning_id: id, idkandi_id: athleteId, reitur: r.reitur, gildi: r.gildi, fyrra: r.fyrra ?? null })))); }   // iðkandi svarar reitum tilkynningar
+export async function setNoticeFields(id, aefing) { ok(await (await client()).from('tilkynningar').update({ aefing }).eq('id', id)); }   // þjálfari bætir svarreitum við senda tilkynningu
 export async function readFeedback(id) { ok(await (await client()).rpc('endurgjof_lesin', { p_lota: id })); }   // iðkandi merkir endurgjöf lesna
 // Notkunarskráning: atburðir iðkandans sjálfs (síða, hnappur, villa). Aldrei texti sem hann skrifar. Aðeins þjálfari les yfirlitið.
 export async function logEvents(rows) { if (!selfId || !rows.length) return; ok(await (await client()).from('atburdir').insert(rows.map(r => ({ ...r, idkandi_id: selfId })))); }
@@ -184,9 +188,10 @@ export async function pull() {
 // ---------- Vista ----------
 const uploaded = () => new Set(JSON.parse(localStorage.getItem(UP_KEY) || '[]'));
 // Skrá sem fer ekki upp stöðvar aldrei vistun æfingarinnar: hún er merkt, iðkandinn látinn vita og reynt aftur seinna (16.12.2026).
-const failed = new Set(); let onMedia = () => {};
+const failed = new Set(), gone = new Set(); let onMedia = () => {};   // gone: skráin er hvorki komin upp né til í þessu tæki
 export const setMediaHandler = fn => { onMedia = fn; };
-export const mediaUp = id => uploaded().has(id) ? 'done' : failed.has(id) ? 'fail' : 'wait';
+export const mediaUp = id => uploaded().has(id) ? 'done' : failed.has(id) ? 'fail' : gone.has(id) ? 'gone' : 'wait';
+export const mediaSeen = id => stada.has(id);   // skráin fannst í geymslunni (á leið á Drive eða komin þangað)
 export const mediaFailed = () => [...failed];
 // Stór myndbönd fara upp í bútum (16.12.2026), því geymslan tekur mest 50 MB á skrá. m.bitar = fjöldi búta; Google-skriftan setur þá saman á Drive.
 export const PART = 10 * 1024 * 1024;   // margfeldi af 256 KB, sem Drive krefst
@@ -216,11 +221,11 @@ async function put(c, path, part, type, onp) {
 // Prófun á upphleðslunni sjálfri (aðeins kallað úr prófunarkrók á localhost): sama leið og raunveruleg skrá fer.
 export async function putTest(path, blob, kind) { const c = await client(), m = { id: 'profun', kind }; try { await put(c, path, blob, blob.type, f => prog(m, f * 100)); } finally { pcts.delete('profun'); onProg(null); } }
 async function uploadMedia(c, s, owner, quiet) {
-  const done = uploaded(), mark = k => { done.add(k); localStorage.setItem(UP_KEY, JSON.stringify([...done])); }; let bad = 0;
+  const done = uploaded(), mark = k => { done.add(k); localStorage.setItem(UP_KEY, JSON.stringify([...done])); }; let bad = 0, nytt = false;
   for (const m of s.media || []) {
     if (done.has(m.id)) continue;
     try {
-      const blob = await mediaGet(m.id); if (!blob) { upTot--; continue; }
+      const blob = await mediaGet(m.id); if (!blob) { if (!gone.has(m.id)) { gone.add(m.id); nytt = true; } upTot--; continue; }
       upI++;
       const paths = pathsOf(owner, m), type = blob.type || (m.kind === 'video' ? 'video/mp4' : 'image/jpeg');   // geymslan tekur aðeins við myndum og myndböndum (24.12.2026): skrá sem tækið gefur enga tegund fær tegund eftir því hvað hún er í appinu
       for (const [i, path] of paths.entries()) {
@@ -233,7 +238,7 @@ async function uploadMedia(c, s, owner, quiet) {
       if (m.bitar) { paths.forEach(p => done.delete(p.split('/')[1])); localStorage.setItem(UP_KEY, JSON.stringify([...done])); onMedia(0); }
     } catch (e) { console.error(e); failed.add(m.id); pcts.delete(m.id); bad++; }
   }
-  if (bad && !quiet) onMedia(bad);
+  if (bad && !quiet) onMedia(bad); else if (nytt) onMedia(0);   // teikna upp á nýtt: lína í tilkynningu getur þurft að biðja um myndbandið aftur
   return bad;
 }
 // Upphleðslur fara í eigin röð, ein í einu, svo langt myndband tefji aldrei vistun æfinga.
