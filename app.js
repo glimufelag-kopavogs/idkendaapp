@@ -1130,7 +1130,31 @@ function viewSkra(hd, til) {         // skráning æfingar: sama sýn í Lyfting
 // Myndbandsgreining þjálfara (16.12.2026): athugasemd við hvert myndband og hlekkur á greiningarmyndband sem þjálfarinn geymir á Drive.
 // Geymt með endurgjöfinni (s.gr = { auðkenni myndbands: { text, link } }), ekki í æfingunni sjálfri, svo iðkandinn getur ekki breytt því.
 const grFile = v => (String(v || '').match(/\/file\/d\/([\w-]+)/) || String(v || '').match(/[?&]id=([\w-]+)/) || [])[1] || '';
-const GR_STD = 'Myndbandsgreining er komin.', GR_NT = GR_STD + ' Hún fylgdi tilkynningu frá þjálfara.', grHas = x => !!x.gr && (x.media || []).some(m => x.gr[m.id]);
+const GR_STD = 'Myndbandsgreining er komin.', GR_NT = GR_STD + ' Hún fylgdi tilkynningu frá þjálfara.', grHas = x => !!x.gr && (x.media || []).some(m => grOn(x.gr[m.id]));
+// 29.12.2026: fleiri en ein greining á hvert lyftumyndband. gr[mid] = { text, link, dags, eldri: [{ link, dags }] }; gr._farid = { mid: [auðkenni] }.
+// link er alltaf nýjasta greiningin, svo eldri útgáfa appsins les hana óbreytta. eldri er nýjast fyrst. _farid eru greiningar sem þjálfari fjarlægði sjálfur
+// (þjónninn setur annars aftur inn greiningu sem vantar í vistun, svo gömul útgáfa eða úrelt staða í öðru tæki geti ekki hent henni).
+function grK(l) { return grFile(l) || String(l || ''); }
+function grL(g) { return !g || typeof g !== 'object' ? [] : [...(g.link ? [{ link: g.link, dags: g.dags || '' }] : []), ...(Array.isArray(g.eldri) ? g.eldri.filter(e => e && typeof e.link === 'string' && e.link) : [])].filter((e, i, A) => A.findIndex(q => grK(q.link) === grK(e.link)) === i); }
+function grOn(g) { return !!g && !!(g.text || grL(g).length); }
+function grMs(x) { return (x.media || []).filter(m => grOn(x.gr?.[m.id])); }
+function grLbl(e, i, n) { return (n < 2 ? 'Greining' : i ? 'Eldri greining' : 'Nýjasta greining') + (e.dags ? ' · ' + dstr(e.dags).replace(/\.$/, '') : ''); }
+function grAdd(x, mid, link) {        // ný greining bætist við sem sú nýjasta; sami hlekkur fer aldrei tvisvar á sama myndband
+  const g = x.gr?.[mid] || {}, L = grL(g), k = grK(link); if (L.some(e => grK(e.link) === k)) return false;
+  const eldri = L.map(e => ({ ...e, dags: e.dags || x.coach?.date || x.date })), far = { ...(x.gr?._farid || {}) }, f = (far[mid] || []).filter(q => q !== k);
+  if (f.length) far[mid] = f; else delete far[mid];
+  x.gr = { ...(x.gr || {}), [mid]: { ...(g.text ? { text: g.text } : {}), link, dags: iso(new Date()), ...(eldri.length ? { eldri } : {}) } };
+  if (Object.keys(far).length) x.gr._farid = far; else delete x.gr._farid;
+  return true;
+}
+function grDel(x, mid, k) {           // þjálfari fjarlægir staka greiningu; sú næsta verður þá nýjust
+  const g = x.gr?.[mid], L = grL(g), R = L.filter(e => grK(e.link) !== k); if (!g || R.length === L.length) return false;
+  const ny = { ...(g.text ? { text: g.text } : {}), ...(R[0] ? { link: R[0].link, ...(R[0].dags ? { dags: R[0].dags } : {}) } : {}), ...(R.length > 1 ? { eldri: R.slice(1) } : {}) };
+  x.gr = { ...x.gr, _farid: { ...(x.gr._farid || {}), [mid]: [...new Set([...(x.gr._farid?.[mid] || []), k])].slice(-40) } };
+  if (Object.keys(ny).length) x.gr[mid] = ny; else delete x.gr[mid];
+  return true;
+}
+const grNy = x => grMs(x).map(m => grFile(grL(x.gr[m.id])[0]?.link)).filter(Boolean);   // nýjasta greining hverrar lyftu
 const grFrame = (id, t) => `<iframe class="grvid" src="https://drive.google.com/file/d/${esc(id)}/preview" title="Greining: ${esc(t)}" allow="autoplay; fullscreen" allowfullscreen loading="lazy"></iframe>`;
 // Áhorf (17.12.2026): appið spilar afrit af greiningunni úr lokuðu geymslunni og skráir hve stór hluti spilaðist. Sé afritið ekki komið er spilari Drive sýndur og ekkert skráð.
 const GVU = new Map(), GVE = new Map(), GVW = new Map();   // slóðir; áhorf í gangi: { v: spilun, b: 50 bútar sem hafa spilast, sent: síðasta %, t: síðasti tími }
@@ -1139,9 +1163,9 @@ function gvSend(id) { const w = GVW.get(id); if (!w) return; const p = w.b.size 
 const HORFT = 80, AH_K = 'gfk-ahorf-nad', GS_K = 'gfk-glimusek', lsGet = k => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch { return {}; } };
 let LEN = {}; import('./lengdir.js').then(m => { LEN = m.LEN; }).catch(() => {});   // lengd glímumyndbanda í sekúndum, eftir stöfum 2–8 í Drive-auðkenninu
 const gmLen = id => LEN[id.slice(1, 8)] || 0;
-function gvAuto(id) {                  // greining: endurgjöfin telst lesin þegar horft hefur verið á öll myndbönd hennar. Skjárinn er ekki teiknaður upp á nýtt, svo spilunin truflist ekki.
+function gvAuto(id) {                  // greining: endurgjöfin telst lesin þegar horft hefur verið á nýjustu greiningu hverrar lyftu. Skjárinn er ekki teiknaður upp á nýtt, svo spilunin truflist ekki.
   if (acting() || S.mode === 'coach') return; const nad = lsGet(AH_K); nad[id] = 1; localStorage.setItem(AH_K, JSON.stringify(nad));
-  const x = fbNew().find(q => grHas(q) && q.media.some(m => q.gr[m.id] && grFile(q.gr[m.id].link) === id)); if (!x || !x.media.filter(m => x.gr[m.id]).every(m => nad[grFile(x.gr[m.id].link)])) return;
+  const x = fbNew().find(q => grHas(q) && grNy(q).includes(id)); if (!x || !grNy(x).every(d => nad[d])) return;   // eldri greiningar halda endurgjöfinni ekki ólesinni
   fbMark(x); persist(); document.querySelectorAll('[data-act=fbread]').forEach(b => { if (b.dataset.id === x.id) b.textContent = '✓ Horft · Áfram'; }); toast('Merkt sem horft');
 }
 function fbMark(x) {
@@ -1271,23 +1295,31 @@ const loadGas = () => { if (GAS !== undefined || !ST.cloud || !sky.grStatus) ret
 const loadGvs = () => { if (GVS !== undefined || !ST.cloud || !sky.grViews) return; GVS = null; sky.grViews().then(x => { GVS = x; document.querySelectorAll('[data-gvs]').forEach(el => { el.innerHTML = gvRows(el.dataset.gvs); }); document.querySelectorAll('[data-gvn]').forEach(el => { el.innerHTML = ntGvRows(el.dataset.gvn); }); }).catch(() => { GVS = undefined; }); };
 function gvRows(k) {
   const [aid, sid] = k.split('|'), x = ST.athletes.find(a => a.id === aid)?.sessions.find(s => s.id === sid); if (!x?.gr) return ''; if (!GVS) return '<div class="sub">Sæki áhorf …</div>';
-  return `<table class="plan">${x.media.filter(m => x.gr[m.id]).map(m => { const id = grFile(x.gr[m.id].link), by = {}; let last = '';
-    GVS.filter(e => e.idkandi_id === aid && e.stadur === id).forEach(e => { by[e.gogn.v] = Math.max(by[e.gogn.v] || 0, e.gogn.p); if (e.timi > last) last = e.timi; });
+  return `<table class="plan">${grMs(x).flatMap(m => { const L = grL(x.gr[m.id]); return L.map((e, i) => { const id = grFile(e.link), by = {}; let last = '';
+    GVS.filter(q => q.idkandi_id === aid && q.stadur === id).forEach(q => { by[q.gogn.v] = Math.max(by[q.gogn.v] || 0, q.gogn.p); if (q.timi > last) last = q.timi; });
     const n = Object.keys(by).length, top = Math.max(0, ...Object.values(by));
-    return `<tr><td>${esc(m.ex || 'Myndband')}</td><td>${n ? `horft á ${top}%${n > 1 ? ` · ${n} sinnum` : ''} · ${dstr(last.slice(0, 10))}` : x.coach?.read && x.coach.read < '2026-12-17T00:30' ? 'ekki mælt (merkt búið fyrir 17. des.)' : 'ekkert áhorf skráð'}</td></tr>`; }).join('')}</table>`;
+    return `<tr><td>${esc(m.ex || 'Myndband')}${L.length > 1 ? `<br><span class="sub">${esc(grLbl(e, i, L.length))}</span>` : ''}</td><td>${n ? `horft á ${top}%${n > 1 ? ` · ${n} sinnum` : ''} · ${dstr(last.slice(0, 10))}` : x.coach?.read && x.coach.read < '2026-12-17T00:30' ? 'ekki mælt (merkt búið fyrir 17. des.)' : 'ekkert áhorf skráð'}</td></tr>`; }); }).join('')}</table>`;
 }
-function grVideos(x, fold) {           // greiningarmyndbönd æfingar, spiluð beint í appinu. fold: hver lyfta er fellihluti, sú fyrsta opin
-  return x.media.filter(m => x.gr[m.id]).map((m, i) => { const g = x.gr[m.id], id = grFile(g.link), k = x.id + '/' + m.id, op = !fold || ((ui.grFold ||= {})[k] ??= i === 0);
-    return `${fold ? `<details class="grpart" data-gr="${esc(k)}" ${op ? 'open' : ''}><summary><b>${esc(m.ex || 'Myndband')}</b></summary>` : `<h4 style="margin:14px 0 6px">${esc(m.ex || 'Myndband')}</h4>`}${!op ? '' : id ? (ST.cloud ? `<div class="grvid" data-gv="${esc(id)}" data-own="${esc(ST.athletes.find(a => a.sessions.includes(x))?.id || ST.me)}" data-t="${esc(m.ex || 'myndband')}"></div>` : grFrame(id, m.ex || 'myndband')) : ''}
-      ${g.text ? `<div class="sub" style="margin-top:6px;white-space:pre-line">${esc(g.text)}</div>` : ''}${grLink(g.link) ? `<a class="linkbtn" href="${esc(g.link)}" target="_blank" rel="noopener" style="display:inline-block">Opna í Drive ›</a>` : ''}${fold ? '</details>' : ''}`; }).join('');
+function grSpil(e, t, own) { const id = grFile(e.link); return (id ? (ST.cloud ? `<div class="grvid" data-gv="${esc(id)}" data-own="${esc(own)}" data-t="${esc(t)}"></div>` : grFrame(id, t)) : '') + (e.text ? `<div class="sub" style="margin-top:6px;white-space:pre-line">${esc(e.text)}</div>` : '') + (grLink(e.link) ? `<a class="linkbtn" href="${esc(e.link)}" target="_blank" rel="noopener" style="display:inline-block">Opna í Drive ›</a>` : ''); }
+function grEldri(L, k, t, own) {       // eldri greiningar: lokaðir fellihlutar, spilarinn verður til þegar opnað er. Lykillinn er einkvæmur fyrir hverja greiningu.
+  return L.slice(1).map((e, j) => { const k2 = k + '/' + grK(e.link), op = !!(ui.grFold ||= {})[k2];
+    return `<details class="grpart grold" data-gr="${esc(k2)}" ${op ? 'open' : ''}><summary><span class="sub"><b>${esc(grLbl(e, j + 1, L.length))}</b></span></summary>${op ? grSpil(e, t, own) : ''}</details>`; }).join('');
+}
+function grVideos(x, fold) {           // greiningarmyndbönd æfingar, spiluð beint í appinu. fold: hver lyfta er fellihluti, sú fyrsta opin. Nýjasta greiningin er efst, eldri þar fyrir neðan.
+  const own = ST.athletes.find(a => a.sessions.includes(x))?.id || ST.me;
+  return grMs(x).map((m, i) => { const g = x.gr[m.id], L = grL(g), t = m.ex || 'myndband', k = x.id + '/' + m.id, op = !fold || ((ui.grFold ||= {})[k] ??= i === 0);
+    return `${fold ? `<details class="grpart" data-gr="${esc(k)}" ${op ? 'open' : ''}><summary><b>${esc(m.ex || 'Myndband')}</b></summary>` : `<h4 style="margin:14px 0 6px">${esc(m.ex || 'Myndband')}</h4>`}${!op ? '' : `${L.length > 1 ? `<div class="sub" style="margin-bottom:6px"><b>${esc(grLbl(L[0], 0, L.length))}</b></div>` : ''}${L[0] ? grSpil({ link: L[0].link, text: g.text }, t, own) : g.text ? `<div class="sub" style="margin-top:6px;white-space:pre-line">${esc(g.text)}</div>` : ''}${grEldri(L, k, t, own)}`}${fold ? '</details>' : ''}`; }).join('');
 }
 const grLink = v => /^https:\/\/(drive|docs)\.google\.com\/\S+$/.test(v || '') ? v : '';
 function grBlock(m, gr) {
-  const g = gr?.map?.[m.id] || {};
+  const g = gr?.map?.[m.id] || {}, L = grL(g);
   if (gr?.edit) return `<textarea class="mtext" data-grt="${esc(m.id)}" rows="2" placeholder="Stutt athugasemd (má sleppa)" aria-label="Greining${m.ex ? ' á ' + esc(m.ex) : ''}">${esc(g.text || '')}</textarea>
-    <input class="text" data-grl="${esc(m.id)}" inputmode="url" autocomplete="off" placeholder="Drive-hlekkur á greiningarmyndband" aria-label="Drive-hlekkur á greiningarmyndband${m.ex ? ', ' + esc(m.ex) : ''}" value="${esc(g.link || '')}" style="margin-top:6px;font-size:var(--f6)">`;
-  if (!g.text && !g.link) return '';
-  return `<div class="note coach" style="margin-top:6px"><b>Greining þjálfara</b>${g.text ? '<br>' + esc(g.text) : ''}${grLink(g.link) ? `<br><a href="${esc(g.link)}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Horfa á greiningu ›</a>` : ''}</div>`;
+    <input class="text" data-grl="${esc(m.id)}" inputmode="url" autocomplete="off" placeholder="Drive-hlekkur á greiningarmyndband" aria-label="Drive-hlekkur á greiningarmyndband${m.ex ? ', ' + esc(m.ex) : ''}" value="${esc(L[0]?.link || '')}" style="margin-top:6px;font-size:var(--f6)">
+    ${L.length ? `<div class="sub" style="margin-top:6px">Nýr hlekkur bætist við sem nýjasta greining. Eldri greiningar haldast.</div>${L.map((e, i) => `<div class="row between" style="gap:8px;margin-top:6px"><span class="sub">${esc(grLbl(e, i, L.length))}</span><button class="btn small" style="min-height:44px" data-act="grdel" data-aid="${esc(gr.aid || '')}" data-sid="${esc(gr.sid || '')}" data-mid="${esc(m.id)}" data-k="${esc(grK(e.link))}" aria-label="Fjarlægja ${esc(grLbl(e, i, L.length))}${m.ex ? ', ' + esc(m.ex) : ''}">Fjarlægja</button></div>`).join('')}` : ''}`;
+  if (!g.text && !L.length) return '';
+  if (L.length > 1 && gr.sid) return `<div class="note coach" style="margin-top:6px"><b>Greining þjálfara</b>${g.text ? '<br>' + esc(g.text) : ''}${L.map((e, i) => { const k = gr.sid + '/' + m.id + '/b/' + grK(e.link), op = !!(ui.grFold ||= {})[k];
+    return `<details class="grpart grold" data-gr="${esc(k)}" ${op ? 'open' : ''}><summary><span><b>${esc(grLbl(e, i, L.length))}</b></span></summary>${op ? grSpil(e, m.ex || 'myndband', ST.me) : ''}</details>`; }).join('')}</div>`;
+  return `<div class="note coach" style="margin-top:6px"><b>Greining þjálfara</b>${g.text ? '<br>' + esc(g.text) : ''}${grLink(L[0]?.link) ? `<br><a href="${esc(L[0].link)}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Horfa á greiningu ›</a>` : ''}</div>`;
 }
 function mediaGrid(media, removable, sid, delAct = 'delmedia', gr = null) {   // sid: lokin æfing í dagbók, þar má enn breyta textanum
   if (!media?.length) return '';
@@ -1481,7 +1513,7 @@ function logRow(s) {
       <span class="lgarrow" aria-hidden="true">›</span></summary>
     <div class="lgbody">${s.auto ? '<div class="note">Þú gleymdir að ljúka þessari æfingu, svo appið skráði hana eins og hún stóð. Farðu yfir hana og breyttu ef eitthvað er rangt.</div>' : ''}${ed ? sesEditForm(ed) : `<table class="plan"><tr><td>Samkvæmt prógrammi</td><td>${esc(s.plan || '')}</td></tr>
       ${sesF(s).filter(([k]) => s.res?.[k] != null && s.res[k] !== '').map(f => { const [k, l, u] = f; return `<tr><td>${esc(l)}</td><td>${esc(cfTm(f) ? s.res[k] : fmt(s.res[k]) + (k === 'rpe' ? '/10' : u ? ' ' + u : ''))}</td></tr>`; }).join('')}</table>
-      ${mediaGrid(s.media, false, s.id, undefined, { map: s.gr })}
+      ${mediaGrid(s.media, false, s.id, undefined, { map: s.gr, sid: s.id })}
       ${hrSes(cur(), s)}
       ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
       ${s.coach ? `<div class="note coach"><b>Þjálfari:</b> ${esc(s.coach.text)}</div>` : ''}
@@ -1507,7 +1539,7 @@ function logRow(s) {
     <div class="lgbody">${s.auto ? '<div class="note">Þú gleymdir að ljúka þessari æfingu, svo appið skráði hana eins og hún stóð. Farðu yfir hana og breyttu ef eitthvað er rangt.</div>' : ''}
       ${ed ? sesEditForm(ed) : `${n || s.bw != null || s.taeki ? `<table class="plan">${bwRow(s)}${ssRows(s.entries, esCell)}</table>` : ''}
       ${uppList(s, !acting())}
-      ${mediaGrid(s.media, false, s.id, undefined, { map: s.gr })}
+      ${mediaGrid(s.media, false, s.id, undefined, { map: s.gr, sid: s.id })}
       ${hrSes(cur(), s)}
       ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
       ${s.coach ? `<div class="note coach"><b>Þjálfari:</b> ${esc(s.coach.text)}</div>` : ''}
@@ -2458,7 +2490,7 @@ function coachCard() {
   return fbNew().slice(0, 3).map(s =>
     `<div class="card fb"><div class="row between"><b>${grHas(s) ? 'Myndbandsgreining frá þjálfara' : 'Nýtt frá þjálfara'}</b><span class="sub">${dstr(s.coach.date)}</span></div>
       ${grHas(s) && s.coach.text.startsWith(GR_STD) ? '' : `<p>${esc(s.coach.text)}</p>`}${grHas(s) ? (n => ui.grOpen === s.id ? grVideos(s, true) + `<button class="linkbtn" data-act="grtoggle" data-id="${esc(s.id)}" style="display:block;margin:6px 0 10px">Fela myndböndin</button>`
-        : `<button class="btn primary block" data-act="grtoggle" data-id="${esc(s.id)}" style="margin:8px 0 10px">Horfa · ${n} ${n === 1 ? 'myndband' : 'myndbönd'}</button>`)(s.media.filter(m => s.gr[m.id]).length) : ''}
+        : `<button class="btn primary block" data-act="grtoggle" data-id="${esc(s.id)}" style="margin:8px 0 10px">Horfa · ${n} ${n === 1 ? 'myndband' : 'myndbönd'}</button>`)(grMs(s).length) : ''}
       <div class="row between"><button class="linkbtn" data-act="fbopen" data-id="${esc(s.id)}">${esc(s.skipped ? 'Komst ekki á æfingu' : s.title || 'Æfing')} · ${dstr(s.date).replace(/\.$/, '')} ›</button>${acting() ? '' : `<button class="btn small" data-act="fbread" data-id="${esc(s.id)}">${grHas(s) ? 'Búinn að horfa' : 'Lesið'}</button>`}</div></div>`).join('');
 }
 const ntMine = () => { const a = cur(); return (NT?.list || []).filter(n => !n.fjarlaegd && ntHit(n, a.id, a.profile.group, a.profile.elite, a.profile.extra)); };
@@ -2491,7 +2523,7 @@ function ntGvRows(id) {               // þjálfari: áhorf á hvert myndband ti
     return `${esc(ntGrT(g))}: ${k ? `horft á ${top} %${k > 1 ? ` · ${k} sinnum` : ''}` : 'ekkert áhorf skráð'}${af?.stada === 'villa' ? '<br><span class="chg">Spilast ekki í spilara appsins: hlekkurinn er ekki opinn eða skráin yfir 50 MB.</span>' : GAS && !af && Date.now() - new Date(n.stofnad) < 6e5 ? ' · afrit á leiðinni' : ''}`; }).join('<br>');
 }
 const ntGrOpts = a => [...(a?.sessions || [])].filter(x => !x.skipped && !x.cond).sort((p, q) => q.date.localeCompare(p.date) || String(q.id).localeCompare(String(p.id))).slice(0, 12)
-  .flatMap(x => (x.media || []).filter(m => m.kind === 'video' && !/-s$/.test(m.id)).map(m => ({ sid: x.id, mid: m.id, ex: m.ex || 'Myndband', dags: x.date, has: grFile(x.gr?.[m.id]?.link) })));
+  .flatMap(x => (x.media || []).filter(m => m.kind === 'video' && !/-s$/.test(m.id)).map(m => ({ sid: x.id, mid: m.id, ex: m.ex || 'Myndband', dags: x.date, has: grL(x.gr?.[m.id]).length > 0 })));
 const ntGrSave = () => { ntSvSave(); document.querySelectorAll('[data-ntgi]').forEach(r => { const g = (ui.ntGr ||= [])[+r.dataset.ntgi]; if (g) { g.k = r.querySelector('[data-ntgsel]')?.value || ''; g.link = r.querySelector('[data-ntgl]')?.value.trim() || ''; } }); ui.ntTitle = $('#nttitle')?.value || ''; ui.ntText = $('#nttext')?.value || ''; };
 function ntGrForm(one) {              // þjálfari: eitt eða fleiri greiningarmyndbönd, hvert með lyftu og Drive-hlekk
   const O = ntGrOpts(one), L = ui.ntGr || [];
@@ -2761,9 +2793,9 @@ function coachSession(a, x, feed) {
       <span class="sub">${esc((feed ? x.title + ' · ' : '') + (x.cond ? [x.plan, condRes(x.res, condF(x))].filter(Boolean).join(' · ') : x.skipped ? (x.kind ? kindTxt(x.kind) + ' · ' : '') + 'Ástæða: ' + x.reason : x.entries.map(e => e.name).join(' · ') || 'Mynd send'))}${!x.cond && x.rpe != null ? ` · RPE ${x.rpe}` : ''}${x.media?.length ? ` · 📎 ${x.media.length}` : ''}</span></span>
       <span class="sub">${dstr(x.date, true)}</span></summary>
     <table class="plan">${bwRow(x)}${ssRows(x.entries, esCell)}</table>
-    ${grHas(x) ? (n => `<details class="grsee"><summary class="btn small primary">Horfa á greiningu · ${n} ${n === 1 ? 'myndband' : 'myndbönd'}</summary>${grVideos(x)}</details>${ST.cloud ? `<div data-gvs="${esc(a.id + '|' + x.id)}">${gvRows(a.id + '|' + x.id)}</div>` : ''}`)(x.media.filter(m => x.gr[m.id]).length) : ''}
+    ${grHas(x) ? (n => `<details class="grsee"><summary class="btn small primary">Horfa á greiningu · ${n} ${n === 1 ? 'myndband' : 'myndbönd'}</summary>${grVideos(x)}</details>${ST.cloud ? `<div data-gvs="${esc(a.id + '|' + x.id)}">${gvRows(a.id + '|' + x.id)}</div>` : ''}`)(grMs(x).length) : ''}
     ${uppList(x, false)}
-    ${mediaGrid(x.media, false, null, undefined, { map: x.gr, edit: true })}
+    ${mediaGrid(x.media, false, null, undefined, { map: x.gr, edit: true, aid: a.id, sid: x.id })}
     ${x.media?.length ? `<button class="btn small" style="margin-top:8px" data-act="grsave" data-aid="${esc(a.id)}" data-sid="${esc(x.id)}">Vista greiningu</button><div class="sub" style="margin-top:4px">Iðkandinn sér greininguna undir myndbandinu sínu. Hlekkurinn þarf að vera deildur þannig að hann geti opnað hann.</div>` : ''}
     ${x.cond ? `<table class="plan"><tr><td>Samkvæmt prógrammi</td><td>${esc(x.plan || '')}</td></tr><tr><td>Skráð</td><td>${esc(condRes(x.res, condF(x)) || 'Engar tölur')}</td></tr></table>` : ''}
     ${x.skipped ? `<div class="note"><b>${esc(a.name)} komst ekki á æfingu${x.kind ? ' (' + esc(kindTxt(x.kind).toLowerCase()) + ')' : ''}.</b> Ástæða: ${esc(x.reason)}</div>` : ''}
@@ -3427,8 +3459,6 @@ document.addEventListener('click', async ev => {
       if (G.some(q => q.mid === o.mid && q.sid === o.sid)) return toast('Sama lyfta er valin tvisvar');
       G.push({ ...o, drive: d, link: g.link }); }
     const SV = one && !ui.ntSvTo ? ntSvCollect() : []; if (!SV) return;
-    const yfir = G.filter(g => g.has && g.has !== g.drive);
-    if (yfir.length && !confirm(`Greining er þegar á ${yfir.map(ntGrT).join(' og ')}.\n\nSetja nýja myndbandið í staðinn?`)) return;
     if (!confirm(`Senda „${title}“ á ${grp}?${G.length ? `\n\n${G.length === 1 ? '1 greiningarmyndband fylgir' : G.length + ' greiningarmyndbönd fylgja'} og vistast líka sem greining í Dagbók.` : ''}${SV.length ? `\n\n${SV.length === 1 ? '1 svarreitur fylgir' : SV.length + ' svarreitir fylgja'}. Tilkynningin lokast hjá iðkandanum þegar öllu er svarað.` : ''}`)) return;
     const xs = one && ui.ntSes ? one.sessions.find(x => x.id === ui.ntSes) : null; let aef = xs ? { sid: xs.id, ...(xs.cond ? { condId: xs.condId || null, cond: true } : { dayId: xs.dayId || null }), titill: xs.title || 'Æfing', dags: xs.date } : null;
     if (aef && !xs.cond) { const N = ntlNofn(xs), Lf = (ui.ntLyf || ntlDef(xs)).filter(x => N.includes(x)); if (Lf.length) aef.lyftur = N.filter(x => Lf.includes(x)); }   // í röð æfingarinnar
@@ -3437,7 +3467,7 @@ document.addEventListener('click', async ev => {
     try { await sky.addNotice(one ? 'Einn' : grp, title, text, one?.id || null, aef); ui.ntTitle = ui.ntText = ''; ui.ntSes = null; ui.ntLyf = null; ui.ntGr = null; ui.ntSv = null; NT = await sky.notices(); toast('Tilkynning send'); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
     if (G.length) {                    // ein skráning, tveir staðir: sama myndband vistast sem greining á lyftuna
       for (const g of G) { const x = one.sessions.find(q => q.id === g.sid); if (!x) continue;
-        x.gr = { ...(x.gr || {}), [g.mid]: { ...(x.gr?.[g.mid]?.text ? { text: x.gr[g.mid].text } : {}), link: g.link } };
+        grAdd(x, g.mid, g.link);   // bætist við; eldri greining á sama myndbandi helst
         if (!x.coach || x.coach.text.startsWith(GR_STD)) x.coach = { text: GR_NT, date: iso(new Date()) }; else { x.coach.date = iso(new Date()); delete x.coach.read; }
         x.seen = true; }
       persist(); GVS = undefined; if (ST.cloud) { setTimeout(grCopy, 4000); setTimeout(() => { GAS = undefined; loadGas(); }, 9e4); }
@@ -3516,15 +3546,24 @@ document.addEventListener('click', async ev => {
   }
   if (act === 'grsave') {
     const x = athletes().find(a => a.id === t.dataset.aid)?.sessions.find(s => s.id === t.dataset.sid), box = t.closest('details') || document; if (!x) return;
-    const gr = {}; let bad = false;
-    for (const m of x.media || []) { const text = box.querySelector(`[data-grt="${CSS.escape(m.id)}"]`)?.value.trim() || '', raw = box.querySelector(`[data-grl="${CSS.escape(m.id)}"]`)?.value.trim() || '';
-      if (raw && !grLink(raw)) bad = true; if (text || grLink(raw)) gr[m.id] = { ...(text ? { text } : {}), ...(grLink(raw) ? { link: raw } : {}) }; }
-    if (bad) return toast('Hlekkurinn þarf að vera af Google Drive (https://drive.google.com/…)');
-    if (!Object.keys(gr).length && !x.gr) return toast('Skrifaðu greiningu eða límdu inn hlekk fyrst');
-    if (Object.keys(gr).length) x.gr = gr; else delete x.gr;
-    if (x.gr && !x.coach) x.coach = { text: 'Myndbandsgreining er komin. Hún geymist undir Dagbók → Endurgjöf.', date: iso(new Date()) };   // svo iðkandinn fái hana á forsíðuna eins og aðra endurgjöf
-    else if (x.coach && x.gr) { x.coach.date = iso(new Date()); delete x.coach.read; }
+    const fyrir = JSON.stringify(x.gr || null), F = (x.media || []).map(m => [m, box.querySelector(`[data-grt="${CSS.escape(m.id)}"]`)?.value.trim() || '', box.querySelector(`[data-grl="${CSS.escape(m.id)}"]`)?.value.trim() || '']);
+    if (F.some(([, , raw]) => raw && !grLink(raw))) return toast('Hlekkurinn þarf að vera af Google Drive (https://drive.google.com/…)');
+    for (const [m, text, raw] of F) {   // nýr hlekkur bætist við sem nýjasta greining; tómur reitur eyðir engu
+      if (raw) grAdd(x, m.id, raw);
+      const g = x.gr?.[m.id]; if ((g?.text || '') === text) continue;
+      const ny = { ...(g || {}) }; if (text) ny.text = text; else delete ny.text;
+      x.gr = { ...(x.gr || {}) }; if (Object.keys(ny).length) x.gr[m.id] = ny; else delete x.gr[m.id];
+    }
+    if (x.gr && !Object.keys(x.gr).length) delete x.gr;
+    if (JSON.stringify(x.gr || null) === fyrir) return toast(grHas(x) ? 'Ekkert breyttist' : 'Skrifaðu greiningu eða límdu inn hlekk fyrst');
+    if (grHas(x) && !x.coach) x.coach = { text: 'Myndbandsgreining er komin. Hún geymist undir Dagbók → Endurgjöf.', date: iso(new Date()) };   // svo iðkandinn fái hana á forsíðuna eins og aðra endurgjöf
+    else if (x.coach && grHas(x)) { x.coach.date = iso(new Date()); delete x.coach.read; }
     x.seen = true; persist(); toast('Greining vistuð'); render(); if (ST.cloud) setTimeout(grCopy, 4000); return;
+  }
+  if (act === 'grdel') {              // þjálfari fjarlægir staka greiningu. Myndbandið á Drive er ósnert.
+    const x = athletes().find(a => a.id === t.dataset.aid)?.sessions.find(q => q.id === t.dataset.sid), m = x?.media?.find(q => q.id === t.dataset.mid), L = grL(x?.gr?.[m?.id]), i = L.findIndex(e => grK(e.link) === t.dataset.k); if (i < 0) return;
+    if (!confirm(`Fjarlægja þessa greiningu${m.ex ? ' af ' + m.ex : ''}?\n${grLbl(L[i], i, L.length)}\n\nIðkandinn sér hana ekki lengur í appinu. Myndbandið á Drive er ósnert${L.length > 1 ? ' og aðrar greiningar haldast' : ''}.`)) return;
+    grDel(x, m.id, t.dataset.k); x.seen = true; persist(); GVS = undefined; toast('Greining fjarlægð'); return render();
   }
   if (act === 'seen' || act === 'comment') {
     const x = athletes().find(a => a.id === t.dataset.aid)?.sessions.find(s => s.id === t.dataset.sid); if (!x) return;
