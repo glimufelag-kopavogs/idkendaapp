@@ -2975,7 +2975,7 @@ document.addEventListener('click', async ev => {
   if (t.dataset.tab && t.dataset.tab === tab && popHas()) return progPop();
   if (t.dataset.tab) { tab = t.dataset.tab; ui.athlete = null;
     if (tab === 'innsent' && ST.cloud && ui.changes) sky.changes().then(x => { ui.changes = x; render(); }).catch(() => {});   // sækja nýjustu breytingar iðkenda
-    history.replaceState(null, '', '#' + tab); window.scrollTo(0, 0); return render(); }
+    history.replaceState(null, '', '#' + tab); window.scrollTo(0, 0); render(); if (popHas()) progPop(); return; }   // 29.12.2026: listinn opnast strax þegar komið er á flipann úr öðrum flipa
   const d = vDrog(), e = d?.entries[+t.dataset.e], act = t.dataset.act;
   if (act === 'calopen') {             // dagsetningarreitur: opna eða loka dagatalinu undir reitnum (án endurteikningar svo innsláttur haldist)
     ev.preventDefault();
