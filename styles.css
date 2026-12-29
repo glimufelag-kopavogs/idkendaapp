@@ -814,7 +814,8 @@ nav#tabs:empty::before { display: none; }
   nav#tabs .badge { top: 5px; left: calc(50% + 4px); }
   /* Það sem situr rétt ofan við stikuna færist upp um 8 punkta, því hylkið er hærra en gamla stikan. */
   .savebar { bottom: calc(82px + env(safe-area-inset-bottom)); }
-  .openbar { bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .openbar { bottom: calc(80px + env(safe-area-inset-bottom) + var(--poph, 0px)); transition: bottom .16s cubic-bezier(.3,.7,.2,1); }   /* stikan „í gangi“ færist upp fyrir listann þegar hann opnast */
+  @media (prefers-reduced-motion: reduce) { .openbar { transition: none; } }
   #upbar, #nyutg { bottom: calc(84px + env(safe-area-inset-bottom)); }
   #toast { bottom: calc(104px + env(safe-area-inset-bottom)); }
   body:has(#upbar) #toast, body:has(#nyutg) #toast { bottom: calc(158px + env(safe-area-inset-bottom)); }
