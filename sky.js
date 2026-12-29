@@ -355,7 +355,7 @@ async function tidyMedia(st) {
   if (Date.now() - tidied < 6e5) return; tidied = Date.now();
   const c = await client(), ago = t => Date.now() - new Date(t).getTime();
   const cut = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
-  for (const a of THJ(role) ? st.athletes : st.athletes.filter(x => x.id === selfId)) for (const s of a.sessions) for (const m of s.media || []) {
+  for (const a of role === 'thjalfari' ? st.athletes : st.athletes.filter(x => x.id === selfId)) for (const s of a.sessions) for (const m of s.media || []) {   // aðeins A tekur til hjá öðrum: gagnagrunnurinn hafnar B hvort eð er
     try {
       const row = stada.get(m.id), vid = m.kind === 'video' && !/-s$/.test(m.id), text = !vid && (!!s.cond || /-s$/.test(m.id)), paths = pathsOf(a.id, m);
       if (row?.eytt && ago(row.eytt) > 2 * 864e5) continue;
