@@ -2521,7 +2521,8 @@ function ntmForm(n, s, ro) {          // svarhluti gluggans; sami í glugganum o
   const L = ntLyf(n, s);
   if (L.length) return ntmHaus(n) + `<div class="mxlist">${L.map(x => { const st = ntlSt(s, x);
     return `<div class="mxrow gate"><span class="grow"><b>${esc(x)}</b></span>${st === 'ok' ? '<span class="mxok">✓ Komið</span>' : st === 'gl' ? '<span class="sub">Tók ekki upp</span>' : ro ? '<span class="sub chg">Ósvarað</span>'
-      : `<span class="mxval"><label class="btn small primary">Hlaða inn myndbandi${uppInput(s.id, x)}</label><button class="btn small" data-act="mxno" data-id="${esc(s.id)}" data-ex="${esc(x)}">Tók ekki upp</button></span>`}</div>`; }).join('')}</div>`;
+      : `<span class="mxval"><label class="btn small primary">Hlaða inn myndbandi${uppInput(s.id, x)}</label><button class="btn small" data-act="mxno" data-id="${esc(s.id)}" data-ex="${esc(x)}">Tók ekki upp</button></span>`}</div>`; }).join('')}</div>` +
+    (!ro && L.every(x => ntlSt(s, x)) ? `<button class="btn primary block" style="margin-top:14px" data-act="ntread" data-id="${esc(n.id)}">Lesið</button>` : '');   // 29.12.2026: öllum lyftum þegar svarað (myndband var til fyrir): annars er enginn hnappur og appið opnast ekki
   const V = ntmVott(s).filter(f => s.res?.[f[0]] == null || s.res[f[0]] === '' || ui.ntmW === n.id);
   return ntmHaus(n) + (V.length ? `<div class="quick" style="grid-template-columns:repeat(${V.length}, 1fr)">${V.map(f => `<label><span class="sub">${esc(f[1])}</span><input class="text" inputmode="decimal" data-ntw="${esc(f[0])}" data-sid="${esc(s.id)}" data-nt="${esc(n.id)}" value="${esc(fmt(s.res?.[f[0]]))}" placeholder="W" aria-label="${esc(f[1])}"${ro ? ' disabled' : ''}></label>`).join('')}</div>
       <div class="sub">Sláðu vöttin inn ef þú manst þau. Þau vistast strax.</div>` : '') + `
