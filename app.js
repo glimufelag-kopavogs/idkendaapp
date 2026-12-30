@@ -405,7 +405,7 @@ function viewProgram() {
   const p = L.some(x => x[0] === ui.prog) ? ui.prog : L[0]?.[0], ax = AX.find(x => 'auka:' + x.id === p);
   const body = !p ? '<div class="card"><h2>Ekkert prógram í gangi</h2><div class="sub">Þjálfarinn hefur ekki kveikt á prógrömmum fyrir hópinn þinn.</div></div>' : ax ? viewAux(ax) : p === 'safn' ? viewSafn() : p === 'teygjur' ? viewTeygjur(TG) : p === 'glima' ? viewBjj() : p === 'conditioning' ? viewCond() + hrCard(cur()) : viewToday();
   const PH = fid('lyftingar') && S.plan?.weeks?.length ? pauseOf(S.plan) : null;   // hlé á lyftingum sést líka þegar annað prógram er valið (ósk Eiðs 18.12.2026)
-  const pop = popOn() && L.length > 1; (ui.pops ||= {}).program = { L, p };
+  const pop = L.length > 1; (ui.pops ||= {}).program = { L, p };   // 30.12.2026: í tölvu er valið í hliðarstikunni (navsub), í síma í listanum yfir flipastikunni
   return (pop ? `<h2 class="progcur" data-v="${esc(p)}">${progIc(p)}<span>${esc(L.find(x => x[0] === p)[1])}</span></h2>` : '') + `<div class="seg progseg${L.length > 3 ? ' n' + L.length : ''}" role="group" aria-label="Velja prógram"${pop ? ' hidden' : ''}>${L.map(([id, l]) => `<button data-act="prog" data-v="${esc(id)}" aria-pressed="${id === p}">${esc(l)}</button>`).join('')}</div>` + (PH && p !== 'lyftingar' ? `<div class="note" style="margin:0 0 14px">${PH.opid ? `<b>${hleTxt(PH)}</b>` : `<b>Lyftingar í hléi</b> til og með ${longDate(PH.until)}.${PH.note ? ' ' + esc(PH.note) : ''}`}</div>` : '') + body;
 }
 // ---------- Prógramasafn (23.12.2026): Sika- og David Grey-prógrömm sem iðkendur í almennum hópum hlaða sjálfir inn ----------
@@ -3207,7 +3207,7 @@ function render() {
   if (coach && ST.cloud && !isB() && ui.changes === undefined) { ui.changes = null; sky.changes().then(x => { ui.changes = x; if (S.mode === 'coach') render(); }).catch(() => { ui.changes = []; }); }
   const badge = coach ? unseenCount() + (ui.changes || []).filter(c => c.nytt).length + hleNy().length + svNyN() : 0;
   $('#tabs').innerHTML = tabs.map(([id, label, icon]) =>
-    `<button ${id === 'skipta' ? 'data-act="mode"' : id === 'haetta' ? 'data-act="actstop"' : `data-tab="${id}"`} ${id === tab ? 'aria-current="page"' + (popHas(id) ? ' aria-haspopup="true" aria-expanded="false"' : '') : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>${label}${id === 'innsent' && badge ? `<i class="badge">${badge}</i>` : ''}</button>`).join('');
+    `<button ${id === 'skipta' ? 'data-act="mode"' : id === 'haetta' ? 'data-act="actstop"' : `data-tab="${id}"`} ${id === tab ? 'aria-current="page"' + (popHas(id) ? ' aria-haspopup="true" aria-expanded="false"' : '') : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>${label}${id === 'innsent' && badge ? `<i class="badge">${badge}</i>` : ''}</button>${id === 'program' && id === tab && !coach && (ui.pops?.program?.L.length || 0) > 1 ? `<div class="navsub" role="group" aria-label="Velja prógram">${ui.pops.program.L.map(([v, l]) => `<button data-act="prog" data-v="${esc(v)}" aria-pressed="${v === ui.pops.program.p}">${progIc(v)}<span>${esc(l)}</span></button>`).join('')}</div>` : ''}`).join('');
   glRestore(); kortLoad(); hydrateMedia(); hydrateGr(); mxTick(); if (coach) { loadGvs(); loadGas(); } loadGmr(); document.querySelectorAll('[data-gms]').forEach(el => loadGms(el.dataset.gms));
 }
 
@@ -3874,7 +3874,8 @@ document.addEventListener('click', async ev => {
   if (act === 'tgtick' || act === 'tgall') { const p = auxOf().find(x => x.id === t.dataset.id); if (!p) return; const d = auxDraft(p), all = act === 'tgall', L = all ? p.items : [p.items[+t.dataset.i]], on = all ? !p.items.every(it => tgOk(d, it)) : !tgOk(d, L[0]);
     L.forEach(it => { (d.v[it.name] ||= {}).ok = on; }); auxStore(); if (all) return render(); t.setAttribute('aria-pressed', on); return; }
   if (act === 'teygj') { ui.teygj = t.dataset.id; return render(); }
-  if (act === 'prog') { progPopClose(); if (ui.prog === 'glima' && t.dataset.v !== 'glima') glSave({ on: 0 }); ui.prog = t.dataset.v; window.scrollTo(0, 0); render(); glSave(); return; }
+  if (act === 'prog') { progPopClose(); if (ui.prog === 'glima' && t.dataset.v !== 'glima') glSave({ on: 0 }); ui.prog = t.dataset.v; window.scrollTo(0, 0); render(); glSave(); if (!popOn()) { const h = $('.progcur'); if (h && h.getBoundingClientRect().top > window.innerHeight * .4) h.scrollIntoView({ block: 'start' }); }   // tölvuútlit: beint að prógramminu ef tilkynningar ýta því niður
+    return; }
   if (act === 'setownbjj' || act === 'delownbjj') {
     const id = t.dataset.id, who = ST.athletes.find(x => x.id === id), src = act === 'setownbjj' ? LOCAL.bjjExtra.find(x => x.id === document.querySelector(`[data-impbjj="${id}"]`).value) : null;
     if (act === 'setownbjj' && !src) return toast('Veldu prógram fyrst');

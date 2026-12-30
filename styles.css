@@ -778,12 +778,16 @@ nav#tabs:empty::before { display: none; }
   body:has(nav#tabs:empty) :is(#toast, .openbar) { left: 50%; }
   body:has(nav#tabs:empty) #mini { left: calc(50% - 280px); width: 560px; }
   body:has(nav#tabs:empty) :is(#upbar, #nyutg) { left: calc(50% - 264px); width: 528px; }
-  /* Prógramvalið (30.12.2026): í tölvu er pláss fyrir öll prógrömmin í einni röð, svo valið brotnar ekki í hálftómar línur. */
-  .progseg[class*=" n"] { display: flex; border-radius: 999px; }
-  .progseg[class*=" n"] button { flex: 1 1 auto; min-width: 0; padding: 0 8px; font-size: var(--f5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* Níu eða fleiri komast ekki í eina röð: þá tvær jafnar raðir. */
-  .progseg:is(.n9, .n10, .n11, .n12) { display: grid; grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); border-radius: 25px; }
-  .progseg:is(.n11, .n12) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  /* Prógramvalið (30.12.2026): í tölvu er það í hliðarstikunni, undir „Prógröm“, og sést alltaf án þess að skruna. Heiti valda prógrammsins stendur efst í efninu. */
+  nav#tabs .navsub { display: flex; flex-direction: column; gap: 2px; margin: 0 0 8px; }
+  nav#tabs .navsub button { min-height: 44px; padding: 0 14px 0 28px; gap: 12px; color: var(--ink-2); font-weight: 600; background: none; }
+  nav#tabs .navsub button svg { width: 20px; height: 20px; }
+  nav#tabs .navsub button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  nav#tabs .navsub button[aria-pressed="true"] { color: var(--ink); font-weight: 800; }
+  nav#tabs .navsub button[data-v="conditioning"][aria-pressed="true"] { color: var(--cond); } nav#tabs .navsub button[data-v="glima"][aria-pressed="true"] { color: var(--bjj); }
+  .progcur { scroll-margin-top: 64px; }
+  /* Val á lyftingadögum: tveir dálkar í stað langrar súlu. */
+  .lpform { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; } .lpform > :not(.ltrow) { grid-column: 1 / -1; }
 }
 /* Mús (25.12.2026): það sem hægt er að smella á dofnar örlítið undir bendlinum. Aðeins þar sem mús er til staðar. */
 @media (hover: hover) and (pointer: fine) {
@@ -832,6 +836,7 @@ nav#tabs:empty::before { display: none; }
 /* Listi upp úr flipastikunni (28.12.2026): í síma er röðin efst falin, efst stendur heiti þess sem er valið og listinn opnast ofan við flipastikuna
    þegar ýtt er á flipann sem maður er á. Lítil ör á flipanum sýnir að þar er listi. */
 .progseg[hidden] { display: none; }
+.navsub { display: none; }   /* aðeins í tölvuútliti (1000 punktar og breiðara) */
 .progcur { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 0; color: var(--ink); font-size: var(--f6); font-weight: 800; }
 .progcur svg, #progpop svg { flex: none; width: 20px; height: 20px; }
 nav#tabs button, #progpop button { touch-action: manipulation; }
