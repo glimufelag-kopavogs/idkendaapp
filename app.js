@@ -2198,6 +2198,7 @@ function bjjSession(x, open, day) {
   const li = a => a.map(k => `<li>${esc(k)}</li>`).join('');
   return `<details class="${day ? 'card bjj daycard' : 'ex bjj'}" ${open ? 'open' : ''}>
     ${day ? `<summary class="row between"><span class="grow"><h2>${esc(sProg(x, day))}</h2><b class="dayname">${esc(x.title)}</b><span class="sub">${esc(daySub(x))}</span></span><span class="tag done" data-donetag ${bjjSet?.has(sCode(x)) ? '' : 'hidden'}>✓ Kláruð</span></summary>` : `<summary class="row between"><span class="grow"><h3>${esc(x.title)}</h3><span class="sub">${esc(x.label)}</span></span><span class="tag pr" data-donetag ${bjjSet?.has(sCode(x)) ? '' : 'hidden'}>Kláruð</span><span class="tag ${x.tag ? '' : x.prog === 'k' ? 'kg' : 'bf'}">${x.tag ? esc(x.tag) : x.prog === 'k' ? 'K Guard' : 'Butterfly'}</span></summary>`}
+    ${day === S.bjj && kortTil() && /^K Guard/.test(x.label) ? KORT_BTN : ''}
     ${x.focus ? `<p>${esc(x.focus)}</p>` : ''}
     ${x.watch.length ? `<div class="note"><b>${x.lite ? 'Horfa á fyrir æfinguna' : 'Horfa á fyrir lotuna'}</b><ul class="watch">${x.watch.map(v => `<li><a href="${esc(v.url)}"${gmA(v)} target="_blank" rel="noopener">${v.k ? esc(v.k) + ' · ' : ''}${esc(v.title)}</a>${bjjSet ? `<button class="chip seen" data-act="bjjtick" data-code="${esc(vCode(v))}" aria-pressed="${bjjSet.has(vCode(v))}">${bjjSet.has(vCode(v)) ? '✓ Horft' : 'Búinn að horfa'}</button>` : ''}</li>`).join('')}</ul></div>` : ''}
     ${x.warm ? `<h4>Upphitun</h4><p>${esc(x.warm)}</p>` : ''}
@@ -2317,7 +2318,8 @@ function glSteps(B, today) {
     <div class="fzin">${st.focus ? `<p class="cap">${esc(st.focus)}</p>` : ''}
     ${tick && st.goal ? `<div class="note row between"><span class="grow"><b>Viðmið:</b> ${esc(st.goal)}</span><button class="check tick" data-act="bjjtick" data-code="${esc('t|' + st.code)}" aria-pressed="${bjjSet.has('t|' + st.code)}" aria-label="${esc('Viðmið ' + st.code + ' náð')}">✓</button></div>` : ''}
     ${dated(L)}</div></details>`;
-  const card = (title, list, tick) => { const nd = ([, L]) => L.find(x => x.date >= today)?.date || '9', now = list.filter(e => nd(e) !== '9').sort((a, b) => nd(a).localeCompare(nd(b)))[0]; return `<div class="card bjj steps"><div class="row between"><h2>${esc(title)}</h2><span class="tag">${list.length} þrep</span></div>${list.map((e, i) => line(e[0], e[1], e === now, tick, i)).join('')}</div>`; };
+  const kortOn = t => B === S.bjj && kortTil() && /^K Guard/i.test(t);
+  const card = (title, list, tick) => { const nd = ([, L]) => L.find(x => x.date >= today)?.date || '9', now = list.filter(e => nd(e) !== '9').sort((a, b) => nd(a).localeCompare(nd(b)))[0]; return `<div class="card bjj steps"><div class="row between"><h2>${esc(title)}</h2><span class="tag">${list.length} þrep</span></div>${kortOn(title) ? KORT_BTN : ''}${list.map((e, i) => line(e[0], e[1], e === now, tick, i)).join('')}</div>`; };
   const G = {}; St.forEach(st => (G[st.code.replace(/[\s\d]+$/, '')] ||= []).push([st, inSt(st)]));
   const own = Object.entries(G), parts = String(B.title).split(' + '), name = i => own.length === 1 ? B.title : parts.length === own.length ? parts[i] : own[i][0];
   // Æfingar sem fylgja þrepum hópsins (jólaæfingar í sérprógrammi): heiti þrepanna sótt í prógramm hópsins. Viðmiðin eru merkt þar.
@@ -2332,6 +2334,15 @@ function glSteps(B, today) {
   return (P.length > 1 ? `<div class="chips" role="group" aria-label="Velja prógramm">${P.map(e => `<button class="chip" data-act="gltp" data-v="${esc(e[0])}" aria-pressed="${e[0] === at}">${esc(e[0])}</button>`).join('')}</div>` : '')
     + P.map(e => `<div data-tp="${esc(e[0])}" ${e[0] === at ? '' : 'hidden'}>${e[1]}</div>`).join('');
 }
+// Tengslakort K guard og matrix (30.12.2026): fylgir hópprógramminu „K Guard & Matrix + …“. Flipinn „Kort“ og hnappurinn „Tengslakort“ í K Guard-hlutanum opna sama kortið (kort.html í ramma).
+// Þeir sem sjá sérprógram í stað hópprógrammsins sjá hvorki flipann né hnappinn.
+const kortTil = () => /K Guard/i.test(S.bjj?.title || '') && !(o => o && (o.only || ui.bjj !== 'hopur'))(cur().bjjOwn);
+const KORT_BTN = '<button class="btn small block" style="min-height:44px;margin:8px 0" data-act="glsyn" data-v="kort">Tengslakort</button>';
+// Ramminn utan um tengslakortið fær hæð efnisins, svo ekki komi tvöfalt skrun. Kortið er á sömu slóð og appið, svo hæðin er lesin beint.
+function kortFit() { document.querySelectorAll('iframe[data-kort]').forEach(f => {
+  const fit = () => { try { const d = f.contentDocument; if (d?.body && f.offsetParent) f.style.height = Math.max(200, d.documentElement.scrollHeight) + 'px'; } catch (e) {} };
+  if (!f.dataset.buid) { f.dataset.buid = '1'; f.addEventListener('load', () => { fit(); try { new ResizeObserver(fit).observe(f.contentDocument.body); } catch (e) {} }); }
+  fit(); }); }
 // Gömul prógrömm (ósk Eiðs 17.12.2026): liggja í S.bjj.gomul, ódagsett, og allir sjá þau. Hvert um sig heldur eigin hökum undir eigin id.
 const glOlds = () => S.bjj?.gomul || [];
 const glOldB = t => t.closest?.('[data-old]') && glOlds().find(x => x.id === t.closest('[data-old]').dataset.old);
@@ -2351,9 +2362,10 @@ function viewBjj() {
   const own = cur().bjjOwn, showOwn = own && (own.only || ui.bjj !== 'hopur');
   const pick = own && !own.only ? `<div class="chips" role="group" aria-label="Velja glímuprógram"><button class="chip" data-act="bjjtab" data-v="mitt" aria-pressed="${showOwn}">Mitt prógram</button><button class="chip" data-act="bjjtab" data-v="hopur" aria-pressed="${!showOwn}">Hópurinn</button></div>` : '';
   // Sömu þrír flipar hjá öllum sem eru með glímuflipann (ósk Eiðs 17.12.2026): Dagatal, Þrepin og Gömul. Flipi án efnis segir frá því.
-  const seg3 = on => `<div class="seg logseg" role="group" aria-label="Velja sýn">${glBtn('dagatal', 'Dagatal', on === 'dagatal')}${glBtn('threp', 'Þrepin', on === 'threp')}${glBtn('gomul', 'Gömul', on === 'gomul')}</div>`;
+  const seg3 = on => `<div class="seg logseg" role="group" aria-label="Velja sýn">${glBtn('dagatal', 'Dagatal', on === 'dagatal')}${glBtn('threp', 'Þrepin', on === 'threp')}${glBtn('gomul', 'Gömul', on === 'gomul')}${kortTil() ? glBtn('kort', 'Kort', on === 'kort') : ''}</div>`;
   const tom = (h, t) => `<div class="card"><h2>${h}</h2><div class="sub">${t}</div></div>`;
   if (ui.glSyn === 'gomul') return viewBjjOld(head('Glíma', 'Gömul prógrömm') + pick + seg3('gomul'));
+  if (ui.glSyn === 'kort' && kortTil()) return head('Glíma', 'Tengslakort K guard og matrix') + pick + seg3('kort') + '<div class="card bjj" style="padding:0;overflow:hidden"><iframe data-kort src="kort.html" title="Tengslakort K guard og matrix" style="display:block;width:100%;height:70vh;border:0"></iframe></div>';
   if (showOwn && own.kind !== 'dated') {   // ódagsett sérprógram: æfingarnar eru undir Þrepin
     if (ui.glSyn === 'dagatal' && ui.glValid) return head('Glíma', esc(own.title || '')) + pick + seg3('dagatal') + tom('Ekkert dagatal', 'Þetta prógramm er ekki sett á daga. Æfingarnar eru undir „Þrepin“.');
     return own.kind === 'steps' ? viewBjjSteps(own, pick + seg3('threp')) : viewBjjOwn(own, pick + seg3('threp')); }
@@ -3178,7 +3190,7 @@ function render() {
   const badge = coach ? unseenCount() + (ui.changes || []).filter(c => c.nytt).length + hleNy().length + svNyN() : 0;
   $('#tabs').innerHTML = tabs.map(([id, label, icon]) =>
     `<button ${id === 'skipta' ? 'data-act="mode"' : id === 'haetta' ? 'data-act="actstop"' : `data-tab="${id}"`} ${id === tab ? 'aria-current="page"' + (popHas(id) ? ' aria-haspopup="true" aria-expanded="false"' : '') : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>${label}${id === 'innsent' && badge ? `<i class="badge">${badge}</i>` : ''}</button>`).join('');
-  glRestore(); hydrateMedia(); hydrateGr(); mxTick(); if (coach) { loadGvs(); loadGas(); } loadGmr(); document.querySelectorAll('[data-gms]').forEach(el => loadGms(el.dataset.gms));
+  glRestore(); kortFit(); hydrateMedia(); hydrateGr(); mxTick(); if (coach) { loadGvs(); loadGas(); } loadGmr(); document.querySelectorAll('[data-gms]').forEach(el => loadGms(el.dataset.gms));
 }
 
 
@@ -3838,7 +3850,7 @@ document.addEventListener('click', async ev => {
     glSave(); return;
   }
   if (act === 'glold') { ui.glOld = t.dataset.v; render(); glSave(); return; }
-  if (act === 'glsyn') { ui.glSyn = t.dataset.v; ui.glValid = true; render(); glSave(); return; }
+  if (act === 'glsyn') { ui.glSyn = t.dataset.v; ui.glValid = true; render(); if (ui.glSyn === 'kort') window.scrollTo(0, 0); glSave(); return; }
   if (act === 'glall') { ui.glAll = true; return render(); }
   if (act === 'tgtick' || act === 'tgall') { const p = auxOf().find(x => x.id === t.dataset.id); if (!p) return; const d = auxDraft(p), all = act === 'tgall', L = all ? p.items : [p.items[+t.dataset.i]], on = all ? !p.items.every(it => tgOk(d, it)) : !tgOk(d, L[0]);
     L.forEach(it => { (d.v[it.name] ||= {}).ok = on; }); auxStore(); if (all) return render(); t.setAttribute('aria-pressed', on); return; }
