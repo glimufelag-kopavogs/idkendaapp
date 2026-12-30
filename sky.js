@@ -122,8 +122,13 @@ export async function pushSave(sub) { const c = await client(); await c.from('pu
 export async function pushRemove(endpoint) { ok(await (await client()).from('push_askrift').delete().eq('endpoint', endpoint)); }
 export async function pushTest() { const r = await (await client()).functions.invoke('senda-aminningar', { body: { profa: true } }); if (r.error) throw r.error; return r.data; }
 // Lyftingadagar sem þjálfari setur á viku (30.12.2026). Taflan ekki til enn: engir dagar. „Tekið af“ er lína með dagar = null, engu er eytt.
-export async function liftDays() { const c = await client(), fra = new Date(Date.now() - 8 * 864e5).toISOString().slice(0, 10); return c.from('lyftidagar_thjalfara').select('idkandi_id,vika,dagar').gte('vika', fra).then(r => r.error ? [] : r.data || [], () => []); }
-export async function setLiftDays(ids, vika, dagar) { return ok(await (await client()).from('lyftidagar_thjalfara').upsert(ids.map(id => ({ idkandi_id: id, vika, dagar, sett: new Date().toISOString() })), { onConflict: 'idkandi_id,vika' })); }
+export async function liftDays() { const c = await client(), fra = new Date(Date.now() - 8 * 864e5).toISOString().slice(0, 10), q = cols => c.from('lyftidagar_thjalfara').select(cols).gte('vika', fra);
+  const r = await q('idkandi_id,vika,dagar,lokad').then(x => x, () => ({ error: true })); if (!r.error) return r.data || [];
+  return q('idkandi_id,vika,dagar').then(x => x.error ? [] : x.data || [], () => []); }   // dálkurinn lokad ekki til enn: aðeins dagar
+export async function setLiftDays(ids, vika, dagar, lokad) { return ok(await (await client()).from('lyftidagar_thjalfara').upsert(ids.map(id => ({ idkandi_id: id, vika, dagar, ...(lokad === undefined ? {} : { lokad }), sett: new Date().toISOString() })), { onConflict: 'idkandi_id,vika' })); }
+// Dagar iðkandans sjálfs (30.12.2026): idkendur.lyftidagar = { naest, vikur }. Dálkurinn ekki til enn: ekkert. Iðkandi sér sína röð, þjálfari allar.
+export async function liftPlans() { const c = await client(); return c.from('idkendur').select('id,lyftidagar').not('lyftidagar', 'is', null).then(r => r.error ? {} : Object.fromEntries((r.data || []).map(x => [x.id, x.lyftidagar || {}])), () => ({})); }
+export async function setLiftPlan(id, v, lt) { return ok(await (await client()).from('idkendur').update({ lyftidagar: v && Object.keys(v).length ? v : null, ...(lt ? { lyftitimar: lt } : {}) }).eq('id', id)); }
 export async function liftChanges() { return ok(await (await client()).rpc('lyftitimar_breytingar')) || []; }   // þjálfari: breytingar iðkenda á lyftingatímum
 export async function liftSeen(nr) { ok(await (await client()).rpc('lyftitimar_skodad', { p_nr: nr })); }
 export async function scoreboard(group, as) { return ok(await (await client()).rpc('stigatafla', { p_hopur: group, ...(as ? { p_sem: as } : {}) })); }   // stigatafla hóps: samtölur hvers og eins, engar æfingar

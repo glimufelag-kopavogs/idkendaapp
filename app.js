@@ -1654,7 +1654,6 @@ const fid = k => { const G = myGroups(); return G.length ? G.some(g => fidOn(g, 
 const ALM = { g: { 0: '16:30', 1: '18:00', 2: '16:30', 3: '18:00', 4: '16:30', 5: '13:00' }, c: [0, 2, 4], ct: '18:30' };
 const SERSTOK = [['2026-12-14', '2027-01-03', 'Hátíðardagskráin', '14. des. – 3. jan.']];
 const ltLocked = (d = iso(new Date())) => SERSTOK.find(([a, b]) => d >= a && d <= b) || null;
-const ltDays = () => fid('lyftingatimar') && !ltLocked() ? Object.keys(cur().liftTimes?.d || {}).map(Number).sort() : [];
 const fidP = (p, k) => { const G = myGroups(p); return G.length ? G.some(g => fidOn(g, k)) : !FID_SER.includes(k) && k !== 'stigatafla'; };
 // Lyftingadagar vikunnar (30.12.2026). Röðin: dagar sem þjálfari setti á vikuna, svo föstu dagar iðkandans. Vikan í Dagbók og áminningarnar nota sama fallið.
 // Dagarnir eru aldrei fleiri en æfingarnar í planinu þá viku (plan með upphafsdag). Plan án upphafsdags: appið veit ekki hvaða vika er í gangi og föstu dagarnir standa.
@@ -1663,56 +1662,91 @@ const loadLD = () => { if (LD === undefined) LD = null; (sky.liftDays ? sky.lift
 const plWk = (P, m) => P?.start && P.weeks ? P.weeks[Math.round((m - monOf(P.start)) / 6048e5)] || null : null;
 const wkLocked = m => [0, 1, 2, 3, 4, 5, 6].some(i => ltLocked(iso(addDays(m, i))));
 const ldRow = (id, m) => (LD || []).find(q => q.idkandi_id === id && q.vika === iso(m));
+// Dagar iðkandans sjálfs (30.12.2026, liðir A og B): LP[id] = { naest: { fra, d, sett }, vikur: { mánudagur: { d, valid } } }, úr idkendur.lyftidagar.
+// naest: breyting á föstum dögum sem gildir frá degi; fram að því gilda föstu dagarnir í liftTimes. vikur: dagar valdir fyrir staka viku (niðurtröppun, mótsvika).
+let LP;   // undefined: ósótt · null: í sókn · { idkandi_id: { naest, vikur } }
+const loadLP = () => { if (LP === undefined) LP = null; (sky.liftPlans ? sky.liftPlans() : Promise.resolve({})).then(x => { const same = JSON.stringify(x) === JSON.stringify(LP); LP = x || {}; if (!same && !writing()) render(); }).catch(() => { LP = LP || {}; }); };
+const lpOf = a => LP?.[a.id] || {};
+let LPSEND;   // aðeins í prófun á tölvu: staðgengill fyrir vistun
+const lpSet = (a, v, lt) => { LP = { ...(LP || {}), [a.id]: v }; return LPSEND ? LPSEND(a.id, v, lt) : sky.setLiftPlan ? sky.setLiftPlan(a.id, v, lt) : Promise.resolve(); };   // lt: föstu dagarnir fylgja í sömu vistun þegar þeir breytast um leið
+const ltPend = (a, d = iso(new Date())) => { const n = lpOf(a).naest; return n?.d && /^\d{4}-\d\d-\d\d$/.test(n.fra || '') && n.fra > d ? n : null; };   // breyting sem bíður
+const ltNow = (a, d = iso(new Date())) => { const n = lpOf(a).naest; return n?.d && /^\d{4}-\d\d-\d\d$/.test(n.fra || '') && n.fra <= d ? n.d : a.liftTimes?.d || {}; };   // föstu dagarnir sem gilda daginn d
+const TEG = { nidurtroppun: 'Niðurtröppun', motsvika: 'Mótsvika' };
 function ldCoach(a, m) {             // dagar frá þjálfara: úr appinu, annars „dagar“ á vikunni í plani iðkandans
   const r = ldRow(a.id, m)?.dagar; if (r && Object.keys(r).length) return r;
   const a0 = iso(m), a1 = iso(addDays(m, 7)), J = (plWk(a.plan, m)?.dagar || []).filter(q => q?.dags >= a0 && q.dags < a1 && /^\d\d:\d\d$/.test(q.kl || ''));
   return J.length ? Object.fromEntries(J.map(q => [Math.round((new Date(q.dags + 'T12:00') - m) / 864e5), q.kl])) : null;
 }
-function ltWeek(a, m) {              // → { d: { vikudagur: klukka }, hver: 'thjalfari' | 'fastir' | null, n: æfingar í planinu, alls: fastir dagar, dags: plan með upphafsdag }
-  const dags = !!a.plan?.start, n = Math.min(7, plWk(a.plan, m)?.days?.length || 0), co = ldCoach(a, m);
-  if (co) return { d: co, hver: 'thjalfari', n, dags };
-  const f = fidP(a.profile, 'lyftingatimar') && !wkLocked(m) ? a.liftTimes?.d || {} : {}, K = Object.keys(f).map(Number).sort((x, y) => x - y);
-  if (K.length) return { d: Object.fromEntries((dags ? K.slice(0, n) : K).map(i => [i, f[i]])), hver: 'fastir', n, alls: K.length, dags };
-  return { d: Object.fromEntries((WK_L[n] || (n ? [0, 1, 2, 3, 4, 5, 6] : [])).map(i => [i, ''])), hver: null, n, dags };
+function ldLok(a, m) {               // lokaðir dagar vikunnar: { vikudagur: skýring }. Úr appinu og úr „lokad“ á vikunni í planinu
+  const out = { ...(ldRow(a.id, m)?.lokad || {}) }, a0 = iso(m), a1 = iso(addDays(m, 7));
+  (plWk(a.plan, m)?.lokad || []).forEach(q => { if (q?.dags >= a0 && q.dags < a1) { const i = Math.round((new Date(q.dags + 'T12:00') - m) / 864e5); if (!(i in out)) out[i] = q.af || ''; } });
+  return out;
+}
+function ltWeek(a, m) {              // → { d: { vikudagur: klukka }, hver: 'thjalfari' | 'vika' | 'fastir' | null, n: æfingar í planinu, alls: fastir dagar, dags: plan með upphafsdag, teg, lok, osvarad }
+  const w = plWk(a.plan, m), dags = !!a.plan?.start, n = Math.min(7, w?.days?.length || 0), teg = TEG[w?.tegund] ? w.tegund : null, lok = ldLok(a, m), co = ldCoach(a, m), B = { n, dags, teg, lok };
+  if (co) return { d: co, hver: 'thjalfari', ...B };
+  const on = fidP(a.profile, 'lyftingatimar') && !wkLocked(m), num = o => Object.keys(o).map(Number).filter(i => !(i in lok)).sort((x, y) => x - y);
+  const pk = on ? lpOf(a).vikur?.[iso(m)]?.d : null;
+  if (pk && num(pk).length) return { d: Object.fromEntries((dags ? num(pk).slice(0, n) : num(pk)).map(i => [i, pk[i]])), hver: 'vika', ...B };
+  const f = {}; if (on) for (let i = 0; i < 7; i++) { const t = ltNow(a, iso(addDays(m, i)))[i]; if (t) f[i] = t; }   // breyting sem bíður gildir frá sínum degi, líka í miðri viku
+  const K = num(f), osvarad = on && !!teg && n > 0;
+  if (K.length) return { d: Object.fromEntries((dags ? K.slice(0, n) : K).map(i => [i, f[i]])), hver: 'fastir', alls: K.length, osvarad, ...B };
+  return { d: Object.fromEntries((WK_L[n] || (n ? [0, 1, 2, 3, 4, 5, 6] : [])).filter(i => !(i in lok)).map(i => [i, ''])), hver: null, osvarad, ...B };
+}
+const ldWkTxt = m => { const e = addDays(m, 6); return `${m.getDate()}.${m.getMonth() === e.getMonth() ? '' : ' ' + MON[m.getMonth()]}–${e.getDate()}. ${MON[e.getMonth()]}`; };
+function lpForm(vika, a = cur()) {   // iðkandi velur daga fyrir staka viku (niðurtröppun, mótsvika): nákvæmlega jafnmarga og æfingarnar í planinu. Lokaðir dagar eru læstir með skýringu.
+  const m = new Date(vika + 'T12:00'), L = ltWeek(a, m), E = ui.lp?.vika === vika ? ui.lp : (ui.lp = { vika, d: { ...(L.hver === 'vika' ? L.d : {}) } }), n = Object.keys(E.d).length;
+  return `<div class="lpform" data-lpv="${esc(vika)}">${WDL.map((nm, i) => i in L.lok ? `<div class="row between ltrow"><button class="chip" disabled aria-disabled="true" style="opacity:.45;min-height:44px">${nm}</button><span class="sub" style="text-align:right">Lokað${L.lok[i] ? ': ' + esc(L.lok[i]) : ''}</span></div>`
+      : `<div class="row between ltrow"><button class="chip" style="min-height:44px" data-act="lpday" data-i="${i}" aria-pressed="${i in E.d}">${nm}</button>${i in E.d ? `<input type="time" style="height:44px" data-lp="${i}" value="${esc(E.d[i])}" step="300" aria-label="Klukkan, ${nm}">` : ''}</div>`).join('')}
+    <div class="sub" style="margin-top:10px">${n} af ${dgr(L.n).replace('dag', 'degi').replace('degia', 'dögum')} ${n === 1 ? 'valinn' : 'valdir'}${n > L.n ? '. Taktu ' + (n - L.n === 1 ? 'einn' : n - L.n) + ' af' : ''}</div>
+    <button class="btn primary block" style="margin-top:10px" data-act="lpsave" ${n === L.n ? '' : 'disabled aria-disabled="true"'}>Vista dagana</button></div>`;
 }
 const aef = n => n + (n === 1 ? ' æfingu' : ' æfingar'), dgr = n => n + (n === 1 ? ' dag' : ' daga');
 function ltNotes(E) {                // undir Lyftingatímar hjá iðkanda: það sem gildir í þessari viku og næstu ef það er annað en föstu dagarnir
   const m = monday(new Date()), out = []; let vantar = false;
-  [0, 7].forEach(k => { const mm = addDays(m, k), hv = k ? 'í næstu viku' : 'í þessari viku'; if (wkLocked(mm) || pauseOf(cur().plan)) return; const L = ltWeek(cur(), mm);
+  [0, 7].forEach(k => { const mm = addDays(m, k), hv = k ? 'í næstu viku' : 'í þessari viku'; if (wkLocked(mm) || pauseOf(cur().plan)) return; const L = ltWeek(cur(), mm), v = iso(mm);
     if (L.hver === 'thjalfari') return out.push(`<div class="note" style="margin-top:8px"><b>Þjálfari valdi dagana ${hv}</b><br>${esc(ltText(L.d))}<br>Þú getur ekki breytt þeim.</div>`);
+    if (L.teg && L.n && !E) return out.push(`<div class="note" style="margin-top:8px"><b>${TEG[L.teg]} ${hv}</b> · ${aef(L.n).replace('æfingu', 'æfing')}<br>${L.hver === 'vika' ? esc(ltText(L.d)) : 'Þú átt eftir að velja dagana.' + (Object.keys(L.d).length ? ' Annars gilda: ' + esc(ltText(L.d)) : '')}
+      ${ui.lp?.vika === v && ui.lpOpen ? lpForm(v) + '<button class="linkbtn" style="min-height:44px" data-act="lpclose">Hætta við</button>' : `<br><button class="btn small" style="margin-top:8px;min-height:44px" data-act="lpopen" data-v="${v}">${L.hver === 'vika' ? 'Breyta dögunum' : 'Velja daga'}</button>`}</div>`);
     const mine = E ? Object.keys(E).length : L.alls || 0; if (!L.dags || !mine) return;
     if (!E && mine > L.n) out.push(`<div class="sub" style="margin-top:8px">${L.n ? `Planið er með ${aef(L.n)} ${hv}: ${esc(ltText(L.d))}` : `Engin lyftingaæfing er í planinu ${hv}.`}</div>`);
     else if (mine < L.n && !vantar) { vantar = true; out.push(`<div class="note" style="margin-top:8px">Planið er með ${aef(L.n)} en þú valdir ${dgr(mine)}.</div>`); } });
   return out.join('');
 }
 const ltText = d => Object.keys(d || {}).sort().map(i => `${WD[+i]} ${d[i]}`).join(' · ') || 'Engir dagar valdir';
+const ltMin = () => { const L = ltLocked(), t = iso(new Date()); return L ? iso(addDays(new Date(L[1] + 'T12:00'), 1)) : t; };   // fyrsti dagur sem breyting má gilda frá
+const ltNextMon = () => { const t = iso(addDays(monday(new Date()), 7)), mn = ltMin(); return t < mn ? mn : t; };
+const ltFraTxt = d => dstr(d, true).replace(/\.$/, '');
 function liftTimesCard() {           // undir Ég hjá iðkanda í hópi með fídusinn á
   if (!fid('lyftingatimar')) return '';
-  const L = ltLocked(), cur_ = cur().liftTimes?.d || {}, E = ui.ltEdit;
-  if (L) return `<div class="card"><h2>Lyftingatímar</h2><div class="note"><b>Læst: ${esc(L[2])}</b> gildir ${esc(L[3])} Þú stillir þína tíma aftur þegar tímabilinu lýkur.</div>
-    ${Object.keys(cur_).length ? `<div class="sub" style="margin-top:8px">Þínir tímar utan tímabilsins: ${esc(ltText(cur_))}</div>` : ''}${ltNotes()}</div>`;
-  if (!E) return `<div class="card"><div class="row between"><h2>Lyftingatímar</h2><button class="btn small" data-act="ltedit">${Object.keys(cur_).length ? 'Breyta' : 'Stilla'}</button></div>
-    <div class="sub">${Object.keys(cur_).length ? `${Object.keys(cur_).length}× í viku · ${esc(ltText(cur_))}` : 'Veldu hvaða daga og klukkan hvað þú lyftir. Vikan þín og áminningar fara eftir því.'}</div>${ltNotes()}</div>`;
+  const L = ltLocked(), a = cur(), cur_ = ltNow(a), P = ltPend(a), E = ui.ltEdit, nk = Object.keys(cur_).length;
+  const bid = P ? `<div class="note" style="margin-top:8px"><b>Breyting sem bíður</b><br>Frá ${esc(ltFraTxt(P.fra))}.: ${esc(ltText(P.d))}<br><button class="linkbtn" style="min-height:44px" data-act="ltunpend">Hætta við breytinguna</button></div>` : '';
+  if (!E && L) return `<div class="card"><div class="row between"><h2>Lyftingatímar</h2><button class="btn small" data-act="ltedit">${P ? 'Breyta' : 'Stilla'}</button></div><div class="note"><b>Læst: ${esc(L[2])}</b> gildir ${esc(L[3])} Þú getur stillt dagana þína núna. Þeir taka gildi þegar tímabilinu lýkur.</div>
+    ${nk ? `<div class="sub" style="margin-top:8px">Þínir tímar utan tímabilsins: ${esc(ltText(cur_))}</div>` : ''}${bid}${ltNotes()}</div>`;
+  if (!E) return `<div class="card"><div class="row between"><h2>Lyftingatímar</h2><button class="btn small" data-act="ltedit">${nk || P ? 'Breyta' : 'Stilla'}</button></div>
+    <div class="sub">${nk ? `${nk}× í viku · ${esc(ltText(cur_))}` : 'Veldu hvaða daga og klukkan hvað þú lyftir. Vikan þín og áminningar fara eftir því.'}</div>${bid}${ltNotes()}</div>`;
   const n = Object.keys(E).length;
   return `<div class="card" id="ltcard"><h2>Lyftingatímar</h2><div class="sub">Veldu dagana og settu klukkuna. Þjálfarinn fær tilkynningu þegar þú vistar.</div>
     ${WDL.map((nm, i) => `<div class="row between ltrow"><button class="chip" data-act="ltday" data-i="${i}" aria-pressed="${i in E}">${nm}</button>
       ${i in E ? `<input type="time" data-lt="${i}" value="${esc(E[i])}" step="300" aria-label="Klukkan, ${nm}">` : ''}</div>`).join('')}
     <div class="sub" style="margin-top:10px">${n ? n + '× í viku' : 'Enginn dagur valinn'}</div>${ltNotes(E)}
+    <div class="row between ltrow" style="margin-top:12px"><label for="ltfra"><b>Gildir frá</b></label><input type="date" id="ltfra" data-ltfra style="height:44px;padding:0 10px;border:1.5px solid var(--hair);border-radius:10px;background:var(--card);color:inherit;font:inherit;font-size:max(16px,1em)" min="${ltMin()}" value="${esc(ui.ltFra || ltNextMon())}" aria-label="Gildir frá"></div>
+    <div class="sub">Fram að því gilda dagarnir sem þú ert með núna.</div>
     <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary grow" data-act="ltsave">Vista</button><button class="btn" data-act="ltcancel">Hætta við</button></div></div>`;
 }
-const ldWkTxt = m => { const e = addDays(m, 6); return `${m.getDate()}.${m.getMonth() === e.getMonth() ? '' : ' ' + MON[m.getMonth()]}–${e.getDate()}. ${MON[e.getMonth()]}`; };
 function ldCard(ids, key, grp) {      // þjálfari setur lyftingadaga á viku: einn iðkandi (síðan hans) eða allur hópurinn. Dagarnir gilda í stað daga iðkandans.
   const m0 = monday(new Date()), E = ui.ld?.key === key ? ui.ld : null, A = id => ST.athletes.find(q => q.id === id);
   const lina = k => { const mm = addDays(m0, k), a = A(ids[0]), L = ltWeek(a, mm), P = pauseOf(a.plan);
-    return `<div class="sub" style="margin-top:6px"><b>${k ? 'Næsta vika' : 'Þessi vika'}</b> · ${P ? 'lyftingar í hléi' : wkLocked(mm) ? 'hátíðardagskráin' : Object.keys(L.d).length ? esc(ltText(L.d).replace(/ +·/g, ' ·').trim()) + ` <span style="opacity:.7">(${L.hver === 'thjalfari' ? 'þjálfari valdi' : L.hver === 'fastir' ? 'fastir dagar' : 'sjálfgefið'})</span>` : L.dags ? 'engin lyftingaæfing í planinu' : 'engir dagar valdir'}</div>`; };
+    return `<div class="sub" style="margin-top:6px"><b>${k ? 'Næsta vika' : 'Þessi vika'}</b> · ${P ? 'lyftingar í hléi' : wkLocked(mm) ? 'hátíðardagskráin' : Object.keys(L.d).length ? esc(ltText(L.d).replace(/ +·/g, ' ·').trim()) + ` <span style="opacity:.7">(${L.hver === 'thjalfari' ? 'þjálfari valdi' : L.hver === 'vika' ? 'valdi sjálfur' : L.hver === 'fastir' ? 'fastir dagar' : 'sjálfgefið'})</span>` : L.dags && !L.n ? 'engin lyftingaæfing í planinu' : 'engir dagar valdir'}${L.osvarad ? ' <span class="tag warn">Ósvarað</span>' : ''}${L.teg ? ` · ${TEG[L.teg].toLowerCase()}` : ''}${Object.keys(L.lok).length ? `<br>Lokað: ${esc(Object.keys(L.lok).sort().map(i => WD[+i] + (L.lok[i] ? ' (' + L.lok[i] + ')' : '')).join(', '))}` : ''}</div>`; };
   if (!E) return `<div class="card"><div class="row between"><h2>Lyftingadagar</h2>${isB() ? '' : `<button class="btn small" data-act="ldopen" data-k="${esc(key)}" data-ids="${esc(ids.join(','))}">Setja daga</button>`}</div>
     ${grp ? `<div class="sub">Settu sömu daga á alla í hópnum (${ids.length}). Þeir gilda í stað daganna sem hver og einn valdi.</div>` : lina(0) + lina(7)}</div>`;
-  const mm = new Date(E.vika + 'T12:00'), n = Object.keys(E.d).length, til = ids.some(id => { const r = ldRow(id, mm)?.dagar; return r && Object.keys(r).length; }), pn = grp ? null : ltWeek(A(ids[0]), mm);
-  return `<div class="card" id="ldcard"><h2>Lyftingadagar${grp ? ' · ' + esc(grp) : ''}</h2><div class="sub">Veldu viku, daga og klukku. ${grp ? 'Allir í hópnum fá' : 'Iðkandinn fær'} þessa daga og getur ekki breytt þeim.</div>
+  const mm = new Date(E.vika + 'T12:00'), n = Object.keys(E.d).length, nl = Object.keys(E.lok).length, til = ids.some(id => { const r = ldRow(id, mm)?.dagar; return r && Object.keys(r).length; }), pn = grp ? null : ltWeek(A(ids[0]), mm);
+  return `<div class="card" id="ldcard"><h2>Lyftingadagar${grp ? ' · ' + esc(grp) : ''}</h2><div class="sub">Veldu viku, daga og klukku. ${grp ? 'Allir í hópnum fá' : 'Iðkandinn fær'} þessa daga og getur ekki breytt þeim. „Loka“: dagur sem má ekki lyfta, með stuttri skýringu.</div>
     <div class="chips" role="group" aria-label="Velja viku" style="margin-top:10px;flex-wrap:wrap">${[0, 7, 14, 21, 28].filter(k => !wkLocked(addDays(m0, k))).slice(0, 4).map(k => { const v = addDays(m0, k); return `<button class="chip" data-act="ldwk" data-v="${iso(v)}" aria-pressed="${iso(v) === E.vika}">${esc(ldWkTxt(v))}</button>`; }).join('')}</div>
-    ${WDL.map((nm, i) => `<div class="row between ltrow"><button class="chip" data-act="ldday" data-i="${i}" aria-pressed="${i in E.d}">${nm}</button>
-      ${i in E.d ? `<input type="time" data-ld="${i}" value="${esc(E.d[i])}" step="300" aria-label="Klukkan, ${nm}">` : ''}</div>`).join('')}
-    <div class="sub" style="margin-top:10px">${n ? dgr(n).replace(/ dag.*/, '') + '× í viku' : 'Enginn dagur valinn'}${pn?.dags ? ` · planið er með ${aef(pn.n)} þessa viku` : ''}</div>
+    ${WDL.map((nm, i) => `<div class="row between ltrow"><button class="chip" data-act="ldday" data-i="${i}" aria-pressed="${i in E.d}" ${i in E.lok ? 'disabled aria-disabled="true" style="opacity:.45"' : ''}>${nm}</button>
+      ${i in E.d ? `<input type="time" data-ld="${i}" value="${esc(E.d[i])}" step="300" aria-label="Klukkan, ${nm}">` : `<button class="chip" data-act="ldlok" data-i="${i}" aria-pressed="${i in E.lok}" aria-label="${i in E.lok ? 'Opna' : 'Loka'} ${nm}">${i in E.lok ? 'Lokað' : 'Loka'}</button>`}</div>
+      ${i in E.lok ? `<input class="text" data-ldlok="${i}" value="${esc(E.lok[i])}" maxlength="60" placeholder="Skýring, t.d. Ferðadagur" aria-label="Skýring á lokun, ${nm}" style="width:100%;height:44px;margin-top:4px">` : ''}`).join('')}
+    <div class="sub" style="margin-top:10px">${n ? dgr(n).replace(/ dag.*/, '') + '× í viku' : 'Enginn dagur valinn'}${nl ? ` · lokað: ${Object.keys(E.lok).sort().map(i => WD[+i]).join(', ')}` : ''}${pn?.dags ? ` · planið er með ${aef(pn.n)} þessa viku` : ''}</div>
     <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary grow" data-act="ldsave">Vista</button><button class="btn" data-act="ldcancel">Hætta við</button></div>
     ${til ? `<button class="linkbtn" style="margin-top:12px;min-height:44px" data-act="ldoff">Taka dagana af þessari viku</button>` : ''}</div>`;
 }
@@ -1722,7 +1756,7 @@ function liftChangesCard() {         // Innsent hjá þjálfara: hver breytti ly
   const C = ui.ltCh || [], nw = C.filter(c => c.oskodad).length; if (!C.length) return '';
   return `<h2 class="h">Lyftingatímar${nw ? ` <span class="tag warn">${nw} ${nw === 1 ? 'ný breyting' : 'nýjar breytingar'}</span>` : ''}</h2>
     <div class="card"><ul class="list">${C.slice(0, nw ? Math.max(nw, 5) : 5).map(c => `<li><div class="row between"><b>${esc(c.nafn)}</b><span class="sub">${dstr(String(c.timi).slice(0, 10))}</span></div>
-      <div class="sub">${esc(ltText(c.nytt))}${c.fyrra ? ` <span style="opacity:.7">(áður: ${esc(ltText(c.fyrra))})</span>` : ''}</div></li>`).join('')}</ul>
+      <div class="sub">${c.haett ? 'Hætti við breytingu. Gildir áfram: ' : c.fra ? `<b>Frá ${esc(ltFraTxt(String(c.fra)))}.</b>: ` : ''}${esc(ltText(c.nytt))}${c.fyrra ? ` <span style="opacity:.7">(${c.haett ? 'ætlaði' : c.fra ? 'fram að því' : 'áður'}: ${esc(ltText(c.fyrra))})</span>` : ''}</div></li>`).join('')}</ul>
       ${nw ? '<button class="btn small" style="margin-top:10px" data-act="ltseen">Merkja skoðað</button>' : ''}</div>`;
 }
 function remCalc() {
@@ -1742,7 +1776,7 @@ function remCalc() {
     if (ALM.c.includes(wd) && condOf() && (j > 6 || (wk[j] || '').includes('c'))) out.push({ d, k: 'c', t: ALM.ct }); }   // glíma: engin áminning, appið veit ekki hver mætti
   return out.length ? out : null;
 }
-function remSync() { if (!ST.cloud || ST.gate || acting() || !ST.athletes?.length || !Array.isArray(LD)) return; try { const r = remCalc(); if (JSON.stringify(r) !== JSON.stringify(cur().reminders || null)) { cur().reminders = r; persist(); } } catch (e) { console.error(e); } }
+function remSync() { if (!ST.cloud || ST.gate || acting() || !ST.athletes?.length || !Array.isArray(LD) || !LP) return; try { const r = remCalc(); if (JSON.stringify(r) !== JSON.stringify(cur().reminders || null)) { cur().reminders = r; persist(); } } catch (e) { console.error(e); } }
 const pushCan = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const pushIsOn = () => pushCan() && Notification.permission === 'granted' && localStorage.getItem('gfk-push') === ST.me;
 function pushCard() {                // undir Ég: kveikja og slökkva á áminningum í þessu tæki
@@ -2597,7 +2631,9 @@ const ntSvOf = (n, id, f) => ntSvA(n, id).find(r => r.reitur === f.id) || null;
 const ntSvVantar = (n, id) => ntSv(n).filter(f => !ntSvOf(n, id, f));
 const ntSvMa = () => !acting() || !!cur().prufa;
 const ntUppOk = (n, L) => { const s = ntSes(n, L); return !s || (ntLyf(n, s).length ? ntlAllt(n, s) : !!ntmSvar(n, s)); };
-const ntLokid = (n, a) => !ntSv(n).length ? ntRead(n, a.id) : !ntSvVantar(n, a.id).length && (ntRead(n, a.id) || ntUppOk(n, a.sessions));   // með svarreitum: lokuð þegar öllu er svarað, líka þótt „lesið“ hafi ekki náð að vistast
+const ntLd = n => /^\d{4}-\d\d-\d\d$/.test(n?.aefing?.lyftidagar?.vika || '') ? n.aefing.lyftidagar : null;   // 30.12.2026: beðið um lyftingadaga vikunnar (niðurtröppun, mótsvika)
+const ntLdSt = (n, a) => { const q = ntLd(n); if (!q) return null; const L = ltWeek(a, new Date(q.vika + 'T12:00')); return L.hver === 'thjalfari' ? 'thj' : L.hver === 'vika' ? 'valid' : iso(new Date()) >= q.vika || !L.n ? 'lidid' : 'velja'; };   // liðið: vikan er byrjuð og föstu dagarnir gilda
+const ntLokid = (n, a) => ntLd(n) && ntLdSt(n, a) !== 'thj' ? ntRead(n, a.id) || ntLdSt(n, a) !== 'velja' : !ntSv(n).length ? ntRead(n, a.id) : !ntSvVantar(n, a.id).length && (ntRead(n, a.id) || ntUppOk(n, a.sessions));   // með svarreitum: lokuð þegar öllu er svarað, líka þótt „lesið“ hafi ekki náð að vistast
 const ntSvLina = (f, r) => f.t === 'max' ? `<span class="cap">${esc(f.k)}</span>: ${r ? (r.fyrra != null ? fmt(+r.fyrra) + ' → ' : '') + `<b style="color:var(--text)">${fmt(num(r.gildi))} ${mxEin(f.k)}</b>` : 'ósvarað'}` : `${esc(f.q)} ${r ? `<b style="color:var(--text)">${esc(r.gildi)}</b>` : 'ósvarað'}`;
 function ntSvForm(n, ro) {             // iðkandi: reitirnir undir textanum. Max-reitur byrjar tómur og núverandi tala stendur við hliðina.
   const id = cur().id, F = ntSv(n); if (!F.length) return '';
@@ -2688,8 +2724,8 @@ function noticeCard(part) {            // iðkandi: fókus vikunnar og ólesnar 
   const oldHtml = () => old.length ? `<details class="card notice"><summary class="row between"><h2>Tilkynningar</h2><span class="sub">${old.length}</span></summary>
       ${old.map(n => `<div class="note"><div class="row between"><b>${esc(n.titill)}</b><span class="sub">${n.idkandi_id ? 'Til þín · ' : ''}${ntDate(n.stofnad)}</span></div>${ntBody(n)}${ntGr(n).length ? `<div class="sub" style="margin-top:6px">Greining: ${esc(ntGr(n).map(ntGrT).join(' · '))}. Myndbandið er undir Dagbók → Endurgjöf.</div>` : ''}${ntSvA(n, a.id).length ? `<div class="sub" style="margin-top:6px">Svarið þitt:<br>${ntSv(n).filter(f => ntSvOf(n, a.id, f)).map(f => ntSvLina(f, ntSvOf(n, a.id, f))).join('<br>')}</div>` : ''}</div>`).join('')}</details>` : '';
   if (part === 'old') return oldHtml();
-  return (fk ? focusCard(fk, a) : '') + fresh.map(n => `<details class="card notice ntny"${ntLyf(n, ntSes(n)).some(x => ntlSt(ntSes(n), x)) || ntSvA(n, a.id).length ? ' open' : ''}><summary><span class="grow"><b>${esc(n.titill)}</b><br><span class="sub">Tilkynning · ${n.idkandi_id ? 'til þín · ' : ''}${ntDate(n.stofnad)}</span></span><span class="tag pr">Nýtt</span></summary>${ntBody(n)}${ntGrHtml(n, a.id)}${ntSvForm(n, !ntSvMa())}
-      ${acting() ? `<div class="sub" style="margin-top:10px">${ntSv(n).length ? 'Tilkynningin hverfur héðan þegar öllum reitum er svarað.' : 'Iðkandinn merkir sjálfur „Lesið“ og þá hverfur tilkynningin héðan.'}</div>` : ntSes(n) ? ntmForm(n, ntSes(n)) : ntSv(n).length ? '' : `<button class="btn block" style="margin-top:10px" data-act="ntread" data-id="${esc(n.id)}">Lesið</button>`}</details>`).join('');
+  return (fk ? focusCard(fk, a) : '') + fresh.map(n => `<details class="card notice ntny"${ntLyf(n, ntSes(n)).some(x => ntlSt(ntSes(n), x)) || ntSvA(n, a.id).length || ntLdSt(n, a) === 'velja' ? ' open' : ''}><summary><span class="grow"><b>${esc(n.titill)}</b><br><span class="sub">Tilkynning · ${n.idkandi_id ? 'til þín · ' : ''}${ntDate(n.stofnad)}</span></span><span class="tag pr">Nýtt</span></summary>${ntBody(n)}${ntLdSt(n, a) === 'thj' ? `<div class="note" style="margin-top:8px"><b>Þjálfari valdi dagana</b><br>${esc(ltText(ltWeek(a, new Date(ntLd(n).vika + 'T12:00')).d))}</div>` : ntLdSt(n, a) === 'velja' ? `<div class="sub" style="margin-top:8px">Vikan ${esc(ldWkTxt(new Date(ntLd(n).vika + 'T12:00')))}</div>` + lpForm(ntLd(n).vika, a) : ''}${ntGrHtml(n, a.id)}${ntSvForm(n, !ntSvMa())}
+      ${acting() ? `<div class="sub" style="margin-top:10px">${ntLdSt(n, a) === 'velja' ? 'Tilkynningin hverfur héðan þegar dagarnir eru valdir.' : ntSv(n).length ? 'Tilkynningin hverfur héðan þegar öllum reitum er svarað.' : 'Iðkandinn merkir sjálfur „Lesið“ og þá hverfur tilkynningin héðan.'}</div>` : ntSes(n) ? ntmForm(n, ntSes(n)) : ntSv(n).length || ntLdSt(n, a) === 'velja' ? '' : `<button class="btn block" style="margin-top:10px" data-act="ntread" data-id="${esc(n.id)}">Lesið</button>`}</details>`).join('');
 }
 const ntGrp = () => ui.ntGroup || (ui.group === undefined ? 'Afrekshópur' : ui.group || 'Allir');   // sjálfgefið: hópurinn sem þjálfarinn er að skoða
 function noticeAdmin() {               // þjálfari: senda á hóp og sjá hverjir hafa lesið
@@ -3089,6 +3125,7 @@ function render() {
   $('#view').innerHTML = (acting() ? `<div class="note coach" style="margin:0 0 12px">Þú sérð appið eins og <b>${esc(cur().profile.name)}</b> sér það. Það sem þú skráir vistast á þann iðkanda. Ýttu á „Hætta“ neðst til að fara til baka.</div>` : '') + (!coach && tab === 'program' ? coachCard() : '') + (!coach && ST.cloud && tab === 'program' ? noticeCard('new') : '') + (!coach && tab === 'program' ? maxCard() : '') + VIEWS[tab]() + openBar(coach);
   if (ST.cloud && NT === undefined) loadNT();
   if (ST.cloud && LD === undefined) loadLD();
+  if (ST.cloud && LP === undefined) loadLP();
   if (coach && ST.cloud && !isB() && ui.changes === undefined) { ui.changes = null; sky.changes().then(x => { ui.changes = x; if (S.mode === 'coach') render(); }).catch(() => { ui.changes = []; }); }
   const badge = coach ? unseenCount() + (ui.changes || []).filter(c => c.nytt).length + hleNy().length + svNyN() : 0;
   $('#tabs').innerHTML = tabs.map(([id, label, icon]) =>
@@ -3284,21 +3321,42 @@ document.addEventListener('click', async ev => {
     ui.condMedia = null; ui.condDay = null; cur().condDraft = null; persist(); toast(reading ? 'Æfing skráð 💪 Tölurnar af skjánum bætast við þegar lestri lýkur' : 'Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0);
   }
   if (act === 'ldopen' || act === 'ldwk') { const ids = act === 'ldopen' ? t.dataset.ids.split(',') : ui.ld.ids, key = act === 'ldopen' ? t.dataset.k : ui.ld.key, vika = act === 'ldwk' ? t.dataset.v : iso(addDays(monday(new Date()), ltLocked() ? 7 : 0));
-    ui.ld = { key, ids, vika, d: { ...(ldRow(ids[0], new Date(vika + 'T12:00'))?.dagar || {}) } }; return render(); }
+    ui.ld = { key, ids, vika, d: { ...(ldRow(ids[0], new Date(vika + 'T12:00'))?.dagar || {}) }, lok: { ...(ldRow(ids[0], new Date(vika + 'T12:00'))?.lokad || {}) } }; return render(); }
+  if (act === 'ldlok') { const i = +t.dataset.i; if (i in ui.ld.lok) delete ui.ld.lok[i]; else ui.ld.lok[i] = ''; return render(); }
   if (act === 'ldcancel') { ui.ld = null; return render(); }
   if (act === 'ldday') { const i = +t.dataset.i; if (i in ui.ld.d) delete ui.ld.d[i]; else ui.ld.d[i] = Object.values(ui.ld.d)[0] || '17:00'; return render(); }
   if (act === 'ldsave' || act === 'ldoff') { const E = ui.ld, off = act === 'ldoff', d = off ? null : Object.fromEntries(Object.entries(E.d).filter(([, v]) => /^\d\d:\d\d$/.test(v))), hop = E.key.startsWith('g:'), vk = ldWkTxt(new Date(E.vika + 'T12:00'));
-    if (!off && !Object.keys(d).length) return toast('Veldu að minnsta kosti einn dag');
-    if (off ? !confirm(`Taka dagana af vikunni ${vk}?\n\nÞá gilda aftur dagarnir sem ${hop ? 'hver og einn' : 'iðkandinn'} valdi.`) : hop && !confirm(`Setja ${ltText(d)} á ${E.ids.length} iðkendur í ${E.key.slice(2)}, vikuna ${vk}?`)) return;
-    try { await sky.setLiftDays(E.ids, E.vika, d); LD = await sky.liftDays(); ui.ld = null; toast(off ? 'Dagarnir teknir af' : 'Lyftingadagar vistaðir'); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
+    const lok = Object.fromEntries(Object.entries(E.lok).map(([i, v]) => [i, String(v || '').trim().slice(0, 60)]));
+    if (!off && !Object.keys(d).length && !Object.keys(lok).length && !E.ids.some(id => ldRow(id, new Date(E.vika + 'T12:00')))) return toast('Veldu dag eða lokaðu degi');
+    if (off ? !confirm(`Taka dagana af vikunni ${vk}?\n\nÞá gilda aftur dagarnir sem ${hop ? 'hver og einn' : 'iðkandinn'} valdi.`) : hop && !confirm(`Setja ${Object.keys(d).length ? ltText(d) : 'enga fasta daga'}${Object.keys(lok).length ? ' (lokað: ' + Object.keys(lok).sort().map(i => WD[+i]).join(', ') + ')' : ''} á ${E.ids.length} iðkendur í ${E.key.slice(2)}, vikuna ${vk}?`)) return;
+    try { await sky.setLiftDays(E.ids, E.vika, off || !Object.keys(d).length ? null : d, off ? undefined : (Object.keys(lok).length ? lok : null)); LD = await sky.liftDays(); ui.ld = null; toast(off ? 'Dagarnir teknir af' : 'Lyftingadagar vistaðir'); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
     return render(); }
-  if (act === 'ltedit') ui.ltEdit = { ...(cur().liftTimes?.d || {}) };
+  if (act === 'ltedit') { const P = ltPend(cur()); ui.ltEdit = { ...(P?.d || ltNow(cur())) }; ui.ltFra = P?.fra || ltNextMon(); }
   if (act === 'ltcancel') ui.ltEdit = null;
   if (act === 'ltday') { const i = +t.dataset.i; if (i in ui.ltEdit) delete ui.ltEdit[i]; else ui.ltEdit[i] = Object.values(ui.ltEdit)[0] || '17:00'; }
-  if (act === 'ltsave') { if (ltLocked()) return toast('Læst meðan sérstakt tímabil er í gangi');
-    const d = Object.fromEntries(Object.entries(ui.ltEdit).filter(([, v]) => /^\d\d:\d\d$/.test(v)));
-    if (JSON.stringify(d) !== JSON.stringify(cur().liftTimes?.d || {})) { cur().liftTimes = { d, breytt: new Date().toISOString() }; cur().weekPlan = null; toast('Lyftingatímar vistaðir. Þjálfarinn fær tilkynningu.'); }
-    ui.ltEdit = null; }
+  if (act === 'ltunpend') { const a = cur(), lp = { ...lpOf(a) }; delete lp.naest; a.weekPlan = null;
+    try { await lpSet(a, lp); toast('Hætt við breytinguna'); } catch (e) { loadLP(); return toast('Tókst ekki. Reyndu aftur.'); } }
+  if (act === 'ltsave') { const a = cur(), today = iso(new Date()), mn = ltMin(), fr0 = $('[data-ltfra]')?.value || ui.ltFra || ltNextMon(), fra = /^\d{4}-\d\d-\d\d$/.test(fr0) && fr0 >= mn ? fr0 : mn;
+    const d = Object.fromEntries(Object.entries(ui.ltEdit).filter(([, v]) => /^\d\d:\d\d$/.test(v))), lp = { ...lpOf(a) }, nu = ltNow(a), same = (x, y) => JSON.stringify(x || {}) === JSON.stringify(y || {}); let lt;
+    if (!same(nu, a.liftTimes?.d)) lt = a.liftTimes = { d: nu, breytt: a.liftTimes?.breytt || new Date().toISOString() };   // eldri breyting sem er komin í gildi verður að föstu dögunum
+    try {
+      if (fra <= today) { if (!same(d, nu)) lt = a.liftTimes = { d, breytt: new Date().toISOString() }; if (lp.naest) { delete lp.naest; await lpSet(a, lp, lt); } toast(same(d, nu) ? 'Engin breyting' : 'Lyftingatímar vistaðir. Þjálfarinn fær tilkynningu.'); }
+      else if (same(d, nu)) { if (lp.naest) { delete lp.naest; await lpSet(a, lp, lt); } toast('Sömu dagar og þú ert með núna'); }
+      else if (!same(d, lp.naest?.d) || lp.naest?.fra !== fra) { await lpSet(a, { ...lp, naest: { fra, d, sett: new Date().toISOString() } }, lt); toast(`Vistað. Gildir frá ${ltFraTxt(fra)}. Þjálfarinn fær tilkynningu.`); }
+    } catch (e) { loadLP(); return toast('Náði ekki að vista. Reyndu aftur.'); }
+    a.weekPlan = null; ui.ltEdit = null; }
+  if (act === 'lpopen') { ui.lp = null; ui.lpOpen = true; ui.lp = { vika: t.dataset.v, d: { ...(lpOf(cur()).vikur?.[t.dataset.v]?.d || {}) } }; return render(); }
+  if (act === 'lpclose') { ui.lp = null; ui.lpOpen = false; return render(); }
+  if (act === 'lpday') { const v = t.closest('[data-lpv]').dataset.lpv; if (ui.lp?.vika !== v) ui.lp = { vika: v, d: {} }; const i = +t.dataset.i; if (i in ui.lp.d) delete ui.lp.d[i]; else ui.lp.d[i] = Object.values(ui.lp.d)[0] || Object.values(ltNow(cur()))[0] || '17:00'; return render(); }
+  if (act === 'lpsave') { const a = cur(), v = t.closest('[data-lpv]').dataset.lpv, m = new Date(v + 'T12:00'), L = ltWeek(a, m); if (ui.lp?.vika !== v) return;
+    const d = Object.fromEntries(Object.entries(ui.lp.d).filter(([i, x]) => /^\d\d:\d\d$/.test(x) && !(i in L.lok)));
+    if (Object.keys(d).length !== L.n) return toast(`Veldu nákvæmlega ${dgr(L.n)}`);
+    const lp = { ...lpOf(a) }, gamalt = iso(addDays(monday(new Date()), -14));
+    lp.vikur = { ...Object.fromEntries(Object.entries(lp.vikur || {}).filter(([k]) => k >= gamalt)), [v]: { d, valid: new Date().toISOString() } };
+    try { await lpSet(a, lp); } catch (e) { loadLP(); return toast('Náði ekki að vista. Reyndu aftur.'); }
+    (NT?.list || []).filter(n => ntLd(n)?.vika === v && ntHit(n, a.id) && !ntRead(n, a.id)).forEach(n => ntDone(n));
+    if (v === iso(monday(new Date()))) a.weekPlan = null;
+    ui.lp = null; ui.lpOpen = false; persist(); toast('Dagarnir vistaðir'); return render(); }
   if (act === 'ltseen') { const mx = Math.max(...ui.ltCh.map(c => c.nr)); sky.liftSeen(mx).then(() => { ui.ltCh.forEach(c => { c.oskodad = false; }); render(); }).catch(() => toast('Tókst ekki')); return; }
   if (act === 'pushon') return pushOn();
   if (act === 'pushoff') return pushOff();
@@ -3808,7 +3866,10 @@ document.addEventListener('input', ev => {
   if (t.dataset.ntw) { const x = S.sessions.find(q => q.id === t.dataset.sid); if (!x || acting()) return;   // vött slegin inn í tilkynningu með æfingu
     const v = num(t.value); x.res ||= {}; if (v == null || isNaN(v)) delete x.res[t.dataset.ntw]; else x.res[t.dataset.ntw] = v; ui.ntmW = t.dataset.nt; x.seen = false; x.edited = new Date().toISOString(); persist(); return; }
   if (t.dataset.lt) { if (ui.ltEdit) ui.ltEdit[+t.dataset.lt] = t.value; return; }
-  if (t.dataset.ld) { if (ui.ld) ui.ld.d[+t.dataset.ld] = t.value; return; }   // klukkan á lyftingadegi
+  if (t.dataset.ld) { if (ui.ld) ui.ld.d[+t.dataset.ld] = t.value; return; }
+  if (t.dataset.ldlok) { if (ui.ld) ui.ld.lok[+t.dataset.ldlok] = t.value; return; }
+  if (t.dataset.lp) { if (ui.lp) ui.lp.d[+t.dataset.lp] = t.value; return; }
+  if ('ltfra' in t.dataset) { ui.ltFra = t.value; return; }   // klukkan á lyftingadegi
   if (t.dataset.pf) {                      // reitur í „Breyta prógrammi“
     const [wi, di, ii] = t.closest('[data-pe]').dataset.pe.split(',').map(Number), it = ui.planEdit.weeks[wi].days[di].items[ii], f = t.dataset.pf;
     if (f === 'name') it.name = t.value;
@@ -4068,7 +4129,7 @@ window.addEventListener('hashchange', () => { if (ST.gate) return; tab = locatio
 
 ST.gate ? gate() : render();
 
-document.addEventListener('visibilitychange', () => { if (!document.hidden && ST.cloud && NT) loadNT(); if (!document.hidden && ST.cloud && LD) loadLD(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ST.cloud && NT) loadNT(); if (!document.hidden && ST.cloud && LD) loadLD(); if (!document.hidden && ST.cloud && LP) loadLP(); });
 document.addEventListener('click', ev => { const t = ev.target.closest?.('[data-act]'); if (t) track('smellur', t.dataset.act, t.dataset.v || t.dataset.k ? { v: String(t.dataset.v || t.dataset.k).slice(0, 30) } : null); }, true);
 window.addEventListener('error', ev => track('villa', ev.message || 'villa'));
 window.addEventListener('unhandledrejection', ev => track('villa', String(ev.reason?.message || ev.reason || 'villa')));
@@ -4108,4 +4169,4 @@ document.addEventListener('visibilitychange', autoTick); setInterval(autoTick, 3
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__uppf = { ny: () => { ny = true; }, reyna, upptekid, kyrrt: () => { snert = 0; }, ui: () => ui };
 })();
 
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__svsend = f => { SVSEND = f; }; window.__ntget = () => NT; window.__st = () => ST; window.__ld = x => { if (x !== undefined) { LD = x; render(); } return LD; }; window.__ltw = (a, m) => ltWeek(a, m); window.__rem = () => remCalc(); window.__wk = () => wkPlan(); window.__hlutverk = r => { ST.role = r; render(); }; window.__skra = { orugg, skraTegund, midId }; window.__hle = { follow, hleSpans, iHlei, hleLok, dayItems }; window.__sky = sky; window.__safn = { SAFN, safnBuild, safnItem, safnVantar, safnOk, ui: () => ui }; window.__gt = { maxVant, mxSvarad, ntFresh, hrSes, hrKind, hmBest, cur: () => S }; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft, autoDlg, persist, condF, condFill, condRes, condMark }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__svsend = f => { SVSEND = f; }; window.__ntget = () => NT; window.__st = () => ST; window.__ld = x => { if (x !== undefined) { LD = x; render(); } return LD; }; window.__ltw = (a, m) => ltWeek(a, m); window.__lp = x => { if (x !== undefined) { LP = x; render(); } return LP; }; window.__lpsend = f => { LPSEND = f; }; window.__rem = () => remCalc(); window.__wk = () => wkPlan(); window.__hlutverk = r => { ST.role = r; render(); }; window.__skra = { orugg, skraTegund, midId }; window.__hle = { follow, hleSpans, iHlei, hleLok, dayItems }; window.__sky = sky; window.__safn = { SAFN, safnBuild, safnItem, safnVantar, safnOk, ui: () => ui }; window.__gt = { maxVant, mxSvarad, ntFresh, hrSes, hrKind, hmBest, cur: () => S }; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft, autoDlg, persist, condF, condFill, condRes, condMark }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
