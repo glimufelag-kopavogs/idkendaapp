@@ -1682,7 +1682,7 @@ let LPSEND;   // aðeins í prófun á tölvu: staðgengill fyrir vistun
 const lpSet = (a, v, lt) => { LP = { ...(LP || {}), [a.id]: v }; return LPSEND ? LPSEND(a.id, v, lt) : sky.setLiftPlan ? sky.setLiftPlan(a.id, v, lt) : Promise.resolve(); };   // lt: föstu dagarnir fylgja í sömu vistun þegar þeir breytast um leið
 const ltPend = (a, d = iso(new Date())) => { const n = lpOf(a).naest; return n?.d && /^\d{4}-\d\d-\d\d$/.test(n.fra || '') && n.fra > d ? n : null; };   // breyting sem bíður
 const ltNow = (a, d = iso(new Date())) => { const n = lpOf(a).naest; return n?.d && /^\d{4}-\d\d-\d\d$/.test(n.fra || '') && n.fra <= d ? n.d : a.liftTimes?.d || {}; };   // föstu dagarnir sem gilda daginn d
-const TEG = { nidurtroppun: 'Niðurtröppun', motsvika: 'Mótsvika' };
+const TEG = { nidurtroppun: 'Niðurtröppun', motsvika: 'Mótsvika', breytt: 'Breytt vika' };   // „breytt“ (30.12.2026): vika sem er öðruvísi af annarri ástæðu, ástæðan er í "af" á vikunni (t.d. "Mót")
 function ldCoach(a, m) {             // dagar frá þjálfara: úr appinu, annars „dagar“ á vikunni í plani iðkandans
   const r = ldRow(a.id, m)?.dagar; if (r && Object.keys(r).length) return r;
   const a0 = iso(m), a1 = iso(addDays(m, 7)), J = (plWk(a.plan, m)?.dagar || []).filter(q => q?.dags >= a0 && q.dags < a1 && /^\d\d:\d\d$/.test(q.kl || ''));
@@ -1694,7 +1694,7 @@ function ldLok(a, m) {               // lokaðir dagar vikunnar: { vikudagur: sk
   return out;
 }
 function ltWeek(a, m) {              // → { d: { vikudagur: klukka }, hver: 'thjalfari' | 'vika' | 'fastir' | null, n: æfingar í planinu, alls: fastir dagar, dags: plan með upphafsdag, teg, lok, osvarad }
-  const w = plWk(a.plan, m), dags = !!a.plan?.start, n = Math.min(7, w?.days?.length || 0), teg = TEG[w?.tegund] ? w.tegund : null, lok = ldLok(a, m), co = ldCoach(a, m), B = { n, dags, teg, lok };
+  const w = plWk(a.plan, m), dags = !!a.plan?.start, n = Math.min(7, w?.days?.length || 0), teg = TEG[w?.tegund] ? w.tegund : null, lok = ldLok(a, m), co = ldCoach(a, m), B = { n, dags, teg, lok, af: teg === 'breytt' && typeof w.af === 'string' ? w.af.trim().slice(0, 40) : '' };
   if (co) return { d: co, hver: 'thjalfari', ...B };
   const on = fidP(a.profile, 'lyftingatimar') && !wkLocked(m), num = o => Object.keys(o).map(Number).filter(i => !(i in lok)).sort((x, y) => x - y);
   const pk = on ? lpOf(a).vikur?.[iso(m)]?.d : null;
@@ -1717,7 +1717,7 @@ function ltNotes(E) {                // undir Lyftingatímar hjá iðkanda: þa�
   const m = monday(new Date()), out = []; let vantar = false;
   [0, 7].forEach(k => { const mm = addDays(m, k), hv = k ? 'í næstu viku' : 'í þessari viku'; if (wkLocked(mm) || pauseOf(cur().plan)) return; const L = ltWeek(cur(), mm), v = iso(mm);
     if (L.hver === 'thjalfari') return out.push(`<div class="note" style="margin-top:8px"><b>Þjálfari valdi dagana ${hv}</b><br>${esc(ltText(L.d))}<br>Þú getur ekki breytt þeim.</div>`);
-    if (L.teg && L.n && !E) return out.push(`<div class="note" style="margin-top:8px"><b>${TEG[L.teg]} ${hv}</b> · ${aef(L.n).replace('æfingu', 'æfing')}<br>${L.hver === 'vika' ? esc(ltText(L.d)) : 'Þú átt eftir að velja dagana.' + (Object.keys(L.d).length ? ' Annars gilda: ' + esc(ltText(L.d)) : '')}
+    if (L.teg && L.n && !E) return out.push(`<div class="note" style="margin-top:8px"><b>${TEG[L.teg]}${L.af ? ' (' + esc(L.af.toLowerCase()) + ')' : ''} ${hv}</b> · ${aef(L.n).replace('æfingu', 'æfing')}<br>${L.hver === 'vika' ? esc(ltText(L.d)) : 'Þú átt eftir að velja dagana.' + (Object.keys(L.d).length ? ' Annars gilda: ' + esc(ltText(L.d)) : '')}
       ${ui.lp?.vika === v && ui.lpOpen ? lpForm(v) + '<button class="linkbtn" style="min-height:44px" data-act="lpclose">Hætta við</button>' : `<br><button class="btn small" style="margin-top:8px;min-height:44px" data-act="lpopen" data-v="${v}">${L.hver === 'vika' ? 'Breyta dögunum' : 'Velja daga'}</button>`}</div>`);
     const mine = E ? Object.keys(E).length : L.alls || 0; if (!L.dags || !mine) return;
     if (!E && mine > L.n) out.push(`<div class="sub" style="margin-top:8px">${L.n ? `Planið er með ${aef(L.n)} ${hv}: ${esc(ltText(L.d))}` : `Engin lyftingaæfing er í planinu ${hv}.`}</div>`);
