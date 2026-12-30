@@ -619,6 +619,8 @@ function auxGoal(p, it) {            // tímaæfing: síðasti skráði tími + 
   const last = auxMin(auxLast(p, it.name)), g = last == null ? it.start_min : last + (it.auka_min || 0);
   return it.max_min != null ? Math.min(g, it.max_min) : g;
 }
+const auxKg = it => it.type !== 'timi' && it.thyngd === true;   // 30.12.2026: aukaæfing með "thyngd": true fær kg-reit (ein þyngd á öll settin). 0 er gilt, tómt er engin þyngd.
+const auxKgV = (p, it, v = {}) => 'kg' in v ? v.kg : auxLast(p, it.name)?.sets?.[0]?.kg ?? null;   // reiturinn kemur með síðustu þyngd; hreinsaður reitur vistar enga
 const auxKey = p => `gfk-auka-drog|${cur().id}|${p.id}`;
 function auxDraft(p) {
   if (ui.aux?.k === auxKey(p)) return ui.aux;
@@ -662,7 +664,7 @@ function viewAux(p) {
           ${(t => t ? `<div class="sub" style="margin-top:4px">${esc(t)}</div>` : '')(T ? tgNote(it) : it.note)}
           ${up ? `<div class="uppinfo${vids ? ' ok' : ''}" style="margin-left:0">${CAM} <b>${vids ? 'Myndband komið ✓' : 'Taktu upp'}</b>${uppTxt(up) ? ' · ' + esc(uppTxt(up)) : ''}</div>` : ''}
           ${mediaGrid(mine, true, null, 'delauxmedia')}
-          ${T && it.type !== 'timi' ? fields(it, i) : `<div class="edrow" style="grid-template-columns:repeat(2,1fr);margin-top:8px">${it.type === 'timi' ? f(`data-ax="min" data-i="${i}"`, v.min, 'mín', 'decimal') : f(`data-ax="n" data-i="${i}"`, v.n, 'sett') + (auxSek(it) ? f(`data-ax="sek" data-i="${i}"`, v.sek, 'sek') : f(`data-ax="reps" data-i="${i}"`, v.reps, 'endurt.'))}</div>`}</div>`; }).join('')}
+          ${T && it.type !== 'timi' ? fields(it, i) : `<div class="edrow" style="grid-template-columns:repeat(${auxKg(it) ? 3 : 2},1fr);margin-top:8px">${it.type === 'timi' ? f(`data-ax="min" data-i="${i}"`, v.min, 'mín', 'decimal') : f(`data-ax="n" data-i="${i}"`, v.n, 'sett') + (auxSek(it) ? f(`data-ax="sek" data-i="${i}"`, v.sek, 'sek') : f(`data-ax="reps" data-i="${i}"`, v.reps, 'endurt.')) + (auxKg(it) ? f(`data-ax="kg" data-i="${i}"`, auxKgV(p, it, v), 'kg', 'decimal') : '')}</div>`}</div>`; }).join('')}
       <label class="sub" for="axnote" style="display:block;margin-top:14px">Athugasemd til þjálfara</label>
       <textarea id="axnote" data-ax="note" placeholder="Hvernig gekk? Eitthvað sem þjálfarinn á að vita?">${esc(d.note)}</textarea>
       <button class="btn primary block" style="margin-top:12px" data-act="auxsave" data-id="${esc(p.id)}">Skrá æfingu</button></div>`;
@@ -671,7 +673,7 @@ function auxSave(p) {
   const d = auxDraft(p), entries = [];
   for (const it of p.items) { const T = isTeygj(p) && it.type !== 'timi', v = T ? tgVal(p, it, d.v[it.name]) : d.v[it.name] || {};
     if (it.type === 'timi') { if (v.min > 0) entries.push({ name: it.name, sets: [], txt: `${fmt(v.min)} mín`, min: v.min }); }
-    else if (T ? tgOk(d, it) : auxSek(it) ? v.n > 0 || v.sek > 0 || v.kg > 0 : v.n > 0 || v.reps > 0 || v.kg > 0) entries.push({ name: it.name, sets: Array.from({ length: Math.min(Math.max(Math.round((T && !tgSett(it) ? 1 : v.n) || 1), 1), 20) }, () => ({ kg: T && tgKg(it) ? v.kg ?? null : null, reps: auxSek(it) ? null : v.reps ?? null, ...(auxSek(it) && v.sek != null ? { sek: v.sek } : {}), done: true })) }); }
+    else if (T ? tgOk(d, it) : auxSek(it) ? v.n > 0 || v.sek > 0 || v.kg > 0 : v.n > 0 || v.reps > 0 || v.kg > 0) entries.push({ name: it.name, sets: Array.from({ length: Math.min(Math.max(Math.round((T && !tgSett(it) ? 1 : v.n) || 1), 1), 20) }, () => ({ kg: T && tgKg(it) ? v.kg ?? null : !T && auxKg(it) ? auxKgV(p, it, v) : null, reps: auxSek(it) ? null : v.reps ?? null, ...(auxSek(it) && v.sek != null ? { sek: v.sek } : {}), done: true })) }); }
   if (!entries.length && !d.media.length) return toast(isTeygj(p) ? 'Hakaðu við æfingarnar sem þú tókst' : 'Fylltu út að minnsta kosti eina æfingu');
   if (d.rpe == null && !isTeygj(p) && RPE_PICK === undefined) return rpeDlg(document.querySelector('[data-act="auxsave"]'), n => { if (n != null) { d.rpe = n; auxStore(); } });   // teygjur: ekki spurt um erfiðleika
   RPE_PICK = undefined;
@@ -1734,6 +1736,20 @@ function liftTimesCard() {           // undir Ég hjá iðkanda í hópi með f�
     <div class="sub">Fram að því gilda dagarnir sem þú ert með núna.</div>
     <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary grow" data-act="ltsave">Vista</button><button class="btn" data-act="ltcancel">Hætta við</button></div></div>`;
 }
+function ldTable(ids) {               // þjálfari, liður E (30.12.2026): lyftingavikan í töflu. Einn iðkandi í línu, dálkur á dag. Áætlað (klukka), búið (✓), misst (✗), lokað (–).
+  const k = ui.ldTw ? 7 : 0, m = addDays(monday(new Date()), k), today = iso(new Date()), N = athletes();
+  const A = ids.map(id => ST.athletes.find(q => q.id === id)).filter(Boolean).map(a => [a, N.find(x => x.id === a.id)?.name || '']).sort((p, q) => abc(p[1], q[1]));
+  if (!A.length) return '';
+  const lift = (a, d) => (a.sessions || []).some(x => x.date === d && !x.aux && !x.cond && !x.skipped);
+  const las = wkLocked(m), row = ([a, name]) => { const L = ltWeek(a, m), hle = pauseOf(a.plan), hv = hle ? 'í hléi' : las ? 'hátíðardagskrá' : L.osvarad ? '<span class="tag warn">Ósvarað</span>' : L.hver === 'thjalfari' ? 'þjálfari valdi' : L.hver === 'vika' ? 'valdi sjálfur' : L.hver === 'fastir' ? 'fastir dagar' : Object.keys(L.d).length ? 'sjálfgefið' : 'engir dagar';
+    return `<tr><th scope="row" style="text-align:left;white-space:nowrap">${A.length > 1 ? `<button class="linkbtn" style="min-height:44px;text-align:left" data-act="ath" data-id="${esc(a.id)}">${esc(name.split(' ')[0])}</button><br>` : ''}<span class="sub">${hv}</span></th>${WD.map((nm, i) => { const d = iso(addDays(m, i)), t = hle || las ? undefined : L.d[i], buid = lift(a, d);
+      const [x, lbl] = buid ? ['<b style="color:var(--ok)">✓</b>', 'búið'] : i in L.lok ? ['–', 'lokað' + (L.lok[i] ? ': ' + L.lok[i] : '')] : t !== undefined ? d < today ? ['<b style="color:var(--cond)">✗</b>', 'misst'] : [esc(t || '•'), 'áætlað' + (t ? ' kl. ' + t : '')] : ['', ''];
+      return `<td style="text-align:center;white-space:nowrap"${lbl ? ` aria-label="${esc(nm + ': ' + lbl)}" title="${esc(lbl)}"` : ''}>${x}</td>`; }).join('')}</tr>`; };
+  return `<div class="card"><div class="row between"><h2>Lyftingavikan</h2><span class="sub">${esc(ldWkTxt(m))}${wkLocked(m) ? ' · hátíðardagskráin' : ''}</span></div>
+    <div class="chips" role="group" aria-label="Velja viku" style="margin-top:8px">${['Þessi vika', 'Næsta vika'].map((x, i) => `<button class="chip" style="min-height:44px" data-act="ldtw" data-v="${i}" aria-pressed="${!!ui.ldTw === !!i}">${x}</button>`).join('')}</div>
+    <div class="tblwrap" style="overflow-x:auto"><table class="plan" style="margin-top:8px"><tr><th></th>${WD.map(nm => `<th>${nm}</th>`).join('')}</tr>${A.map(row).join('')}</table></div>
+    <div class="sub" style="margin-top:8px">Klukka: áætlað · ✓ búið · ✗ misst · – lokað</div></div>`;
+}
 function ldCard(ids, key, grp) {      // þjálfari setur lyftingadaga á viku: einn iðkandi (síðan hans) eða allur hópurinn. Dagarnir gilda í stað daga iðkandans.
   const m0 = monday(new Date()), E = ui.ld?.key === key ? ui.ld : null, A = id => ST.athletes.find(q => q.id === id);
   const lina = k => { const mm = addDays(m0, k), a = A(ids[0]), L = ltWeek(a, mm), P = pauseOf(a.plan);
@@ -2779,7 +2795,7 @@ function viewTeam() {
     ${ST.cloud && !isB() && (g === EL || extra.includes(g)) ? `<div class="card"><button class="rowbtn" data-act="sh" data-v="fidOpen" aria-expanded="${!!ui.fidOpen}"><span class="grow"><b>Fídusar hópsins</b><br><span class="sub">${FID.filter(([k]) => fidOn(g, k)).length} af ${FID.length} í gangi hjá ${esc(g === EL ? 'Afrekshópnum' : g)}</span></span><span class="sub">${ui.fidOpen ? '⌃' : '⌄'}</span></button>
       ${ui.fidOpen ? `<ul class="list fidlist" style="margin-top:12px">${FID.map(([k, n, t]) => `<li class="row between"><span class="grow"><b>${n}</b><br><span class="sub">${t}</span></span><button class="chip" data-act="setfid" data-g="${esc(g)}" data-v="${k}" aria-pressed="${fidOn(g, k)}" aria-label="${n}">${fidOn(g, k) ? 'Á' : 'Af'}</button></li>`).join('')}</ul>` : ''}</div>` : ''}
     ${ST.cloud ? noticeAdmin() : ''}
-    ${ST.cloud && g && fidOn(g, 'lyftingatimar') && list.some(x => !x.coach) ? ldCard(list.filter(x => !x.coach).map(x => x.id), 'g:' + g, g) : ''}
+    ${ST.cloud && g && fidOn(g, 'lyftingatimar') && list.some(x => !x.coach) ? ldTable(list.filter(x => !x.coach).map(x => x.id)) + ldCard(list.filter(x => !x.coach).map(x => x.id), 'g:' + g, g) : ''}
     ${ST.cloud && !isB() ? `<div class="card"><button class="rowbtn" data-act="sh" data-v="adm" aria-expanded="${!!ui.adm}"><span class="grow"><b>Umsýsla</b><br><span class="sub">Bæta við iðkanda, lesa mynd af hópnum, afrit</span></span><span class="sub">${ui.adm ? '⌃' : '⌄'}</span></button></div>` : ''}
     ${ST.cloud && ui.adm && !isB() ? `<div class="card"><h2>Æfing hópsins af einni mynd</h2>
       <div class="sub">Taktu mynd af töflu eða blaði með æfingum margra iðkenda. Þú ferð yfir hvað lenti á hverjum áður en nokkuð vistast.</div>
@@ -2850,7 +2866,7 @@ function viewAthlete(a) {
     <div class="card"><div class="row between"><h2>${esc(cur)}</h2><span class="tag pr">Best ${fmt(Math.max(...by[cur].map(p => p.top)))} kg</span></div>
       <div class="sub">Þyngsta sett á hverri æfingu</div>${lineChart(by[cur])}</div>` : ''}
     ${a.attendance.synced ? `<h2 class="h">Mæting úr Abler</h2>${attBody(a.attendance, 4)}` : ''}
-    ${ST.cloud && !a.coach && fidP(ST.athletes.find(q => q.id === a.id)?.profile, 'lyftingatimar') ? ldCard([a.id], a.id, null) : ''}
+    ${ST.cloud && !a.coach && fidP(ST.athletes.find(q => q.id === a.id)?.profile, 'lyftingatimar') ? ldCard([a.id], a.id, null) + ldTable([a.id]) : ''}
     ${ST.cloud && !isB() ? `<div class="card"><button class="rowbtn" data-act="sh" data-v="athSet" aria-expanded="${!!ui.athSet}"><span class="grow"><b>Stillingar</b><br><span class="sub">Hlé, hópur, innskráning, prógrömm</span></span><span class="sub">${ui.athSet ? '⌃' : '⌄'}</span></button></div>${ui.athSet ? athleteAdmin(a) : ''}` : ''}`;
 }
 function athleteAdmin(a) {            // stillingar iðkanda: aðeins í skýinu, opnast með hnappi neðst á síðunni hans
@@ -3322,6 +3338,7 @@ document.addEventListener('click', async ev => {
   }
   if (act === 'ldopen' || act === 'ldwk') { const ids = act === 'ldopen' ? t.dataset.ids.split(',') : ui.ld.ids, key = act === 'ldopen' ? t.dataset.k : ui.ld.key, vika = act === 'ldwk' ? t.dataset.v : iso(addDays(monday(new Date()), ltLocked() ? 7 : 0));
     ui.ld = { key, ids, vika, d: { ...(ldRow(ids[0], new Date(vika + 'T12:00'))?.dagar || {}) }, lok: { ...(ldRow(ids[0], new Date(vika + 'T12:00'))?.lokad || {}) } }; return render(); }
+  if (act === 'ldtw') { ui.ldTw = t.dataset.v === '1'; return render(); }
   if (act === 'ldlok') { const i = +t.dataset.i; if (i in ui.ld.lok) delete ui.ld.lok[i]; else ui.ld.lok[i] = ''; return render(); }
   if (act === 'ldcancel') { ui.ld = null; return render(); }
   if (act === 'ldday') { const i = +t.dataset.i; if (i in ui.ld.d) delete ui.ld.d[i]; else ui.ld.d[i] = Object.values(ui.ld.d)[0] || '17:00'; return render(); }
