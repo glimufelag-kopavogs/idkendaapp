@@ -144,6 +144,7 @@ function sesPut(ses) {
     old.entries = [...old.entries.map(o => { const n = nw.get(o.name); return n ? { ...n, ...(n.orig == null && o.orig ? { orig: o.orig } : {}) } : o; }), ...ses.entries.filter(e => !had.has(e.name))]; }
   old.media = [...(old.media || []), ...(ses.media || []).filter(m => !(old.media || []).some(o => o.id === m.id))];   // myndbönd beggja haldast
   if (ses.note) old.note = ses.note; if (ses.bw != null) old.bw = ses.bw; if (ses.rpe != null) old.rpe = ses.rpe; if (ses.taeki) old.taeki = ses.taeki;
+  if (!acting()) { delete old.skrad_af; delete old.maxbidur; }   // iðkandinn skráði sjálfur ofan í niðurstöðu þjálfara: hans tölur gilda
   if (ses.upp) old.upp = { ...(old.upp || {}), ...Object.fromEntries(Object.entries(ses.upp).map(([k, v]) => [k, { ...v, ...(old.upp?.[k]?.g ? { g: true } : {}) }])) };
   old.edited = new Date().toISOString(); if (!ses.auto) delete old.auto; if (!acting()) old.seen = false;
   return old;
@@ -683,7 +684,7 @@ function auxSave(p) {
   if (old) { const had = new Set(entries.map(e => e.name)); old.entries = [...old.entries.filter(e => !had.has(e.name)), ...entries];
     old.media = [...(old.media || []), ...d.media.filter(m => !(old.media || []).some(o => o.id === m.id))]; if (d.note) old.note = d.note; if (d.rpe != null) old.rpe = d.rpe;
     if (has) { old.upp = { ...upp, ...(old.upp || {}) }; for (const n in old.upp) if (old.upp[n].g && uppVid(old, n).length) delete old.upp[n].g; }
-    old.edited = new Date().toISOString(); if (!acting()) old.seen = false; }
+    old.edited = new Date().toISOString(); if (!acting()) { old.seen = false; delete old.skrad_af; delete old.maxbidur; } }
   else S.sessions.push({ id: 's-' + Date.now(), date: d.date, title: p.title, aux: true, auxId: p.id, ...(has ? { upp } : {}), note: d.note, ...(d.rpe != null ? { rpe: d.rpe } : {}), entries, media: d.media, seen: acting() });
   const sv = old || S.sessions[S.sessions.length - 1]; if (!acting() && uppMissing(sv).length) { ui.uppAsk = sv.id; ui.uppRe = false; }
   localStorage.removeItem(d.k); ui.aux = null; ui.auxOpen = null; persist(); track('aukaaefing', 'program'); toast('Æfing skráð 💪');
@@ -1517,8 +1518,9 @@ function logRow(s) {
     <div class="lgbody">${s.auto ? '<div class="note">Þú gleymdir að ljúka þessari æfingu, svo appið skráði hana eins og hún stóð. Farðu yfir hana og breyttu ef eitthvað er rangt.</div>' : ''}${ed ? sesEditForm(ed) : `<table class="plan"><tr><td>Samkvæmt prógrammi</td><td>${esc(s.plan || '')}</td></tr>
       ${sesF(s).filter(([k]) => s.res?.[k] != null && s.res[k] !== '').map(f => { const [k, l, u] = f; return `<tr><td>${esc(l)}</td><td>${esc(cfTm(f) ? s.res[k] : fmt(s.res[k]) + (k === 'rpe' ? '/10' : u ? ' ' + u : ''))}</td></tr>`; }).join('')}</table>
       ${mediaGrid(s.media, false, s.id, undefined, { map: s.gr, sid: s.id })}
+      ${hlekkir(s)}
       ${hrSes(cur(), s)}
-      ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
+      ${s.note ? `<div class="note">${afThj(s) ? '<b>Þjálfari:</b> ' : ''}${esc(s.note)}</div>` : ''}
       ${s.coach ? `<div class="note coach"><b>Þjálfari:</b> ${esc(s.coach.text)}</div>` : ''}
       ${s.edited ? `<div class="sub" style="margin-top:8px">Breytt eftir á ${dstr(s.edited.slice(0, 10)).replace(/\.$/, '')}.</div>` : ''}
       <div class="row between lgacts"><button class="linkbtn" data-act="sesedit" data-id="${esc(s.id)}">Breyta æfingu</button>
@@ -1543,8 +1545,9 @@ function logRow(s) {
       ${ed ? sesEditForm(ed) : `${n || s.bw != null || s.taeki ? `<table class="plan">${bwRow(s)}${ssRows(s.entries, esCell)}</table>` : ''}
       ${uppList(s, !acting())}
       ${mediaGrid(s.media, false, s.id, undefined, { map: s.gr, sid: s.id })}
+      ${hlekkir(s)}
       ${hrSes(cur(), s)}
-      ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
+      ${s.note ? `<div class="note">${afThj(s) ? '<b>Þjálfari:</b> ' : ''}${esc(s.note)}</div>` : ''}
       ${s.coach ? `<div class="note coach"><b>Þjálfari:</b> ${esc(s.coach.text)}</div>` : ''}
       ${s.edited ? `<div class="sub" style="margin-top:8px">Breytt eftir á ${dstr(s.edited.slice(0, 10)).replace(/\.$/, '')}.</div>` : ''}
       <div class="row between lgacts"><button class="linkbtn" data-act="sesedit" data-id="${esc(s.id)}">Breyta æfingu</button>
@@ -1552,7 +1555,13 @@ function logRow(s) {
     </div>
   </details></li>`;
 }
-const lgTags = s => s.auto || s.coach || s.ntm?.g ? `<span class="lgtags">${s.auto ? '<span class="tag warn">Skráð sjálfkrafa</span>' : ''}${s.ntm?.g ? '<span class="tag">Tók ekki mynd</span>' : ''}${s.coach ? '<span class="tag pr">Frá þjálfara</span>' : ''}</span>` : '';
+const afThj = s => s?.skrad_af === 'thjalfari';   // niðurstaða sem þjálfari skráði (30.12.2026): kemur úr möppunni „Iðkendaapp – niðurstöður“ á Drive
+const hlekkir = s => (L => L.length ? `<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px">${L.map(h => `<a class="btn small" style="min-height:44px;display:inline-flex;align-items:center" href="${esc(h.drive)}" target="_blank" rel="noopener">${esc(h.texti || 'Myndband')}</a>`).join('')}</div>` : '')((s?.hlekkir || []).filter(h => /^https:\/\/drive\.google\.com\//.test(h?.drive || '')));
+// Max-próf sem þjálfari skráði: max-talan færist eins og þegar iðkandinn skráir max-daginn sjálfur. Grunnurinn merkir færsluna (maxbidur) og tæki iðkandans færir töluna einu sinni.
+function nidMax() { if (acting() || S.mode === 'coach') return; let ch = false;
+  for (const x of S.sessions) if (x.maxbidur) { if (afThj(x) && x.dayId) maxFromSession(x, false); delete x.maxbidur; ch = true; }
+  if (ch) persist(); }
+const lgTags = s => s.auto || s.coach || s.ntm?.g || afThj(s) ? `<span class="lgtags">${afThj(s) ? '<span class="tag">Skráð af þjálfara</span>' : ''}${s.auto ? '<span class="tag warn">Skráð sjálfkrafa</span>' : ''}${s.ntm?.g ? '<span class="tag">Tók ekki mynd</span>' : ''}${s.coach ? '<span class="tag pr">Frá þjálfara</span>' : ''}</span>` : '';
 function bjjLog() {                 // glímuæfingar sem iðkandinn hefur merkt kláraðar, fyrir dagbókina
   const own = cur().bjjOwn, out = [];
   for (const [b, B] of [own, own?.only ? null : S.bjj].entries()) {
@@ -2810,7 +2819,8 @@ function viewTeam() {
 function backupCard() {
   const b = ui.backup;
   if (b === undefined) { sky.pulsStatus().then(x => { if (x) { ST.puls = x; if (tab === 'hopur' && !ui.athlete) render(); } }).catch(() => {}); ui.backup = null; sky.backupStatus().then(x => { ui.backup = x; if (tab === 'hopur' && !ui.athlete) render(); }).catch(() => { ui.backup = false; });
-    ui.planFeed = null; sky.planFeed().then(x => { ui.planFeed = x; if (tab === 'hopur' && !ui.athlete) render(); }).catch(() => { ui.planFeed = null; }); }
+    ui.planFeed = null; sky.planFeed().then(x => { ui.planFeed = x; if (tab === 'hopur' && !ui.athlete) render(); }).catch(() => { ui.planFeed = null; });
+    nidLoad(); }
   if (!b) return `<div class="card"><h2>Afrit</h2><div class="sub">${b === false ? 'Náði ekki í stöðu afrita.' : 'Sæki stöðu…'}</div></div>`;
   const stamp = t => (x => `${x.getDate()}. ${LMON[x.getMonth()].toLowerCase()} kl. ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`)(new Date(t));
   const when = b.sidast ? stamp(b.sidast) : null;
@@ -2827,7 +2837,28 @@ function backupCard() {
     <div class="sub">Skrár í möppunni „Iðkendaapp – prógrömm“ á Drive fara sjálfkrafa inn sem lyftingaplan iðkandans. ${b.drive ? '' : 'Virkar þegar afrit á Drive er stillt (sama skrifta og sama leyniorð).'}</div>
     ${(ui.planFeed || []).length ? `<ul class="list" style="margin-top:8px">${ui.planFeed.map(x => `<li><div class="row between" style="gap:8px"><span><b>${esc(x.nafn || x.skra || '')}</b>${x.utgafa ? ` <span class="sub">· útgáfa ${esc(x.utgafa)}</span>` : ''}</span><span class="tag ${x.stada === 'ok' ? 'pr' : 'warn'}">${x.stada === 'ok' ? 'Komið inn' : 'Hafnað'}</span></div>
       <div class="sub">${esc(stamp(x.timi))}${x.nafn && x.skra ? ' · ' + esc(x.skra) : ''}</div>${x.villa ? `<div class="note">${esc(x.villa)}</div>` : ''}</li>`).join('')}</ul>`
-      : '<div class="sub" style="margin-top:6px">Ekkert plan hefur komið af Drive enn.</div>'}${pulsAdmin()}</div>`;
+      : '<div class="sub" style="margin-top:6px">Ekkert plan hefur komið af Drive enn.</div>'}${nidCard(stamp)}${pulsAdmin()}</div>`;
+}
+// Niðurstöður prófa af Drive (30.12.2026): skrár í „Iðkendaapp – niðurstöður“ fara í dagbók iðkandans, merktar „Skráð af þjálfara“.
+// Hafi iðkandinn skráð sama hlut sama dag bíður niðurstaðan hér með báðum tölum og þjálfari velur. Færslu iðkandans er aldrei breytt.
+function nidLoad() { ui.nid = null; sky.resultFeed().then(x => { ui.nid = x; if (tab === 'hopur' && !ui.athlete) render(); }).catch(() => { ui.nid = null; }); }
+const nidSets = g => (Array.isArray(g) ? g : []).map(x => ({ kg: x.kg ?? null, reps: 'sek' in x ? null : x.reps ?? null, ...('sek' in x ? { sek: x.sek } : {}), done: true }));
+function nidTxt(n) { const g = n.gogn || {}, L = n.lota || {};
+  if (n.tegund === 'thol') return { hvad: logName(L) || 'Þolæfing', idk: condRes(L.res, condF(L)) || 'engar tölur', thj: condRes(g.gildi, condF(L)) || Object.entries(g.gildi || {}).map(([k, v]) => `${k} ${v}`).join(' · ') };
+  const nm = n.tegund === 'auka' ? g.aefing : g.lyfta, e = (L.entries || []).find(x => x.name === nm);
+  return { hvad: nm || '', idk: e ? summ(e.sets) : 'engar tölur', thj: summ(nidSets(g.gildi)) }; }
+function nidCard(stamp) {
+  const d = ui.nid; if (!d) return '';
+  const A = [...(d.arekstrar || [])].sort((a, b) => (a.nafn || '').localeCompare(b.nafn || '', 'is') || a.dags.localeCompare(b.dags)), G = d.saga || [];
+  if (!A.length && !G.length) return '';
+  return `<h3 style="margin-top:16px">Niðurstöður prófa af Drive</h3>
+    <div class="sub">Skrár í möppunni „Iðkendaapp – niðurstöður“ fara í dagbók iðkandans, merktar „Skráð af þjálfara“.</div>
+    ${A.length ? `<ul class="list" style="margin-top:8px">${A.map(n => { const t = nidTxt(n); return `<li><div class="row between" style="gap:8px"><span><b>${esc(n.nafn || '')}</b> <span class="sub">· ${esc(dstr(n.dags).replace(/\.$/, ''))}</span></span><span class="tag warn">Árekstur</span></div>
+      <div class="sub">${esc(t.hvad)}</div>
+      <table class="plan"><tr><td>Iðkandi skráði</td><td>${esc(t.idk)}</td></tr><tr><td>Þjálfari skráði</td><td>${esc(t.thj)}</td></tr></table>
+      <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px"><button class="btn small" style="min-height:44px" data-act="nidval" data-id="${esc(n.id)}" data-v="idkandi">Halda tölu iðkanda</button><button class="btn small" style="min-height:44px" data-act="nidval" data-id="${esc(n.id)}" data-v="nidurstada">Bæta tölu þjálfara við</button></div></li>`; }).join('')}</ul>` : ''}
+    ${G.length ? `<ul class="list" style="margin-top:8px">${G.map(x => `<li><div class="row between" style="gap:8px"><span><b>${esc(x.skra || '')}</b></span><span class="tag ${x.stada === 'ok' ? 'pr' : 'warn'}">${x.stada === 'ok' ? 'Komið inn' : 'Hafnað'}</span></div>
+      <div class="sub">${esc(stamp(x.timi))}${x.stada === 'ok' ? ' · ' + esc([x.inn ? `${x.inn} í dagbók` : '', x.arekstrar ? `${x.arekstrar} í bið` : '', x.leidrett ? `${x.leidrett} leiðrétt` : '', x.sleppt ? `${x.sleppt} til fyrir` : ''].filter(Boolean).join(' · ')) : ''}</div>${x.villa ? `<div class="note">${esc(x.villa)}</div>` : ''}</li>`).join('')}</ul>` : ''}`;
 }
 function importCard(id) {
   if (!LOCAL) return '';
@@ -2896,7 +2927,7 @@ function athleteAdmin(a) {            // stillingar iðkanda: aðeins í skýinu
 function coachSession(a, x, feed) {
   const isNew = x.seen === false;
   return `<li><details ${feed && isNew ? 'open' : ''}>
-    <summary class="row between"><span class="grow"><b>${esc(feed ? a.name : x.title)}</b> ${x.cond ? '<span class="tag">Þol</span> ' : ''}${x.aux ? '<span class="tag">Auka</span> ' : ''}${x.skipped ? '<span class="tag warn">Komst ekki</span> ' : ''}${x.auto ? '<span class="tag warn">Skráð sjálfkrafa</span> ' : ''}${x.ntm?.g ? '<span class="tag">Tók ekki mynd</span> ' : ''}${isNew ? '<span class="tag pr">Nýtt</span>' : ''}${x.edited ? ' <span class="tag">Breytt eftir á</span>' : ''}${grHas(x) ? ' <span class="tag">Greining</span>' : ''}<br>
+    <summary class="row between"><span class="grow"><b>${esc(feed ? a.name : x.title)}</b> ${x.cond ? '<span class="tag">Þol</span> ' : ''}${x.aux ? '<span class="tag">Auka</span> ' : ''}${x.skipped ? '<span class="tag warn">Komst ekki</span> ' : ''}${x.auto ? '<span class="tag warn">Skráð sjálfkrafa</span> ' : ''}${afThj(x) ? '<span class="tag">Skráð af þjálfara</span> ' : ''}${x.ntm?.g ? '<span class="tag">Tók ekki mynd</span> ' : ''}${isNew ? '<span class="tag pr">Nýtt</span>' : ''}${x.edited && !afThj(x) ? ' <span class="tag">Breytt eftir á</span>' : ''}${grHas(x) ? ' <span class="tag">Greining</span>' : ''}<br>
       <span class="sub">${esc((feed ? x.title + ' · ' : '') + (x.cond ? [x.plan, condRes(x.res, condF(x))].filter(Boolean).join(' · ') : x.skipped ? (x.kind ? kindTxt(x.kind) + ' · ' : '') + 'Ástæða: ' + x.reason : x.entries.map(e => e.name).join(' · ') || 'Mynd send'))}${!x.cond && x.rpe != null ? ` · RPE ${x.rpe}` : ''}${x.media?.length ? ` · 📎 ${x.media.length}` : ''}</span></span>
       <span class="sub">${dstr(x.date, true)}</span></summary>
     <table class="plan">${bwRow(x)}${ssRows(x.entries, esCell)}</table>
@@ -2906,8 +2937,9 @@ function coachSession(a, x, feed) {
     ${x.media?.length ? `<button class="btn small" style="margin-top:8px" data-act="grsave" data-aid="${esc(a.id)}" data-sid="${esc(x.id)}">Vista greiningu</button><div class="sub" style="margin-top:4px">Iðkandinn sér greininguna undir myndbandinu sínu. Hlekkurinn þarf að vera deildur þannig að hann geti opnað hann.</div>` : ''}
     ${x.cond ? `<table class="plan"><tr><td>Samkvæmt prógrammi</td><td>${esc(x.plan || '')}</td></tr><tr><td>Skráð</td><td>${esc(condRes(x.res, condF(x)) || 'Engar tölur')}</td></tr></table>` : ''}
     ${x.skipped ? `<div class="note"><b>${esc(a.name)} komst ekki á æfingu${x.kind ? ' (' + esc(kindTxt(x.kind).toLowerCase()) + ')' : ''}.</b> Ástæða: ${esc(x.reason)}</div>` : ''}
+    ${hlekkir(x)}
     ${hrSes(ST.athletes.find(q => q.id === a.id), x)}
-    ${x.note ? `<div class="note"><b>${esc(a.name)}:</b> ${esc(x.note)}</div>` : ''}
+    ${x.note ? `<div class="note"><b>${esc(afThj(x) ? 'Þjálfari' : a.name)}:</b> ${esc(x.note)}</div>` : ''}
     ${x.coach ? `<div class="note coach"><b>${(b => !b || b === (ST.athletes.find(q => q.id === ST.me)?.profile.name || '').split(' ')[0] ? 'Þú' : esc(b))(fbBy(x.coach))}:</b> ${esc(x.coach.text)}${ST.cloud ? `<div style="opacity:.75;font-size:var(--f3);margin-top:4px">${x.coach.read ? 'Lesið ✓ ' + dstr(x.coach.read.slice(0, 10)) : 'Ólesið'}</div>` : ''}</div>` : ''}
     <div class="row reply"><input class="text grow" data-reply placeholder="Athugasemd til iðkanda" aria-label="Athugasemd til ${esc(a.name)}">
       <button class="btn small" data-act="comment" data-aid="${esc(a.id)}" data-sid="${esc(x.id)}">Senda</button></div>
@@ -3117,7 +3149,7 @@ function render() {
     const aftur = f == null && !ST.gate && stadSaekja();
     const g = !aftur && f == null && !ST.gate && S.mode !== 'coach' && !acting() && ['idag', 'program', 'glima'].includes(tab) && !draftLive(S.draft) ? glGet() : null;
     if (g?.on) { tab = 'program'; ui.prog = 'glima'; ui.bjj = g.bjj || undefined; ui.bjjDay = g.day; ui.glSyn = g.syn; ui.glTp = g.tp; ui.glOld = g.old; ui.glY = g.y; history.replaceState(null, '', '#program'); } }
-  cmSync(); autoLog(); remSync(); maxSync(); ctResume();
+  cmSync(); autoLog(); remSync(); maxSync(); nidMax(); ctResume();
   const coach = S.mode === 'coach', tabs = acting() ? TABS_ACT : coach ? TABS_COACH : TABS;
   if (!coach) {                                       // eldri slóðir: Í dag, Glíma og Mæting eru nú undir Prógröm og Ég
     if (tab === 'idag') { tab = 'program'; ui.prog = 'lyftingar'; }
@@ -3217,7 +3249,7 @@ sky.setStateHandler(on => { let el = $('#ovist'); if (!el) { el = document.creat
   el.style.cssText = 'position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 8px);transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:6px 14px;border-radius:999px;font-weight:700;font-size:var(--f3);z-index:6;white-space:nowrap'; document.body.append(el); }
   el.hidden = !on; if (!on) toast('Vistað á netið'); });
 // Gögn sem breyttust á netinu á meðan appið var opið (þjálfari setti nýtt prógram, max-tala skráð í öðru tæki) eru tekin inn í stað þess að skrifa yfir þau.
-sky.setRemoteHandler(keys => { if (keys.includes('lotur')) toast('Æfingar úr öðru tæki sóttar'); if (keys.includes('plan') || keys.includes('maxes')) { freshDraft(); toast(keys.includes('plan') ? 'Prógrammið var uppfært' : 'Max-tölur uppfærðar'); } if (!writing()) render(); });
+sky.setRemoteHandler(keys => { if (keys.includes('lotur')) { toast('Æfingar úr öðru tæki sóttar'); nidMax(); } if (keys.includes('plan') || keys.includes('maxes')) { freshDraft(); toast(keys.includes('plan') ? 'Prógrammið var uppfært' : 'Max-tölur uppfærðar'); } if (!writing()) render(); });
 document.addEventListener('visibilitychange', () => { if (!ST.cloud || ST.gate) return; if (document.hidden) sky.flush(); else { sky.retryNow(); sky.refresh(ST); } });
 window.addEventListener('pagehide', () => { if (ST.cloud && !ST.gate) sky.flush(); });
 // Ný útgáfa (23.12.2026): appið sækir nýjar skrár aðeins við ræsingu, svo sími með appið opið í bakgrunni sat eftir á gamalli útgáfu.
@@ -3528,6 +3560,10 @@ document.addEventListener('click', async ev => {
     const el = document.createElement('a'); el.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' })); el.download = `idkendaapp-afrit-${iso(new Date())}.json`; el.click(); URL.revokeObjectURL(el.href);
     return toast('Afrit sótt');
   }
+  if (act === 'nidval') { t.disabled = true;
+    try { await sky.resultPick(t.dataset.id, t.dataset.v); toast(t.dataset.v === 'idkandi' ? 'Tala iðkandans stendur' : 'Tala þjálfara komin í dagbók'); nidLoad(); }
+    catch (e) { t.disabled = false; toast('Tókst ekki, reyndu aftur'); }
+    return; }
   if (act === 'bkset' || act === 'bkoff' || act === 'bkfull') {
     try {
       if (act === 'bkfull') { const n = await sky.sendFullBackup(); return toast(`${n} æfingar sendar á Drive`); }
