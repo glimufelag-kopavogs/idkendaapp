@@ -2198,7 +2198,7 @@ function bjjSession(x, open, day) {
   const li = a => a.map(k => `<li>${esc(k)}</li>`).join('');
   return `<details class="${day ? 'card bjj daycard' : 'ex bjj'}" ${open ? 'open' : ''}>
     ${day ? `<summary class="row between"><span class="grow"><h2>${esc(sProg(x, day))}</h2><b class="dayname">${esc(x.title)}</b><span class="sub">${esc(daySub(x))}</span></span><span class="tag done" data-donetag ${bjjSet?.has(sCode(x)) ? '' : 'hidden'}>✓ Kláruð</span></summary>` : `<summary class="row between"><span class="grow"><h3>${esc(x.title)}</h3><span class="sub">${esc(x.label)}</span></span><span class="tag pr" data-donetag ${bjjSet?.has(sCode(x)) ? '' : 'hidden'}>Kláruð</span><span class="tag ${x.tag ? '' : x.prog === 'k' ? 'kg' : 'bf'}">${x.tag ? esc(x.tag) : x.prog === 'k' ? 'K Guard' : 'Butterfly'}</span></summary>`}
-    ${day === S.bjj && kortTil() && /^K Guard/.test(x.label) ? KORT_BTN : ''}
+    ${day ? kortBtn(kortHluta(sProg(x, day), day)) : ''}
     ${x.focus ? `<p>${esc(x.focus)}</p>` : ''}
     ${x.watch.length ? `<div class="note"><b>${x.lite ? 'Horfa á fyrir æfinguna' : 'Horfa á fyrir lotuna'}</b><ul class="watch">${x.watch.map(v => `<li><a href="${esc(v.url)}"${gmA(v)} target="_blank" rel="noopener">${v.k ? esc(v.k) + ' · ' : ''}${esc(v.title)}</a>${bjjSet ? `<button class="chip seen" data-act="bjjtick" data-code="${esc(vCode(v))}" aria-pressed="${bjjSet.has(vCode(v))}">${bjjSet.has(vCode(v)) ? '✓ Horft' : 'Búinn að horfa'}</button>` : ''}</li>`).join('')}</ul></div>` : ''}
     ${x.warm ? `<h4>Upphitun</h4><p>${esc(x.warm)}</p>` : ''}
@@ -2318,8 +2318,7 @@ function glSteps(B, today) {
     <div class="fzin">${st.focus ? `<p class="cap">${esc(st.focus)}</p>` : ''}
     ${tick && st.goal ? `<div class="note row between"><span class="grow"><b>Viðmið:</b> ${esc(st.goal)}</span><button class="check tick" data-act="bjjtick" data-code="${esc('t|' + st.code)}" aria-pressed="${bjjSet.has('t|' + st.code)}" aria-label="${esc('Viðmið ' + st.code + ' náð')}">✓</button></div>` : ''}
     ${dated(L)}</div></details>`;
-  const kortOn = t => B === S.bjj && kortTil() && /^K Guard/i.test(t);
-  const card = (title, list, tick) => { const nd = ([, L]) => L.find(x => x.date >= today)?.date || '9', now = list.filter(e => nd(e) !== '9').sort((a, b) => nd(a).localeCompare(nd(b)))[0]; return `<div class="card bjj steps"><div class="row between"><h2>${esc(title)}</h2><span class="tag">${list.length} þrep</span></div>${kortOn(title) ? KORT_BTN : ''}${list.map((e, i) => line(e[0], e[1], e === now, tick, i)).join('')}</div>`; };
+  const card = (title, list, tick) => { const nd = ([, L]) => L.find(x => x.date >= today)?.date || '9', now = list.filter(e => nd(e) !== '9').sort((a, b) => nd(a).localeCompare(nd(b)))[0]; return `<div class="card bjj steps"><div class="row between"><h2>${esc(title)}</h2><span class="tag">${list.length} þrep</span></div>${kortBtn(kortHluta(title, B))}${list.map((e, i) => line(e[0], e[1], e === now, tick, i)).join('')}</div>`; };
   const G = {}; St.forEach(st => (G[st.code.replace(/[\s\d]+$/, '')] ||= []).push([st, inSt(st)]));
   const own = Object.entries(G), parts = String(B.title).split(' + '), name = i => own.length === 1 ? B.title : parts.length === own.length ? parts[i] : own[i][0];
   // Æfingar sem fylgja þrepum hópsins (jólaæfingar í sérprógrammi): heiti þrepanna sótt í prógramm hópsins. Viðmiðin eru merkt þar.
@@ -2336,13 +2335,23 @@ function glSteps(B, today) {
 }
 // Tengslakort K guard og matrix (30.12.2026): fylgir hópprógramminu „K Guard & Matrix + …“. Flipinn „Kort“ og hnappurinn „Tengslakort“ í K Guard-hlutanum opna sama kortið (kort.html í ramma).
 // Þeir sem sjá sérprógram í stað hópprógrammsins sjá hvorki flipann né hnappinn.
-const kortTil = () => /K Guard/i.test(S.bjj?.title || '') && !(o => o && (o.only || ui.bjj !== 'hopur'))(cur().bjjOwn);
-const KORT_BTN = '<button class="btn small block" style="min-height:44px;margin:8px 0" data-act="glsyn" data-v="kort">Tengslakort</button>';
-// Ramminn utan um tengslakortið fær hæð efnisins, svo ekki komi tvöfalt skrun. Kortið er á sömu slóð og appið, svo hæðin er lesin beint.
-function kortFit() { document.querySelectorAll('iframe[data-kort]').forEach(f => {
-  const fit = () => { try { const d = f.contentDocument; if (d?.body && f.offsetParent) f.style.height = Math.max(200, d.documentElement.scrollHeight) + 'px'; } catch (e) {} };
-  if (!f.dataset.buid) { f.dataset.buid = '1'; f.addEventListener('load', () => { fit(); try { new ResizeObserver(fit).observe(f.contentDocument.body); } catch (e) {} }); }
-  fit(); }); }
+// Tengslakort (30.12.2026, almennt kerfi): kortin koma af Drive (mappan Tengslakort) gegnum töfluna tengslakort, svo nýtt eða breytt kort
+// birtist án kóðabreytingar. Kort passar við prógram þegar "id" prógrammsins er progrom_id kortsins. Hlutar hópprógrammsins hafa ekkert
+// auðkenni í gögnunum og þekkjast því á heiti hlutans (KORT_HLUTI). Kort sem passar ekki við neitt sést ekki.
+let KORT;   // undefined: ósótt · null: í sókn · listi
+const KORT_HLUTI = { 'kguard-matrix-14-17': 'k guard', 'butterfly-14-17': 'butterfly' };
+function kortLoad() { if (KORT !== undefined || !ST.cloud) return; KORT = null; sky.cardList().then(x => { KORT = Array.isArray(x) ? x : []; if (KORT.length) render(); }).catch(() => { KORT = []; }); }
+const kortB = () => { const own = cur().bjjOwn; return own && (own.only || ui.bjj !== 'hopur') ? own : S.bjj; };   // prógrammið sem er á skjánum
+const kortPassar = (k, B) => !!B && (B.id === k.progrom_id || (B === S.bjj && !!KORT_HLUTI[k.progrom_id] && String(B.title || '').toLowerCase().includes(KORT_HLUTI[k.progrom_id])));
+const kortMin = () => { const B = kortB(); return (KORT || []).filter(k => kortPassar(k, B)); };
+const kortHluta = (heiti, B) => B && B === kortB() ? kortMin().find(k => B.id === k.progrom_id || (KORT_HLUTI[k.progrom_id] && String(heiti || '').toLowerCase().startsWith(KORT_HLUTI[k.progrom_id]))) : null;
+const kortBtn = k => k ? `<button class="btn small block" style="min-height:44px;margin:8px 0" data-act="glsyn" data-v="kort" data-k="${esc(k.id)}">Tengslakort</button>` : '';
+// Kortið keyrir í lokuðum ramma (kortarammi.html) og fær efnið sent. Ramminn segir til um hæð sína, svo ekki komi tvöfalt skrun.
+window.addEventListener('message', e => {
+  const f = [...document.querySelectorAll('iframe[data-kort]')].find(x => x.contentWindow === e.source), g = e.data; if (!f || !g || typeof g !== 'object') return;
+  if (g.kort === 'tilbuid') { const k = (KORT || []).find(x => x.id === f.dataset.kort); if (k) e.source.postMessage({ kort: 'efni', html: k.html }, '*'); }
+  else if (g.kort === 'haed' && g.h > 0) f.style.height = Math.min(20000, Math.max(200, Math.round(g.h))) + 'px';
+});
 // Gömul prógrömm (ósk Eiðs 17.12.2026): liggja í S.bjj.gomul, ódagsett, og allir sjá þau. Hvert um sig heldur eigin hökum undir eigin id.
 const glOlds = () => S.bjj?.gomul || [];
 const glOldB = t => t.closest?.('[data-old]') && glOlds().find(x => x.id === t.closest('[data-old]').dataset.old);
@@ -2362,10 +2371,13 @@ function viewBjj() {
   const own = cur().bjjOwn, showOwn = own && (own.only || ui.bjj !== 'hopur');
   const pick = own && !own.only ? `<div class="chips" role="group" aria-label="Velja glímuprógram"><button class="chip" data-act="bjjtab" data-v="mitt" aria-pressed="${showOwn}">Mitt prógram</button><button class="chip" data-act="bjjtab" data-v="hopur" aria-pressed="${!showOwn}">Hópurinn</button></div>` : '';
   // Sömu þrír flipar hjá öllum sem eru með glímuflipann (ósk Eiðs 17.12.2026): Dagatal, Þrepin og Gömul. Flipi án efnis segir frá því.
-  const seg3 = on => `<div class="seg logseg" role="group" aria-label="Velja sýn">${glBtn('dagatal', 'Dagatal', on === 'dagatal')}${glBtn('threp', 'Þrepin', on === 'threp')}${glBtn('gomul', 'Gömul', on === 'gomul')}${kortTil() ? glBtn('kort', 'Kort', on === 'kort') : ''}</div>`;
+  const seg3 = on => `<div class="seg logseg" role="group" aria-label="Velja sýn">${glBtn('dagatal', 'Dagatal', on === 'dagatal')}${glBtn('threp', 'Þrepin', on === 'threp')}${glBtn('gomul', 'Gömul', on === 'gomul')}${kortMin().length ? glBtn('kort', 'Kort', on === 'kort') : ''}</div>`;
   const tom = (h, t) => `<div class="card"><h2>${h}</h2><div class="sub">${t}</div></div>`;
   if (ui.glSyn === 'gomul') return viewBjjOld(head('Glíma', 'Gömul prógrömm') + pick + seg3('gomul'));
-  if (ui.glSyn === 'kort' && kortTil()) return head('Glíma', 'Tengslakort K guard og matrix') + pick + seg3('kort') + '<div class="card bjj" style="padding:0;overflow:hidden"><iframe data-kort src="kort.html" title="Tengslakort K guard og matrix" style="display:block;width:100%;height:70vh;border:0"></iframe></div>';
+  const km = kortMin();
+  if (ui.glSyn === 'kort' && km.length) { const k = km.find(x => x.id === ui.kortId) || km[0], stutt = x => x.heiti.replace(/\s*[–-]\s*tengslakort\s*$/i, '');
+    return head('Glíma', k.heiti) + pick + seg3('kort') + (km.length > 1 ? `<div class="chips" role="group" aria-label="Velja tengslakort">${km.map(x => `<button class="chip" style="min-height:44px" data-act="glsyn" data-v="kort" data-k="${esc(x.id)}" aria-pressed="${x === k}">${esc(stutt(x))}</button>`).join('')}</div>` : '')
+      + `<div class="card bjj" style="padding:0;overflow:hidden"><iframe data-kort="${esc(k.id)}" src="kortarammi.html" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" title="${esc(k.heiti)}" style="display:block;width:100%;height:70vh;border:0"></iframe></div>`; }
   if (showOwn && own.kind !== 'dated') {   // ódagsett sérprógram: æfingarnar eru undir Þrepin
     if (ui.glSyn === 'dagatal' && ui.glValid) return head('Glíma', esc(own.title || '')) + pick + seg3('dagatal') + tom('Ekkert dagatal', 'Þetta prógramm er ekki sett á daga. Æfingarnar eru undir „Þrepin“.');
     return own.kind === 'steps' ? viewBjjSteps(own, pick + seg3('threp')) : viewBjjOwn(own, pick + seg3('threp')); }
@@ -3190,7 +3202,7 @@ function render() {
   const badge = coach ? unseenCount() + (ui.changes || []).filter(c => c.nytt).length + hleNy().length + svNyN() : 0;
   $('#tabs').innerHTML = tabs.map(([id, label, icon]) =>
     `<button ${id === 'skipta' ? 'data-act="mode"' : id === 'haetta' ? 'data-act="actstop"' : `data-tab="${id}"`} ${id === tab ? 'aria-current="page"' + (popHas(id) ? ' aria-haspopup="true" aria-expanded="false"' : '') : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>${label}${id === 'innsent' && badge ? `<i class="badge">${badge}</i>` : ''}</button>`).join('');
-  glRestore(); kortFit(); hydrateMedia(); hydrateGr(); mxTick(); if (coach) { loadGvs(); loadGas(); } loadGmr(); document.querySelectorAll('[data-gms]').forEach(el => loadGms(el.dataset.gms));
+  glRestore(); kortLoad(); hydrateMedia(); hydrateGr(); mxTick(); if (coach) { loadGvs(); loadGas(); } loadGmr(); document.querySelectorAll('[data-gms]').forEach(el => loadGms(el.dataset.gms));
 }
 
 
@@ -3850,7 +3862,7 @@ document.addEventListener('click', async ev => {
     glSave(); return;
   }
   if (act === 'glold') { ui.glOld = t.dataset.v; render(); glSave(); return; }
-  if (act === 'glsyn') { ui.glSyn = t.dataset.v; ui.glValid = true; render(); if (ui.glSyn === 'kort') window.scrollTo(0, 0); glSave(); return; }
+  if (act === 'glsyn') { ui.glSyn = t.dataset.v; if (t.dataset.k) ui.kortId = t.dataset.k; ui.glValid = true; render(); if (ui.glSyn === 'kort') window.scrollTo(0, 0); glSave(); return; }
   if (act === 'glall') { ui.glAll = true; return render(); }
   if (act === 'tgtick' || act === 'tgall') { const p = auxOf().find(x => x.id === t.dataset.id); if (!p) return; const d = auxDraft(p), all = act === 'tgall', L = all ? p.items : [p.items[+t.dataset.i]], on = all ? !p.items.every(it => tgOk(d, it)) : !tgOk(d, L[0]);
     L.forEach(it => { (d.v[it.name] ||= {}).ok = on; }); auxStore(); if (all) return render(); t.setAttribute('aria-pressed', on); return; }
@@ -4234,4 +4246,4 @@ document.addEventListener('visibilitychange', autoTick); setInterval(autoTick, 3
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__uppf = { ny: () => { ny = true; }, reyna, upptekid, kyrrt: () => { snert = 0; }, ui: () => ui };
 })();
 
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__svsend = f => { SVSEND = f; }; window.__ntget = () => NT; window.__st = () => ST; window.__ld = x => { if (x !== undefined) { LD = x; render(); } return LD; }; window.__ltw = (a, m) => ltWeek(a, m); window.__lp = x => { if (x !== undefined) { LP = x; render(); } return LP; }; window.__lpsend = f => { LPSEND = f; }; window.__rem = () => remCalc(); window.__wk = () => wkPlan(); window.__hlutverk = r => { ST.role = r; render(); }; window.__skra = { orugg, skraTegund, midId }; window.__hle = { follow, hleSpans, iHlei, hleLok, dayItems }; window.__sky = sky; window.__safn = { SAFN, safnBuild, safnItem, safnVantar, safnOk, ui: () => ui }; window.__gt = { maxVant, mxSvarad, ntFresh, hrSes, hrKind, hmBest, cur: () => S }; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft, autoDlg, persist, condF, condFill, condRes, condMark }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__svsend = f => { SVSEND = f; }; window.__ntget = () => NT; window.__st = () => ST; window.__kort = x => { if (x !== undefined) { KORT = x; render(); } return KORT; }; window.__ld = x => { if (x !== undefined) { LD = x; render(); } return LD; }; window.__ltw = (a, m) => ltWeek(a, m); window.__lp = x => { if (x !== undefined) { LP = x; render(); } return LP; }; window.__lpsend = f => { LPSEND = f; }; window.__rem = () => remCalc(); window.__wk = () => wkPlan(); window.__hlutverk = r => { ST.role = r; render(); }; window.__skra = { orugg, skraTegund, midId }; window.__hle = { follow, hleSpans, iHlei, hleLok, dayItems }; window.__sky = sky; window.__safn = { SAFN, safnBuild, safnItem, safnVantar, safnOk, ui: () => ui }; window.__gt = { maxVant, mxSvarad, ntFresh, hrSes, hrKind, hmBest, cur: () => S }; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft, autoDlg, persist, condF, condFill, condRes, condMark }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt

@@ -81,6 +81,7 @@ export async function changesSeen(nr) { ok(await (await client()).rpc('breytinga
 // Afrit: staða breytingasögunnar, stilling á sendingu á Drive og heildarafrit. Aðeins þjálfari.
 export async function backupStatus() { return ok(await (await client()).rpc('afrit_stada')); }
 export async function resultFeed() { return ok(await (await client()).rpc('nidurstodur_stada')) || { saga: [], arekstrar: [] }; }   // niðurstöður prófa af Drive: síðustu skrár og árekstrar í bið
+export async function cardList() { return ok(await (await client()).rpc('tengslakort_listi')) || []; }   // tengslakort af Drive (30.12.2026)
 export async function resultPick(id, val) { ok(await (await client()).rpc('nidurstada_velja', { p_id: id, p_val: val })); }
 export async function planFeed() { return ok(await (await client()).rpc('program_stada')) || []; }   // síðustu plön sem komu af Drive
 export async function setBackup(url, key) { ok(await (await client()).rpc('setja_afrit', { p_slod: url, p_lykill: key })); }
