@@ -778,6 +778,12 @@ nav#tabs:empty::before { display: none; }
   body:has(nav#tabs:empty) :is(#toast, .openbar) { left: 50%; }
   body:has(nav#tabs:empty) #mini { left: calc(50% - 280px); width: 560px; }
   body:has(nav#tabs:empty) :is(#upbar, #nyutg) { left: calc(50% - 264px); width: 528px; }
+  /* Prógramvalið (30.12.2026): í tölvu er pláss fyrir öll prógrömmin í einni röð, svo valið brotnar ekki í hálftómar línur. */
+  .progseg[class*=" n"] { display: flex; border-radius: 999px; }
+  .progseg[class*=" n"] button { flex: 1 1 auto; min-width: 0; padding: 0 8px; font-size: var(--f5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Níu eða fleiri komast ekki í eina röð: þá tvær jafnar raðir. */
+  .progseg:is(.n9, .n10, .n11, .n12) { display: grid; grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); border-radius: 25px; }
+  .progseg:is(.n11, .n12) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 /* Mús (25.12.2026): það sem hægt er að smella á dofnar örlítið undir bendlinum. Aðeins þar sem mús er til staðar. */
 @media (hover: hover) and (pointer: fine) {
