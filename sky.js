@@ -121,6 +121,9 @@ export async function pushKey() { return ok(await (await client()).rpc('push_opi
 export async function pushSave(sub) { const c = await client(); await c.from('push_askrift').delete().eq('endpoint', sub.endpoint); ok(await c.from('push_askrift').insert({ endpoint: sub.endpoint, idkandi_id: selfId, p256dh: sub.keys.p256dh, auth: sub.keys.auth })); }
 export async function pushRemove(endpoint) { ok(await (await client()).from('push_askrift').delete().eq('endpoint', endpoint)); }
 export async function pushTest() { const r = await (await client()).functions.invoke('senda-aminningar', { body: { profa: true } }); if (r.error) throw r.error; return r.data; }
+// Lyftingadagar sem þjálfari setur á viku (30.12.2026). Taflan ekki til enn: engir dagar. „Tekið af“ er lína með dagar = null, engu er eytt.
+export async function liftDays() { const c = await client(), fra = new Date(Date.now() - 8 * 864e5).toISOString().slice(0, 10); return c.from('lyftidagar_thjalfara').select('idkandi_id,vika,dagar').gte('vika', fra).then(r => r.error ? [] : r.data || [], () => []); }
+export async function setLiftDays(ids, vika, dagar) { return ok(await (await client()).from('lyftidagar_thjalfara').upsert(ids.map(id => ({ idkandi_id: id, vika, dagar, sett: new Date().toISOString() })), { onConflict: 'idkandi_id,vika' })); }
 export async function liftChanges() { return ok(await (await client()).rpc('lyftitimar_breytingar')) || []; }   // þjálfari: breytingar iðkenda á lyftingatímum
 export async function liftSeen(nr) { ok(await (await client()).rpc('lyftitimar_skodad', { p_nr: nr })); }
 export async function scoreboard(group, as) { return ok(await (await client()).rpc('stigatafla', { p_hopur: group, ...(as ? { p_sem: as } : {}) })); }   // stigatafla hóps: samtölur hvers og eins, engar æfingar

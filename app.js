@@ -1138,10 +1138,11 @@ function grK(l) { return grFile(l) || String(l || ''); }
 function grL(g) { return !g || typeof g !== 'object' ? [] : [...(g.link ? [{ link: g.link, dags: g.dags || '' }] : []), ...(Array.isArray(g.eldri) ? g.eldri.filter(e => e && typeof e.link === 'string' && e.link) : [])].filter((e, i, A) => A.findIndex(q => grK(q.link) === grK(e.link)) === i); }
 function grOn(g) { return !!g && !!(g.text || grL(g).length); }
 function grMs(x) { return (x.media || []).filter(m => grOn(x.gr?.[m.id])); }
-function grLbl(e, i, n) { return (n < 2 ? 'Greining' : i ? 'Eldri greining' : 'Nýjasta greining') + (e.dags ? ' · ' + dstr(e.dags).replace(/\.$/, '') : ''); }
+function grLbl(e, i, L) { const n = L.length, ok = e.dags && (!i || !L[0].dags || e.dags < L[0].dags);   // eldri greining: dagsetning aðeins ef hún er þekkt, þ.e. eldri en sú nýjasta
+  return (n < 2 ? 'Greining' : i ? 'Eldri greining' : 'Nýjasta greining') + (ok ? ' · ' + dstr(e.dags).replace(/\.$/, '') : ''); }
 function grAdd(x, mid, link) {        // ný greining bætist við sem sú nýjasta; sami hlekkur fer aldrei tvisvar á sama myndband
   const g = x.gr?.[mid] || {}, L = grL(g), k = grK(link); if (L.some(e => grK(e.link) === k)) return false;
-  const eldri = L.map(e => ({ ...e, dags: e.dags || x.coach?.date || x.date })), far = { ...(x.gr?._farid || {}) }, f = (far[mid] || []).filter(q => q !== k);
+  const eldri = L.map(e => ({ ...e })), far = { ...(x.gr?._farid || {}) }, f = (far[mid] || []).filter(q => q !== k);
   if (f.length) far[mid] = f; else delete far[mid];
   x.gr = { ...(x.gr || {}), [mid]: { ...(g.text ? { text: g.text } : {}), link, dags: iso(new Date()), ...(eldri.length ? { eldri } : {}) } };
   if (Object.keys(far).length) x.gr._farid = far; else delete x.gr._farid;
@@ -1298,27 +1299,27 @@ function gvRows(k) {
   return `<table class="plan">${grMs(x).flatMap(m => { const L = grL(x.gr[m.id]); return L.map((e, i) => { const id = grFile(e.link), by = {}; let last = '';
     GVS.filter(q => q.idkandi_id === aid && q.stadur === id).forEach(q => { by[q.gogn.v] = Math.max(by[q.gogn.v] || 0, q.gogn.p); if (q.timi > last) last = q.timi; });
     const n = Object.keys(by).length, top = Math.max(0, ...Object.values(by));
-    return `<tr><td>${esc(m.ex || 'Myndband')}${L.length > 1 ? `<br><span class="sub">${esc(grLbl(e, i, L.length))}</span>` : ''}</td><td>${n ? `horft á ${top}%${n > 1 ? ` · ${n} sinnum` : ''} · ${dstr(last.slice(0, 10))}` : x.coach?.read && x.coach.read < '2026-12-17T00:30' ? 'ekki mælt (merkt búið fyrir 17. des.)' : 'ekkert áhorf skráð'}</td></tr>`; }); }).join('')}</table>`;
+    return `<tr><td>${esc(m.ex || 'Myndband')}${L.length > 1 ? `<br><span class="sub">${esc(grLbl(e, i, L))}</span>` : ''}</td><td>${n ? `horft á ${top}%${n > 1 ? ` · ${n} sinnum` : ''} · ${dstr(last.slice(0, 10))}` : x.coach?.read && x.coach.read < '2026-12-17T00:30' ? 'ekki mælt (merkt búið fyrir 17. des.)' : 'ekkert áhorf skráð'}</td></tr>`; }); }).join('')}</table>`;
 }
 function grSpil(e, t, own) { const id = grFile(e.link); return (id ? (ST.cloud ? `<div class="grvid" data-gv="${esc(id)}" data-own="${esc(own)}" data-t="${esc(t)}"></div>` : grFrame(id, t)) : '') + (e.text ? `<div class="sub" style="margin-top:6px;white-space:pre-line">${esc(e.text)}</div>` : '') + (grLink(e.link) ? `<a class="linkbtn" href="${esc(e.link)}" target="_blank" rel="noopener" style="display:inline-block">Opna í Drive ›</a>` : ''); }
 function grEldri(L, k, t, own) {       // eldri greiningar: lokaðir fellihlutar, spilarinn verður til þegar opnað er. Lykillinn er einkvæmur fyrir hverja greiningu.
   return L.slice(1).map((e, j) => { const k2 = k + '/' + grK(e.link), op = !!(ui.grFold ||= {})[k2];
-    return `<details class="grpart grold" data-gr="${esc(k2)}" ${op ? 'open' : ''}><summary><span class="sub"><b>${esc(grLbl(e, j + 1, L.length))}</b></span></summary>${op ? grSpil(e, t, own) : ''}</details>`; }).join('');
+    return `<details class="grpart grold" data-gr="${esc(k2)}" ${op ? 'open' : ''}><summary><span class="sub"><b>${esc(grLbl(e, j + 1, L))}</b></span></summary>${op ? grSpil(e, t, own) : ''}</details>`; }).join('');
 }
 function grVideos(x, fold) {           // greiningarmyndbönd æfingar, spiluð beint í appinu. fold: hver lyfta er fellihluti, sú fyrsta opin. Nýjasta greiningin er efst, eldri þar fyrir neðan.
   const own = ST.athletes.find(a => a.sessions.includes(x))?.id || ST.me;
   return grMs(x).map((m, i) => { const g = x.gr[m.id], L = grL(g), t = m.ex || 'myndband', k = x.id + '/' + m.id, op = !fold || ((ui.grFold ||= {})[k] ??= i === 0);
-    return `${fold ? `<details class="grpart" data-gr="${esc(k)}" ${op ? 'open' : ''}><summary><b>${esc(m.ex || 'Myndband')}</b></summary>` : `<h4 style="margin:14px 0 6px">${esc(m.ex || 'Myndband')}</h4>`}${!op ? '' : `${L.length > 1 ? `<div class="sub" style="margin-bottom:6px"><b>${esc(grLbl(L[0], 0, L.length))}</b></div>` : ''}${L[0] ? grSpil({ link: L[0].link, text: g.text }, t, own) : g.text ? `<div class="sub" style="margin-top:6px;white-space:pre-line">${esc(g.text)}</div>` : ''}${grEldri(L, k, t, own)}`}${fold ? '</details>' : ''}`; }).join('');
+    return `${fold ? `<details class="grpart" data-gr="${esc(k)}" ${op ? 'open' : ''}><summary><b>${esc(m.ex || 'Myndband')}</b></summary>` : `<h4 style="margin:14px 0 6px">${esc(m.ex || 'Myndband')}</h4>`}${!op ? '' : `${L.length > 1 ? `<div class="sub" style="margin-bottom:6px"><b>${esc(grLbl(L[0], 0, L))}</b></div>` : ''}${L[0] ? grSpil({ link: L[0].link, text: g.text }, t, own) : g.text ? `<div class="sub" style="margin-top:6px;white-space:pre-line">${esc(g.text)}</div>` : ''}${grEldri(L, k, t, own)}`}${fold ? '</details>' : ''}`; }).join('');
 }
 const grLink = v => /^https:\/\/(drive|docs)\.google\.com\/\S+$/.test(v || '') ? v : '';
 function grBlock(m, gr) {
   const g = gr?.map?.[m.id] || {}, L = grL(g);
   if (gr?.edit) return `<textarea class="mtext" data-grt="${esc(m.id)}" rows="2" placeholder="Stutt athugasemd (má sleppa)" aria-label="Greining${m.ex ? ' á ' + esc(m.ex) : ''}">${esc(g.text || '')}</textarea>
     <input class="text" data-grl="${esc(m.id)}" inputmode="url" autocomplete="off" placeholder="Drive-hlekkur á greiningarmyndband" aria-label="Drive-hlekkur á greiningarmyndband${m.ex ? ', ' + esc(m.ex) : ''}" value="${esc(L[0]?.link || '')}" style="margin-top:6px;font-size:var(--f6)">
-    ${L.length ? `<div class="sub" style="margin-top:6px">Nýr hlekkur bætist við sem nýjasta greining. Eldri greiningar haldast.</div>${L.map((e, i) => `<div class="row between" style="gap:8px;margin-top:6px"><span class="sub">${esc(grLbl(e, i, L.length))}</span><button class="btn small" style="min-height:44px" data-act="grdel" data-aid="${esc(gr.aid || '')}" data-sid="${esc(gr.sid || '')}" data-mid="${esc(m.id)}" data-k="${esc(grK(e.link))}" aria-label="Fjarlægja ${esc(grLbl(e, i, L.length))}${m.ex ? ', ' + esc(m.ex) : ''}">Fjarlægja</button></div>`).join('')}` : ''}`;
+    ${L.length ? `<div class="sub" style="margin-top:6px">Nýr hlekkur bætist við sem nýjasta greining. Eldri greiningar haldast.</div>${L.map((e, i) => `<div class="row between" style="gap:8px;margin-top:6px"><span class="sub">${esc(grLbl(e, i, L))}</span><button class="btn small" style="min-height:44px" data-act="grdel" data-aid="${esc(gr.aid || '')}" data-sid="${esc(gr.sid || '')}" data-mid="${esc(m.id)}" data-k="${esc(grK(e.link))}" aria-label="Fjarlægja ${esc(grLbl(e, i, L))}${m.ex ? ', ' + esc(m.ex) : ''}">Fjarlægja</button></div>`).join('')}` : ''}`;
   if (!g.text && !L.length) return '';
   if (L.length > 1 && gr.sid) return `<div class="note coach" style="margin-top:6px"><b>Greining þjálfara</b>${g.text ? '<br>' + esc(g.text) : ''}${L.map((e, i) => { const k = gr.sid + '/' + m.id + '/b/' + grK(e.link), op = !!(ui.grFold ||= {})[k];
-    return `<details class="grpart grold" data-gr="${esc(k)}" ${op ? 'open' : ''}><summary><span><b>${esc(grLbl(e, i, L.length))}</b></span></summary>${op ? grSpil(e, m.ex || 'myndband', ST.me) : ''}</details>`; }).join('')}</div>`;
+    return `<details class="grpart grold" data-gr="${esc(k)}" ${op ? 'open' : ''}><summary><span><b>${esc(grLbl(e, i, L))}</b></span></summary>${op ? grSpil(e, m.ex || 'myndband', ST.me) : ''}</details>`; }).join('')}</div>`;
   return `<div class="note coach" style="margin-top:6px"><b>Greining þjálfara</b>${g.text ? '<br>' + esc(g.text) : ''}${grLink(L[0]?.link) ? `<br><a href="${esc(L[0].link)}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Horfa á greiningu ›</a>` : ''}</div>`;
 }
 function mediaGrid(media, removable, sid, delAct = 'delmedia', gr = null) {   // sid: lokin æfing í dagbók, þar má enn breyta textanum
@@ -1654,20 +1655,66 @@ const ALM = { g: { 0: '16:30', 1: '18:00', 2: '16:30', 3: '18:00', 4: '16:30', 5
 const SERSTOK = [['2026-12-14', '2027-01-03', 'Hátíðardagskráin', '14. des. – 3. jan.']];
 const ltLocked = (d = iso(new Date())) => SERSTOK.find(([a, b]) => d >= a && d <= b) || null;
 const ltDays = () => fid('lyftingatimar') && !ltLocked() ? Object.keys(cur().liftTimes?.d || {}).map(Number).sort() : [];
+const fidP = (p, k) => { const G = myGroups(p); return G.length ? G.some(g => fidOn(g, k)) : !FID_SER.includes(k) && k !== 'stigatafla'; };
+// Lyftingadagar vikunnar (30.12.2026). Röðin: dagar sem þjálfari setti á vikuna, svo föstu dagar iðkandans. Vikan í Dagbók og áminningarnar nota sama fallið.
+// Dagarnir eru aldrei fleiri en æfingarnar í planinu þá viku (plan með upphafsdag). Plan án upphafsdags: appið veit ekki hvaða vika er í gangi og föstu dagarnir standa.
+let LD;   // dagar frá þjálfara. undefined: ósótt · null: í sókn · [{ idkandi_id, vika, dagar: { "0": "17:00" } | null }]
+const loadLD = () => { if (LD === undefined) LD = null; (sky.liftDays ? sky.liftDays() : Promise.resolve([])).then(x => { const same = JSON.stringify(x) === JSON.stringify(LD); LD = x || []; if (!same && !writing()) render(); }).catch(() => { LD = LD || []; }); };
+const plWk = (P, m) => P?.start && P.weeks ? P.weeks[Math.round((m - monOf(P.start)) / 6048e5)] || null : null;
+const wkLocked = m => [0, 1, 2, 3, 4, 5, 6].some(i => ltLocked(iso(addDays(m, i))));
+const ldRow = (id, m) => (LD || []).find(q => q.idkandi_id === id && q.vika === iso(m));
+function ldCoach(a, m) {             // dagar frá þjálfara: úr appinu, annars „dagar“ á vikunni í plani iðkandans
+  const r = ldRow(a.id, m)?.dagar; if (r && Object.keys(r).length) return r;
+  const a0 = iso(m), a1 = iso(addDays(m, 7)), J = (plWk(a.plan, m)?.dagar || []).filter(q => q?.dags >= a0 && q.dags < a1 && /^\d\d:\d\d$/.test(q.kl || ''));
+  return J.length ? Object.fromEntries(J.map(q => [Math.round((new Date(q.dags + 'T12:00') - m) / 864e5), q.kl])) : null;
+}
+function ltWeek(a, m) {              // → { d: { vikudagur: klukka }, hver: 'thjalfari' | 'fastir' | null, n: æfingar í planinu, alls: fastir dagar, dags: plan með upphafsdag }
+  const dags = !!a.plan?.start, n = Math.min(7, plWk(a.plan, m)?.days?.length || 0), co = ldCoach(a, m);
+  if (co) return { d: co, hver: 'thjalfari', n, dags };
+  const f = fidP(a.profile, 'lyftingatimar') && !wkLocked(m) ? a.liftTimes?.d || {} : {}, K = Object.keys(f).map(Number).sort((x, y) => x - y);
+  if (K.length) return { d: Object.fromEntries((dags ? K.slice(0, n) : K).map(i => [i, f[i]])), hver: 'fastir', n, alls: K.length, dags };
+  return { d: Object.fromEntries((WK_L[n] || (n ? [0, 1, 2, 3, 4, 5, 6] : [])).map(i => [i, ''])), hver: null, n, dags };
+}
+const aef = n => n + (n === 1 ? ' æfingu' : ' æfingar'), dgr = n => n + (n === 1 ? ' dag' : ' daga');
+function ltNotes(E) {                // undir Lyftingatímar hjá iðkanda: það sem gildir í þessari viku og næstu ef það er annað en föstu dagarnir
+  const m = monday(new Date()), out = []; let vantar = false;
+  [0, 7].forEach(k => { const mm = addDays(m, k), hv = k ? 'í næstu viku' : 'í þessari viku'; if (wkLocked(mm) || pauseOf(cur().plan)) return; const L = ltWeek(cur(), mm);
+    if (L.hver === 'thjalfari') return out.push(`<div class="note" style="margin-top:8px"><b>Þjálfari valdi dagana ${hv}</b><br>${esc(ltText(L.d))}<br>Þú getur ekki breytt þeim.</div>`);
+    const mine = E ? Object.keys(E).length : L.alls || 0; if (!L.dags || !mine) return;
+    if (!E && mine > L.n) out.push(`<div class="sub" style="margin-top:8px">${L.n ? `Planið er með ${aef(L.n)} ${hv}: ${esc(ltText(L.d))}` : `Engin lyftingaæfing er í planinu ${hv}.`}</div>`);
+    else if (mine < L.n && !vantar) { vantar = true; out.push(`<div class="note" style="margin-top:8px">Planið er með ${aef(L.n)} en þú valdir ${dgr(mine)}.</div>`); } });
+  return out.join('');
+}
 const ltText = d => Object.keys(d || {}).sort().map(i => `${WD[+i]} ${d[i]}`).join(' · ') || 'Engir dagar valdir';
 function liftTimesCard() {           // undir Ég hjá iðkanda í hópi með fídusinn á
   if (!fid('lyftingatimar')) return '';
   const L = ltLocked(), cur_ = cur().liftTimes?.d || {}, E = ui.ltEdit;
   if (L) return `<div class="card"><h2>Lyftingatímar</h2><div class="note"><b>Læst: ${esc(L[2])}</b> gildir ${esc(L[3])} Þú stillir þína tíma aftur þegar tímabilinu lýkur.</div>
-    ${Object.keys(cur_).length ? `<div class="sub" style="margin-top:8px">Þínir tímar utan tímabilsins: ${esc(ltText(cur_))}</div>` : ''}</div>`;
+    ${Object.keys(cur_).length ? `<div class="sub" style="margin-top:8px">Þínir tímar utan tímabilsins: ${esc(ltText(cur_))}</div>` : ''}${ltNotes()}</div>`;
   if (!E) return `<div class="card"><div class="row between"><h2>Lyftingatímar</h2><button class="btn small" data-act="ltedit">${Object.keys(cur_).length ? 'Breyta' : 'Stilla'}</button></div>
-    <div class="sub">${Object.keys(cur_).length ? `${Object.keys(cur_).length}× í viku · ${esc(ltText(cur_))}` : 'Veldu hvaða daga og klukkan hvað þú lyftir. Vikan þín og áminningar fara eftir því.'}</div></div>`;
+    <div class="sub">${Object.keys(cur_).length ? `${Object.keys(cur_).length}× í viku · ${esc(ltText(cur_))}` : 'Veldu hvaða daga og klukkan hvað þú lyftir. Vikan þín og áminningar fara eftir því.'}</div>${ltNotes()}</div>`;
   const n = Object.keys(E).length;
   return `<div class="card" id="ltcard"><h2>Lyftingatímar</h2><div class="sub">Veldu dagana og settu klukkuna. Þjálfarinn fær tilkynningu þegar þú vistar.</div>
     ${WDL.map((nm, i) => `<div class="row between ltrow"><button class="chip" data-act="ltday" data-i="${i}" aria-pressed="${i in E}">${nm}</button>
       ${i in E ? `<input type="time" data-lt="${i}" value="${esc(E[i])}" step="300" aria-label="Klukkan, ${nm}">` : ''}</div>`).join('')}
-    <div class="sub" style="margin-top:10px">${n ? n + '× í viku' : 'Enginn dagur valinn'}</div>
+    <div class="sub" style="margin-top:10px">${n ? n + '× í viku' : 'Enginn dagur valinn'}</div>${ltNotes(E)}
     <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary grow" data-act="ltsave">Vista</button><button class="btn" data-act="ltcancel">Hætta við</button></div></div>`;
+}
+const ldWkTxt = m => { const e = addDays(m, 6); return `${m.getDate()}.${m.getMonth() === e.getMonth() ? '' : ' ' + MON[m.getMonth()]}–${e.getDate()}. ${MON[e.getMonth()]}`; };
+function ldCard(ids, key, grp) {      // þjálfari setur lyftingadaga á viku: einn iðkandi (síðan hans) eða allur hópurinn. Dagarnir gilda í stað daga iðkandans.
+  const m0 = monday(new Date()), E = ui.ld?.key === key ? ui.ld : null, A = id => ST.athletes.find(q => q.id === id);
+  const lina = k => { const mm = addDays(m0, k), a = A(ids[0]), L = ltWeek(a, mm), P = pauseOf(a.plan);
+    return `<div class="sub" style="margin-top:6px"><b>${k ? 'Næsta vika' : 'Þessi vika'}</b> · ${P ? 'lyftingar í hléi' : wkLocked(mm) ? 'hátíðardagskráin' : Object.keys(L.d).length ? esc(ltText(L.d).replace(/ +·/g, ' ·').trim()) + ` <span style="opacity:.7">(${L.hver === 'thjalfari' ? 'þjálfari valdi' : L.hver === 'fastir' ? 'fastir dagar' : 'sjálfgefið'})</span>` : L.dags ? 'engin lyftingaæfing í planinu' : 'engir dagar valdir'}</div>`; };
+  if (!E) return `<div class="card"><div class="row between"><h2>Lyftingadagar</h2>${isB() ? '' : `<button class="btn small" data-act="ldopen" data-k="${esc(key)}" data-ids="${esc(ids.join(','))}">Setja daga</button>`}</div>
+    ${grp ? `<div class="sub">Settu sömu daga á alla í hópnum (${ids.length}). Þeir gilda í stað daganna sem hver og einn valdi.</div>` : lina(0) + lina(7)}</div>`;
+  const mm = new Date(E.vika + 'T12:00'), n = Object.keys(E.d).length, til = ids.some(id => { const r = ldRow(id, mm)?.dagar; return r && Object.keys(r).length; }), pn = grp ? null : ltWeek(A(ids[0]), mm);
+  return `<div class="card" id="ldcard"><h2>Lyftingadagar${grp ? ' · ' + esc(grp) : ''}</h2><div class="sub">Veldu viku, daga og klukku. ${grp ? 'Allir í hópnum fá' : 'Iðkandinn fær'} þessa daga og getur ekki breytt þeim.</div>
+    <div class="chips" role="group" aria-label="Velja viku" style="margin-top:10px;flex-wrap:wrap">${[0, 7, 14, 21, 28].filter(k => !wkLocked(addDays(m0, k))).slice(0, 4).map(k => { const v = addDays(m0, k); return `<button class="chip" data-act="ldwk" data-v="${iso(v)}" aria-pressed="${iso(v) === E.vika}">${esc(ldWkTxt(v))}</button>`; }).join('')}</div>
+    ${WDL.map((nm, i) => `<div class="row between ltrow"><button class="chip" data-act="ldday" data-i="${i}" aria-pressed="${i in E.d}">${nm}</button>
+      ${i in E.d ? `<input type="time" data-ld="${i}" value="${esc(E.d[i])}" step="300" aria-label="Klukkan, ${nm}">` : ''}</div>`).join('')}
+    <div class="sub" style="margin-top:10px">${n ? dgr(n).replace(/ dag.*/, '') + '× í viku' : 'Enginn dagur valinn'}${pn?.dags ? ` · planið er með ${aef(pn.n)} þessa viku` : ''}</div>
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary grow" data-act="ldsave">Vista</button><button class="btn" data-act="ldcancel">Hætta við</button></div>
+    ${til ? `<button class="linkbtn" style="margin-top:12px;min-height:44px" data-act="ldoff">Taka dagana af þessari viku</button>` : ''}</div>`;
 }
 function liftChangesCard() {         // Innsent hjá þjálfara: hver breytti lyftingatímunum sínum og í hvað
   if (!ST.cloud) return '';
@@ -1689,13 +1736,13 @@ function remCalc() {
       else if (k === 'g') { for (const B of [own, own?.only ? null : S.bjj]) { const x = B?.sessions?.find(q => q.date === d); if (x) { out.push({ d, k, t: we ? '10:00' : '12:00', g: [bjjId(B), sCode(x)] }); break; } } }
     }
   }
-  const lt = cur().liftTimes?.d || {};   // utan sérstakra tímabila: lyftingatímarnir sem iðkandinn stillti sjálfur, tvær vikur fram í tímann
-  for (let i = 0; i < 14; i++) { const dt = addDays(new Date(), i), d = iso(dt), wd = (dt.getDay() + 6) % 7, t = lt[wd], j = Math.round((new Date(d + 'T12:00') - m) / 864e5); if (ltLocked(d)) continue;
+  const LW = {};   // utan sérstakra tímabila: lyftingadagar hverrar viku (ltWeek), tvær vikur fram í tímann. Aldrei fleiri en æfingarnar í planinu
+  for (let i = 0; i < 14; i++) { const dt = addDays(new Date(), i), d = iso(dt), wd = (dt.getDay() + 6) % 7, mm = monday(dt), t = (LW[iso(mm)] ||= ltWeek(cur(), mm)).d[wd], j = Math.round((new Date(d + 'T12:00') - m) / 864e5); if (ltLocked(d)) continue;
     if (t && (!hle || (!hle.opid && d > hle.until))) out.push({ d, k: 'l', t });
     if (ALM.c.includes(wd) && condOf() && (j > 6 || (wk[j] || '').includes('c'))) out.push({ d, k: 'c', t: ALM.ct }); }   // glíma: engin áminning, appið veit ekki hver mætti
   return out.length ? out : null;
 }
-function remSync() { if (!ST.cloud || ST.gate || acting() || !ST.athletes?.length) return; try { const r = remCalc(); if (JSON.stringify(r) !== JSON.stringify(cur().reminders || null)) { cur().reminders = r; persist(); } } catch (e) { console.error(e); } }
+function remSync() { if (!ST.cloud || ST.gate || acting() || !ST.athletes?.length || !Array.isArray(LD)) return; try { const r = remCalc(); if (JSON.stringify(r) !== JSON.stringify(cur().reminders || null)) { cur().reminders = r; persist(); } } catch (e) { console.error(e); } }
 const pushCan = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const pushIsOn = () => pushCan() && Notification.permission === 'granted' && localStorage.getItem('gfk-push') === ST.me;
 function pushCard() {                // undir Ég: kveikja og slökkva á áminningum í þessu tæki
@@ -1733,7 +1780,7 @@ function wkDefault() {
     [...hd('l'), ...[2, 5, 6, 0, 1, 3, 4].filter(i => !H[i].includes('l'))].slice(0, nl).forEach(i => add(i, 'l'));
     [...hd('c'), ...WK_C.filter(i => !H[i].includes('c'))].slice(0, nc).forEach(i => add(i, 'c'));
   } else {
-    const lt = ltDays(); (lt.length ? lt : WK_L[nl] || (nl ? [0, 1, 2, 3, 4, 5, 6] : [])).forEach(i => add(i, 'l'));   // dagarnir sem iðkandinn valdi sjálfur ganga fyrir
+    Object.keys(ltWeek(cur(), m).d).forEach(i => add(+i, 'l'));   // dagar frá þjálfara, annars föstu dagar iðkandans, aldrei fleiri en æfingarnar í planinu
     if (cur().profile.elite) {   // almenna starfið (Eiður 15.12.2026): þol mán., mið. og fös. kl. 18–19; glíma 9–13 og 14–17 ára samkvæmt Abler
       [...ALM.c, ...WK_C.filter(i => !ALM.c.includes(i))].slice(0, nc).forEach(i => add(i, 'c'));
       Object.keys(ALM.g).forEach(i => add(+i, 'g'));
@@ -1744,7 +1791,13 @@ function wkDefault() {
   for (const i in d) d[i] = [...d[i]].sort((a, b) => 'gcl'.indexOf(a) - 'gcl'.indexOf(b)).join('');   // röð dagsins: glíma, hjól, lyftingar
   return d;
 }
-const wkPlan = () => { const p = cur().weekPlan; return p?.vika === iso(monday(new Date())) && Object.values(p.d || {}).some(Boolean) ? p.d : wkDefault(); };
+const wkHatid = m => !!cur().profile.elite && [0, 1, 2, 3, 4, 5, 6].some(i => HATID[iso(addDays(m, i))]);
+const wkCoach = () => { const m = monday(new Date()); return !wkHatid(m) && ltWeek(cur(), m).hver === 'thjalfari'; };   // þjálfari valdi lyftingadagana í þessari viku
+const wkPlan = () => { const p = cur().weekPlan, m = monday(new Date()); if (!(p?.vika === iso(m) && Object.values(p.d || {}).some(Boolean))) return wkDefault();
+  if (wkHatid(m)) return p.d;
+  const L = ltWeek(cur(), m), nl = Object.values(p.d).join('').split('l').length - 1;
+  if (L.hver === 'thjalfari') { const d = {}; for (let i = 0; i < 7; i++) { const v = (p.d[i] || '').replace(/l/g, '') + (i in L.d ? 'l' : ''); if (v) d[i] = [...v].sort((a, b) => 'gcl'.indexOf(a) - 'gcl'.indexOf(b)).join(''); } return d; }   // dagar þjálfara gilda þótt iðkandinn hafi fært til
+  return L.dags && nl > L.n ? wkDefault() : p.d; };   // eldri uppsetning með fleiri lyftingadaga en æfingarnar í planinu víkur
 // Glímumæting er ekki skráð í appinu, svo liðin glíma er ekki merkt sem „ekki tekin“.
 function weekStrip() {               // vikan mín: punktur fyrir hverja æfingu dagsins, fylltur þegar hún er skráð. Orðin standa í dagsspjaldinu fyrir neðan (dayPanel).
   const m = monday(new Date()), today = iso(new Date()), sel = ui.wkDay ?? (new Date().getDay() + 6) % 7;
@@ -2690,6 +2743,7 @@ function viewTeam() {
     ${ST.cloud && !isB() && (g === EL || extra.includes(g)) ? `<div class="card"><button class="rowbtn" data-act="sh" data-v="fidOpen" aria-expanded="${!!ui.fidOpen}"><span class="grow"><b>Fídusar hópsins</b><br><span class="sub">${FID.filter(([k]) => fidOn(g, k)).length} af ${FID.length} í gangi hjá ${esc(g === EL ? 'Afrekshópnum' : g)}</span></span><span class="sub">${ui.fidOpen ? '⌃' : '⌄'}</span></button>
       ${ui.fidOpen ? `<ul class="list fidlist" style="margin-top:12px">${FID.map(([k, n, t]) => `<li class="row between"><span class="grow"><b>${n}</b><br><span class="sub">${t}</span></span><button class="chip" data-act="setfid" data-g="${esc(g)}" data-v="${k}" aria-pressed="${fidOn(g, k)}" aria-label="${n}">${fidOn(g, k) ? 'Á' : 'Af'}</button></li>`).join('')}</ul>` : ''}</div>` : ''}
     ${ST.cloud ? noticeAdmin() : ''}
+    ${ST.cloud && g && fidOn(g, 'lyftingatimar') && list.some(x => !x.coach) ? ldCard(list.filter(x => !x.coach).map(x => x.id), 'g:' + g, g) : ''}
     ${ST.cloud && !isB() ? `<div class="card"><button class="rowbtn" data-act="sh" data-v="adm" aria-expanded="${!!ui.adm}"><span class="grow"><b>Umsýsla</b><br><span class="sub">Bæta við iðkanda, lesa mynd af hópnum, afrit</span></span><span class="sub">${ui.adm ? '⌃' : '⌄'}</span></button></div>` : ''}
     ${ST.cloud && ui.adm && !isB() ? `<div class="card"><h2>Æfing hópsins af einni mynd</h2>
       <div class="sub">Taktu mynd af töflu eða blaði með æfingum margra iðkenda. Þú ferð yfir hvað lenti á hverjum áður en nokkuð vistast.</div>
@@ -2760,6 +2814,7 @@ function viewAthlete(a) {
     <div class="card"><div class="row between"><h2>${esc(cur)}</h2><span class="tag pr">Best ${fmt(Math.max(...by[cur].map(p => p.top)))} kg</span></div>
       <div class="sub">Þyngsta sett á hverri æfingu</div>${lineChart(by[cur])}</div>` : ''}
     ${a.attendance.synced ? `<h2 class="h">Mæting úr Abler</h2>${attBody(a.attendance, 4)}` : ''}
+    ${ST.cloud && !a.coach && fidP(ST.athletes.find(q => q.id === a.id)?.profile, 'lyftingatimar') ? ldCard([a.id], a.id, null) : ''}
     ${ST.cloud && !isB() ? `<div class="card"><button class="rowbtn" data-act="sh" data-v="athSet" aria-expanded="${!!ui.athSet}"><span class="grow"><b>Stillingar</b><br><span class="sub">Hlé, hópur, innskráning, prógrömm</span></span><span class="sub">${ui.athSet ? '⌃' : '⌄'}</span></button></div>${ui.athSet ? athleteAdmin(a) : ''}` : ''}`;
 }
 function athleteAdmin(a) {            // stillingar iðkanda: aðeins í skýinu, opnast með hnappi neðst á síðunni hans
@@ -3033,6 +3088,7 @@ function render() {
     const N = ST.cloud && !(acting() && ui.ntLater) ? ntFresh() : []; if (N.length) { $('#view').innerHTML = ntGate(N[0], N.length); $('#tabs').innerHTML = ''; hydrateGr(); return; } }
   $('#view').innerHTML = (acting() ? `<div class="note coach" style="margin:0 0 12px">Þú sérð appið eins og <b>${esc(cur().profile.name)}</b> sér það. Það sem þú skráir vistast á þann iðkanda. Ýttu á „Hætta“ neðst til að fara til baka.</div>` : '') + (!coach && tab === 'program' ? coachCard() : '') + (!coach && ST.cloud && tab === 'program' ? noticeCard('new') : '') + (!coach && tab === 'program' ? maxCard() : '') + VIEWS[tab]() + openBar(coach);
   if (ST.cloud && NT === undefined) loadNT();
+  if (ST.cloud && LD === undefined) loadLD();
   if (coach && ST.cloud && !isB() && ui.changes === undefined) { ui.changes = null; sky.changes().then(x => { ui.changes = x; if (S.mode === 'coach') render(); }).catch(() => { ui.changes = []; }); }
   const badge = coach ? unseenCount() + (ui.changes || []).filter(c => c.nytt).length + hleNy().length + svNyN() : 0;
   $('#tabs').innerHTML = tabs.map(([id, label, icon]) =>
@@ -3227,6 +3283,15 @@ document.addEventListener('click', async ev => {
     const reading = !!cm?.reading;
     ui.condMedia = null; ui.condDay = null; cur().condDraft = null; persist(); toast(reading ? 'Æfing skráð 💪 Tölurnar af skjánum bætast við þegar lestri lýkur' : 'Æfing skráð 💪'); tab = 'dagbok'; history.replaceState(null, '', '#dagbok'); window.scrollTo(0, 0);
   }
+  if (act === 'ldopen' || act === 'ldwk') { const ids = act === 'ldopen' ? t.dataset.ids.split(',') : ui.ld.ids, key = act === 'ldopen' ? t.dataset.k : ui.ld.key, vika = act === 'ldwk' ? t.dataset.v : iso(addDays(monday(new Date()), ltLocked() ? 7 : 0));
+    ui.ld = { key, ids, vika, d: { ...(ldRow(ids[0], new Date(vika + 'T12:00'))?.dagar || {}) } }; return render(); }
+  if (act === 'ldcancel') { ui.ld = null; return render(); }
+  if (act === 'ldday') { const i = +t.dataset.i; if (i in ui.ld.d) delete ui.ld.d[i]; else ui.ld.d[i] = Object.values(ui.ld.d)[0] || '17:00'; return render(); }
+  if (act === 'ldsave' || act === 'ldoff') { const E = ui.ld, off = act === 'ldoff', d = off ? null : Object.fromEntries(Object.entries(E.d).filter(([, v]) => /^\d\d:\d\d$/.test(v))), hop = E.key.startsWith('g:'), vk = ldWkTxt(new Date(E.vika + 'T12:00'));
+    if (!off && !Object.keys(d).length) return toast('Veldu að minnsta kosti einn dag');
+    if (off ? !confirm(`Taka dagana af vikunni ${vk}?\n\nÞá gilda aftur dagarnir sem ${hop ? 'hver og einn' : 'iðkandinn'} valdi.`) : hop && !confirm(`Setja ${ltText(d)} á ${E.ids.length} iðkendur í ${E.key.slice(2)}, vikuna ${vk}?`)) return;
+    try { await sky.setLiftDays(E.ids, E.vika, d); LD = await sky.liftDays(); ui.ld = null; toast(off ? 'Dagarnir teknir af' : 'Lyftingadagar vistaðir'); } catch (e) { return toast('Tókst ekki: ' + (e.message || e)); }
+    return render(); }
   if (act === 'ltedit') ui.ltEdit = { ...(cur().liftTimes?.d || {}) };
   if (act === 'ltcancel') ui.ltEdit = null;
   if (act === 'ltday') { const i = +t.dataset.i; if (i in ui.ltEdit) delete ui.ltEdit[i]; else ui.ltEdit[i] = Object.values(ui.ltEdit)[0] || '17:00'; }
@@ -3436,7 +3501,8 @@ document.addEventListener('click', async ev => {
   if (act === 'wkedit') { ui.wkEdit = !ui.wkEdit; return render(); }
   if (act === 'wkgo') { tab = 'program'; ui.prog = { l: 'lyftingar', c: 'conditioning', g: 'glima' }[t.dataset.k]; history.replaceState(null, '', '#program'); window.scrollTo(0, 0); return render(); }
   if (act === 'wkday') { const i = +t.dataset.i; ui.wkDay = i; return render(); }
-  if (act === 'wkset') { const me = cur(), d = { ...wkPlan() }, k = t.dataset.k, wi = ui.wkDay ?? (new Date().getDay() + 6) % 7, v = d[wi] || '';
+  if (act === 'wkset') { if (t.dataset.k === 'l' && wkCoach()) return toast('Þjálfari valdi lyftingadagana í þessari viku');
+    const me = cur(), d = { ...wkPlan() }, k = t.dataset.k, wi = ui.wkDay ?? (new Date().getDay() + 6) % 7, v = d[wi] || '';
     d[wi] = v.includes(k) ? v.replace(k, '') : v + k; me.weekPlan = { vika: iso(monday(new Date())), d }; persist(); return render(); }
   if (act === 'tekkedit') { ui.tekk = { ...tekkToday() }; return render(); }
   if (act === 'tekk') {
@@ -3562,7 +3628,7 @@ document.addEventListener('click', async ev => {
   }
   if (act === 'grdel') {              // þjálfari fjarlægir staka greiningu. Myndbandið á Drive er ósnert.
     const x = athletes().find(a => a.id === t.dataset.aid)?.sessions.find(q => q.id === t.dataset.sid), m = x?.media?.find(q => q.id === t.dataset.mid), L = grL(x?.gr?.[m?.id]), i = L.findIndex(e => grK(e.link) === t.dataset.k); if (i < 0) return;
-    if (!confirm(`Fjarlægja þessa greiningu${m.ex ? ' af ' + m.ex : ''}?\n${grLbl(L[i], i, L.length)}\n\nIðkandinn sér hana ekki lengur í appinu. Myndbandið á Drive er ósnert${L.length > 1 ? ' og aðrar greiningar haldast' : ''}.`)) return;
+    if (!confirm(`Fjarlægja þessa greiningu${m.ex ? ' af ' + m.ex : ''}?\n${grLbl(L[i], i, L)}\n\nIðkandinn sér hana ekki lengur í appinu. Myndbandið á Drive er ósnert${L.length > 1 ? ' og aðrar greiningar haldast' : ''}.`)) return;
     grDel(x, m.id, t.dataset.k); x.seen = true; persist(); GVS = undefined; toast('Greining fjarlægð'); return render();
   }
   if (act === 'seen' || act === 'comment') {
@@ -3741,7 +3807,8 @@ document.addEventListener('input', ev => {
   }
   if (t.dataset.ntw) { const x = S.sessions.find(q => q.id === t.dataset.sid); if (!x || acting()) return;   // vött slegin inn í tilkynningu með æfingu
     const v = num(t.value); x.res ||= {}; if (v == null || isNaN(v)) delete x.res[t.dataset.ntw]; else x.res[t.dataset.ntw] = v; ui.ntmW = t.dataset.nt; x.seen = false; x.edited = new Date().toISOString(); persist(); return; }
-  if (t.dataset.lt) { if (ui.ltEdit) ui.ltEdit[+t.dataset.lt] = t.value; return; }   // klukkan á lyftingadegi
+  if (t.dataset.lt) { if (ui.ltEdit) ui.ltEdit[+t.dataset.lt] = t.value; return; }
+  if (t.dataset.ld) { if (ui.ld) ui.ld.d[+t.dataset.ld] = t.value; return; }   // klukkan á lyftingadegi
   if (t.dataset.pf) {                      // reitur í „Breyta prógrammi“
     const [wi, di, ii] = t.closest('[data-pe]').dataset.pe.split(',').map(Number), it = ui.planEdit.weeks[wi].days[di].items[ii], f = t.dataset.pf;
     if (f === 'name') it.name = t.value;
@@ -4001,7 +4068,7 @@ window.addEventListener('hashchange', () => { if (ST.gate) return; tab = locatio
 
 ST.gate ? gate() : render();
 
-document.addEventListener('visibilitychange', () => { if (!document.hidden && ST.cloud && NT) loadNT(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ST.cloud && NT) loadNT(); if (!document.hidden && ST.cloud && LD) loadLD(); });
 document.addEventListener('click', ev => { const t = ev.target.closest?.('[data-act]'); if (t) track('smellur', t.dataset.act, t.dataset.v || t.dataset.k ? { v: String(t.dataset.v || t.dataset.k).slice(0, 30) } : null); }, true);
 window.addEventListener('error', ev => track('villa', ev.message || 'villa'));
 window.addEventListener('unhandledrejection', ev => track('villa', String(ev.reason?.message || ev.reason || 'villa')));
@@ -4041,4 +4108,4 @@ document.addEventListener('visibilitychange', autoTick); setInterval(autoTick, 3
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__uppf = { ny: () => { ny = true; }, reyna, upptekid, kyrrt: () => { snert = 0; }, ui: () => ui };
 })();
 
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__svsend = f => { SVSEND = f; }; window.__ntget = () => NT; window.__st = () => ST; window.__hlutverk = r => { ST.role = r; render(); }; window.__skra = { orugg, skraTegund, midId }; window.__hle = { follow, hleSpans, iHlei, hleLok, dayItems }; window.__sky = sky; window.__safn = { SAFN, safnBuild, safnItem, safnVantar, safnOk, ui: () => ui }; window.__gt = { maxVant, mxSvarad, ntFresh, hrSes, hrKind, hmBest, cur: () => S }; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft, autoDlg, persist, condF, condFill, condRes, condMark }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__nt = x => { NT = x; render(); }; window.__svsend = f => { SVSEND = f; }; window.__ntget = () => NT; window.__st = () => ST; window.__ld = x => { if (x !== undefined) { LD = x; render(); } return LD; }; window.__ltw = (a, m) => ltWeek(a, m); window.__rem = () => remCalc(); window.__wk = () => wkPlan(); window.__hlutverk = r => { ST.role = r; render(); }; window.__skra = { orugg, skraTegund, midId }; window.__hle = { follow, hleSpans, iHlei, hleLok, dayItems }; window.__sky = sky; window.__safn = { SAFN, safnBuild, safnItem, safnVantar, safnOk, ui: () => ui }; window.__gt = { maxVant, mxSvarad, ntFresh, hrSes, hrKind, hmBest, cur: () => S }; window.__rem = remCalc; window.__ser = SERSTOK; window.__ses = { sesPut, makeDraft, autoDlg, persist, condF, condFill, condRes, condMark }; window.__ct = { ctMain, ctSegs, ctSec, get: () => CT, set: f => f(CT) }; window.__mx = { maxLocked, maxFromSession, targetText, planDays: pDays, baseOf, bwDay }; window.__fol = follow; window.__team = x => { TEAM = x; render(); }; }   // aðeins við prófun á eigin tölvu: setja inn prufutilkynningar án þess að senda neitt
